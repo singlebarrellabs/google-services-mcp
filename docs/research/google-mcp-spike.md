@@ -137,6 +137,80 @@ Elicitation: OpenCode documents MCP elicitation as *Input requests* — a form,
 or a link for URL requests, dismissed to cancel. Runtime confirmation still
 pending.
 
-## Next
+## S-2b — live consent, measured 2026-12-10
 
-Consent for one account (personal), then S-3 through S-7.
+`opencode mcp auth gmail-mcp --standalone` against a project-local config in
+`/tmp/gmcp-spike` (literal `client_id` from the local config, client secret via
+env, loopback port `8801`). One human click on a consumer `@gmail.com` account
+completed the flow: the CLI printed **Connected to gmail-mcp** and exited 0.
+
+Answers the two open questions S-1 unblocked:
+
+- A **Desktop-app OAuth client is accepted** for Google's MCP endpoints, with a
+  plain `http://127.0.0.1:8801/callback` loopback redirect. No web client or
+  HTTPS redirect is required.
+- **Consumer `@gmail.com` accounts are eligible** at runtime, not just at API
+  enablement (closes P0-4).
+
+OpenCode stored the credential in its local database, keyed `gmail-mcp`; the
+value is never printed here. No secret or token entered the repository.
+
+## S-3 — authenticated read on `/mcp/v1`, measured 2026-12-10
+
+With the stored bearer token, a direct `tools/list` on
+`https://gmailmcp.googleapis.com/mcp/v1` returned **30 tools**, matching S-0.
+`tools/call` of `list_labels` returned live label data for the account, so the
+token is accepted for reads.
+
+Transport notes: the endpoint answers as `StatelessServer` / `ESF`, returns
+`content-type: application/json`, and sends **no `Mcp-Session-Id`**. Every
+request is independent; there is no server-initiated request channel.
+
+## S-4 — `/mcp/v1self` compared, measured 2026-12-10 (Gmail leg)
+
+The same Gmail token used against `https://gmailmcp.googleapis.com/mcp/v1self`
+returned **25 tools** (S-0 predicted 25) and `list_labels` succeeded. So the two
+Gmail paths share one audience and one token; the difference is exactly the
+five approval-gated Gmail tools that `v1self` omits.
+
+Calendar leg not yet measured: `calendarmcp` needs its own consent because the
+Gmail token carries Gmail scopes only (see S-6). Attempted 2026-12-10; the
+browser consent was not completed.
+
+## S-6 — cross-endpoint token reuse, measured 2026-12-10
+
+The Gmail token against `https://calendarmcp.googleapis.com/mcp/v1`:
+
+- `tools/list` returns **9 tools** — but that endpoint serves `tools/list`
+  without credentials, so this proves nothing about the token.
+- `tools/call` of `list_calendars` returns
+  `Request had insufficient authentication scopes.`
+
+So a Gmail token cannot call Calendar. That failure is scope-based, and this
+test alone cannot separate scope from RFC 8707 resource binding. The practical
+answer for the bridge is the same either way: **one consent per product
+endpoint**; there is no cross-product token.
+
+## S-5 — Claude Code, not measured
+
+`claude` is not installed on this machine, so the `claude mcp add` test did not
+run. It stays open as a host-compatibility question, not a blocker: OpenCode is
+the host the bridge targets first.
+
+## S-7 — approval rendering, protocol-level only
+
+Direct calls to approval-gated Gmail tools with invalid arguments return plain
+validation errors (`Invalid id value`, `At least one recipient ...`), before any
+approval step. The server advertises no elicitation capability and, on this
+stateless transport, cannot issue a server-to-client `elicitation/create`.
+
+A true rendering test needs a **valid** gated call, which is a real side effect
+(send mail, trash a thread); that was not performed without owner approval. The
+read-only bridge does not depend on it. `/mcp/v1self` remains the explicit
+no-approval variant (25 vs 30 Gmail tools).
+
+## Still open
+
+- Calendar consent and the Calendar leg of S-4 (one click).
+- S-5 (install Claude Code first).
+- S-7 host rendering with a real gated call, before any write tools ship.

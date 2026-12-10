@@ -73,8 +73,7 @@ Default OAuth scopes (`DEFAULT_SCOPES` in `src/auth/config.ts`, 12 scopes):
 
 ## P0-4 — Consumer `@gmail.com` eligibility
 
-Pending S-2 OAuth consent on a consumer `@gmail.com` account (tested in
-STORY-03). Note: the three MCP APIs (`gmailmcp`, `calendarmcp`, `drivemcp`)
-are already enabled and show live quotas inside a consumer-owned GCP project,
-so API enablement is confirmed; runtime tool-call eligibility is confirmed in
-STORY-03.
+Confirmed 2026-12-10 (STORY-03): a consumer `@gmail.com` account completed
+Desktop-client OAuth consent against `gmailmcp.googleapis.com/mcp/v1` and made
+an authenticated `list_labels` call. API enablement and runtime eligibility
+both pass. See `docs/research/google-mcp-spike.md`, section S-2b.
