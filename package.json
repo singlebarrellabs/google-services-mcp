@@ -60,7 +60,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "markdownlint-cli2": "^0.24.2",
     "nock": "^15.0.7",
     "tsx": "^4.23.15",
