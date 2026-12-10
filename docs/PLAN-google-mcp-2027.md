@@ -1,8 +1,9 @@
 # Plan: Google Workspace API tiers and the MCP requirement (2026–2027)
 
-Status: draft for review. No code written. Owner: maintainer.
+Status: active plan. Phase 1, Phase 4, and S-0/S-1 done. Owner: maintainer.
 Covers: `google-services-mcp`, `google-workspace-admin-mcp`.
 Created: 2026-11-27. Review against Google policy again before 2027-01-15.
+Execution stories: `docs/STORIES-google-mcp-2027.md`.
 
 ## Why this exists
 
