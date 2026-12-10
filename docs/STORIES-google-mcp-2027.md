@@ -1,6 +1,6 @@
 # Execution Stories: Google Workspace MCP Migration (2026–2027)
 
-Status: active backlog. Updated: 2026-12-09.
+Status: active backlog (Track C unblocked; STORY-04 = **GO**). Updated: 2026-12-10.
 Parent plan: `docs/PLAN-google-mcp-2027.md`.
 Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`,
 `docs/research/google-api-baseline.md`.
@@ -19,37 +19,38 @@ Blocked by is unmet. Run `npm run check` when done and report results without
 pushing or merging.
 ```
 
-## Current state (2026-12-09)
+## Current state (2026-12-10)
 
-Already completed on branch `mcp-2027-plan` (PR #235):
+Already completed and merged to `main`:
 
-- Phase 0 baseline (P0-1, P0-2, P0-3) recorded in
-  `docs/research/google-api-baseline.md` (Standard tier confirmed; 14-day
-  Drive ~413/day, Gmail ~20/day, all other APIs 0; 134 tools / 12 scopes
-  verified). Only P0-4 runtime `@gmail.com` call remains (closes in STORY-03).
-- Phase 1 disclosure in `README.md` (`0e68998`, `56e04a2`).
-- Phase 4 `--services` subset flag in `src/tool-filter.ts`, `src/tools/index.ts`,
-  `src/main.ts`, `src/server.ts`, `src/cli.ts`, and `test/tool-filter.test.ts`
-  (513 tests passing, `60cff6a`).
-- Phase 5 B-3 mapping of all 134 tools in `docs/research/tool-mapping.md`
-  (`daa7654`).
-- Phase 2 S-0 live `tools/list` on all 10 Google endpoints (91 tools, 39
-  read-only; `/mcp/v1self` = 76) and auth metadata (no `registration_endpoint`).
-- Phase 2 S-1 agent checkbox ticked on Desktop OAuth client `opencode-mcp` in
-  project `opencode-mcp-498623` (port `8801`); Gmail/Calendar/Drive MCP quotas
-  confirmed at 5,000 requests/day/project.
-- Phase 2 S-2 OpenCode 2.4.1 authorize URL and host quirks recorded (`ad7545c`).
-- Admin repo (`google-workspace-admin-mcp`, branch `policy-2027`, PR #43):
-  Phase 6 compliance posture section added (`fa003a7`).
+- **Track A (`STORY-01`) done (2026-12-10):** PR #235 (`06fe050`, published
+  `v0.1.104`) and `google-workspace-admin-mcp` PR #43 (`d480ca5`, published
+  `v0.1.6`) shipped Phase 1 disclosure, Phase 4 `--services` subset flag (513
+  tests passing), Phase 5 B-3 tool mapping (`docs/research/tool-mapping.md`),
+  and Phase 6 admin compliance posture.
+- **Track B (`STORY-02`, `STORY-03`, `STORY-04`) done (2026-12-10):**
+  - Phase 0 baseline (`P0-1`..`P0-4`) complete in
+    `docs/research/google-api-baseline.md` (Standard tier 5,000 req/day, 14-day
+    Drive ~413/day, Gmail ~20/day, 134 tools / 12 scopes, consumer `@gmail.com`
+    and Workspace runtime eligibility confirmed).
+  - Phase 2 spike (`S-0`..`S-8`) complete in
+    `docs/research/google-mcp-spike.md`: Desktop OAuth client accepted on
+    loopback `8801`; authenticated reads verified on `gmailmcp`, `calendarmcp`,
+    `drivemcp`, and `people`; `/mcp/v1self` verified; **shared multi-scope
+    `AuthManager` token works across all four endpoints without RFC 8707
+    `resource=`**.
+  - Phase 3 gate (`STORY-04`) recorded **GO** with binding parameters:
+    - `TOKEN_MODEL`: `"shared"`
+    - `DEFAULT_MCP_VARIANT`: `"v1self"`
 
-Remaining work is split into four tracks with one hard decision gate:
+Track status:
 
-| Track | Stories | Dependency | Model tier |
+| Track | Stories | Status | Model tier |
 | --- | --- | --- | --- |
-| A. Ship disclosure + `--services` | STORY-01 | Merge approval | Cheap + human |
-| B. Baseline, spike & gate | STORY-02..04 | 1 consent click | Flagship + human |
-| C. Read-only bridge MVP | STORY-05 to STORY-14 | **STORY-04 = GO** | Cheap / standard |
-| D. Elicitation, writes & ship | STORY-15 to STORY-17 | Track C + S-7 | Standard / flagship |
+| A. Ship disclosure + `--services` | STORY-01 | **Done** (`v0.1.104`, `v0.1.6`) | Cheap + human |
+| B. Baseline, spike & gate | STORY-02..04 | **Done** (**GO**, 2026-12-10) | Flagship + human |
+| C. Read-only bridge MVP | STORY-05..14 | **UNBLOCKED** (start at STORY-05) | Cheap / standard |
+| D. Elicitation, writes & ship | STORY-15..17 | Gated on Track C + live S-7 | Standard / flagship |
 
 ## Worker guardrails (read before every story)
 
@@ -86,6 +87,7 @@ Every model executing a story in `google-services-mcp` MUST follow these rules:
 
 ### STORY-01: Release disclosure and `--services` (PR #235 and PR #43)
 
+- **Status:** Done (2026-12-10: merged and published `v0.1.104` / `v0.1.6`)
 - **Tier:** Cheap model + human merge approval
 - **Blocked by:** None (both PRs are green on CI as of 2026-12-09)
 - **Repos:** `singlebarrellabs/google-services-mcp` (PR #235, branch
@@ -120,8 +122,7 @@ Acceptance criteria:
 
 ### STORY-02: Complete Phase 0 baseline (`docs/research/google-api-baseline.md`)
 
-- **Status:** Mostly done 2026-12-09 (P0-1, P0-2, P0-3 verified and recorded;
-  only P0-4 runtime `@gmail.com` call remains and closes in STORY-03)
+- **Status:** Done (2026-12-10: P0-1..P0-4 all verified and recorded)
 - **Tier:** Cheap model (update P0-4 line once STORY-03 finishes)
 - **Blocked by:** STORY-03 (for P0-4 only)
 - **Files to touch:**
@@ -155,6 +156,8 @@ Acceptance criteria:
 
 ### STORY-03: Finish Google MCP OAuth, host, and elicitation spike (S-2 to S-8)
 
+- **Status:** Done (2026-12-10: S-2b, S-3, S-4, S-6, S-8 verified; S-5 skipped
+  and live S-7 write approval deferred to Track D)
 - **Tier:** Flagship agent + 1 human browser consent click
 - **Blocked by:** None (agent flag already ticked on `opencode-mcp` on
   2026-11-29, so Google's propagation window has passed)
@@ -213,6 +216,8 @@ Acceptance criteria:
 
 ### STORY-04: Record Phase 3 decision gate and freeze bridge architecture
 
+- **Status:** Done (2026-12-10: **GO**; `TOKEN_MODEL = "shared"`,
+  `DEFAULT_MCP_VARIANT = "v1self"`)
 - **Tier:** Flagship agent + human confirmation
 - **Blocked by:** STORY-03
 - **Files to touch:**

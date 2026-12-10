@@ -1,7 +1,7 @@
 # Plan: Google Workspace API tiers and the MCP requirement (2026–2027)
 
-Status: active plan. Phase 1, Phase 4, and S-0/S-1 done. Owner: maintainer.
-Covers: `google-services-mcp`, `google-workspace-admin-mcp`.
+Status: active plan. Phases 0–4 done; Phase 3 gate = **GO** (2026-12-10).
+Owner: maintainer. Covers: `google-services-mcp`, `google-workspace-admin-mcp`.
 Created: 2026-11-27. Review against Google policy again before 2027-01-15.
 Execution stories: `docs/STORIES-google-mcp-2027.md`.
 
@@ -46,7 +46,7 @@ Scope surfaces (134 tools): Gmail 29, Drive 15, Calendar 12, Sheets 13, Slides
   covers those surfaces.
 - **D7.** No pricing, packaging, or customer analysis. MIT, no revenue.
 
-## Phase 0 — Baseline (mostly done 2026-12-09)
+## Phase 0 — Baseline (done 2026-12-10)
 
 - **P0-1.** Done 2026-12-09: `opencode-mcp-498623` 14-day usage recorded in
   `docs/research/google-api-baseline.md` (Drive 5,783 / ~413/day, Gmail 277 /
@@ -55,8 +55,8 @@ Scope surfaces (134 tools): Gmail 29, Drive 15, Calendar 12, Sheets 13, Slides
   `calendarmcp`, and `drivemcp` all show `5,000` Requests per day quota.
 - **P0-3.** Done 2026-12-09: verified 134 tools across 11 domains in
   `src/tools/index.ts` and 12 scopes in `src/auth/config.ts` (zero drift).
-- **P0-4.** Partial: MCP APIs are enabled with live quotas in a consumer-owned
-  project; runtime `@gmail.com` consent completes in STORY-03.
+- **P0-4.** Done 2026-12-10: confirmed consumer `@gmail.com` and Workspace
+  accounts both succeed at runtime against `gmailmcp.googleapis.com/mcp/v1`.
 
 Exit: a one-page baseline in `docs/research/google-api-baseline.md`. No further
 action if every project is under 5,000 requests/day/product.
@@ -99,7 +99,7 @@ fewer. Do not let Biome format Markdown. Verify with `npm run lint` per repo.
 
 Exit: `npm run lint` green in both repos; diffs are documentation only.
 
-## Phase 2 — Spike, Google MCP from real hosts (1 day, timeboxed)
+## Phase 2 — Spike, Google MCP from real hosts (done 2026-12-10)
 
 Goal: answer five questions. This is not an implementation task.
 
@@ -113,21 +113,26 @@ Goal: answer five questions. This is not an implementation task.
   `opencode-mcp-498623`. Fixed loopback port 8801 (held by the running
   `opencode serve --service`, which receives the callback). Client ID lives in
   the host config; the secret stays in an environment variable.
-- **S-2.** OpenCode: add `gmailmcp` as `type: "remote"` with
-  `oauth: { client_id, client_secret, callback_port }` (snake_case, V2 schema).
-  `opencode mcp list` shows connected.
-- **S-3.** OpenCode: connect `/mcp/v1`, list tools, call one read tool. Capture
-  the tool list.
-- **S-4.** OpenCode: repeat against `/mcp/v1self` for Gmail and Calendar.
-  Record the difference between the two endpoints.
-- **S-5.** Claude Code: `claude mcp add --transport http --client-id ...
-  --callback-port <port>`, then Authenticate from `/mcp`.
-- **S-6.** Test whether one token is accepted by both `gmailmcp` and
-  `calendarmcp`. Record per-endpoint or shared audience.
-- **S-7.** Check whether Google's approval (elicitation) prompts render in each
-  host. Record per host.
-- **S-8.** Write `docs/research/google-mcp-spike.md` with commands and outputs.
-  No secrets, no tokens, no project IDs beyond the two public ones.
+- **S-2.** Done 2026-12-10: OpenCode V2 `mcp.servers.<name>` connected to
+  `gmailmcp` via `opencode mcp auth gmail-mcp --standalone` on loopback port
+  `8801` using the Desktop client and a consumer `@gmail.com` account.
+- **S-3.** Done 2026-12-10: authenticated reads succeeded (HTTP 200) on
+  `gmailmcp` (30 tools, `list_labels`), `calendarmcp` (9 tools,
+  `list_calendars`), `drivemcp` (18 tools, `search_files`), and `people`
+  (3 tools, `search_contacts`).
+- **S-4.** Done 2026-12-10: `/mcp/v1self` verified on Gmail (25 tools),
+  Calendar (8 tools), and Drive with the same bearer token; `people/v1self`
+  returns 404.
+- **S-5.** Skipped 2026-12-10: `claude` CLI is not installed on this machine;
+  not a gate blocker because OpenCode (`S-2`) passed.
+- **S-6.** Done 2026-12-10: a single multi-scope OAuth token from
+  `google-services-mcp`'s `AuthManager` (no RFC 8707 `resource=` parameter)
+  succeeded (HTTP 200) across Gmail, Calendar, Drive, and People on both
+  `/mcp/v1` and `/mcp/v1self`, and across consumer and Workspace accounts.
+- **S-7.** Protocol check 2026-12-10: endpoints run `StatelessServer` / `ESF`
+  with no `Mcp-Session-Id`; live write-approval rendering deferred to Track D
+  (`STORY-15`). `/mcp/v1self` accepted as the default variant.
+- **S-8.** Done 2026-12-10: recorded in `docs/research/google-mcp-spike.md`.
 
 Stop conditions. Record and stop; do not work around:
 
@@ -141,21 +146,28 @@ Effort: one focused day. Anything longer means the answer is "not now".
 
 Exit: spike note exists with a clear pass or fail on each question.
 
-## Phase 3 — Decision gate (30 minutes)
+## Phase 3 — Decision gate (GO, 2026-12-10)
 
 Pass requires all four:
 
-- OAuth works in at least one host without hacks (S-2 or S-5 connected).
-- The token story is usable by a local proxy (S-6 answered either way, with a
-  workaround if per-endpoint).
-- Approvals render, or `/mcp/v1self` is acceptable (S-7 answered).
-- Read coverage justifies the work. The bar is 25 clean mappings; the live
-  enumeration suggests closer to 50, so this is unlikely to block.
+- OAuth works in at least one host without hacks (`S-2` connected) — **PASS**.
+- The token story is usable by a local proxy (`S-6`: shared multi-scope token
+  works across endpoints without `resource=`) — **PASS**.
+- Approvals render, or `/mcp/v1self` is acceptable (`S-4` / `S-7`: `/mcp/v1self`
+  accepted as default; `/mcp/v1` elicitation deferred to Track D) — **PASS**.
+- Read coverage justifies the work (39+ live read-only tools, 28 read tools +
+  5 local `account_*` tools mapped) — **PASS**.
 
-Pass means Phase 5. Fail means close the bridge, ship Phases 1 and 4, stop.
+**Outcome (2026-12-10): GO.** Phase 5 (Track C, `STORY-05`..`STORY-14`) is
+unblocked with binding parameters:
 
-Record the decision and reasons in the spike note. Do not re-litigate without
-new evidence.
+- `TOKEN_MODEL`: `"shared"` (reuse `AuthManager` multi-scope tokens; no
+  `store.ts` schema change)
+- `DEFAULT_MCP_VARIANT`: `"v1self"` (omits approval-gated tools; `--mcp-variant
+  v1` remains opt-in)
+
+Full evidence and criteria scoring live in `docs/research/google-mcp-spike.md`
+under `## Decision gate`. Do not re-litigate without new evidence.
 
 ## Phase 4 — Service subsets (done 2026-11-27, TDD)
 
@@ -177,7 +189,8 @@ Not started without a green gate. First pass is read tools only (39 live
 read-only tools); writes come second, and only after the read pass ships.
 
 - **B-1.** Transport module: Streamable HTTP MCP client per Google endpoint.
-- **B-2.** Auth: reuse the token store, one credential per account and endpoint.
+- **B-2.** Auth: reuse the existing shared multi-scope token per account via
+  `authManager.getAccessToken()` (`TOKEN_MODEL = "shared"`, proven in `S-6`).
 - **B-3.** Done 2026-11-27: `docs/research/tool-mapping.md` maps all 134 tools.
   80 are servable (48 direct, 29 composite, 3 partial); 54 are not.
 - **B-4.** `/mcp/v1self` omits the approval-gated tools (Gmail send/reply/
@@ -242,10 +255,13 @@ If Phases 1 and 4 ship together, that is one publish, not two.
 
 ## Open questions
 
-- **Q-1.** Can one token span multiple Google MCP endpoints? Resolved by S-6.
+- **Q-1.** Can one token span multiple Google MCP endpoints? **Yes** (`S-6`,
+  2026-12-10: shared multi-scope token works across Gmail, Calendar, Drive, and
+  People without `resource=`).
 - **Q-2.** Do OpenCode and Claude Code render Google's approval prompts?
-  Resolved by S-7.
-- **Q-3.** Are consumer `@gmail.com` accounts eligible? Resolved by P0-4.
+  Deferred to Track D (`STORY-15`); `/mcp/v1self` accepted as default.
+- **Q-3.** Are consumer `@gmail.com` accounts eligible? **Yes** (`P0-4` /
+  `S-2b`, 2026-12-10: consumer and Workspace accounts both work).
 - **Q-4.** Will Forms or admin surfaces get a Google MCP in 2027? Monthly
   check; nothing depends on it.
 

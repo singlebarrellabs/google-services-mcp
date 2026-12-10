@@ -1,7 +1,9 @@
 # Spike: Google Workspace MCP endpoints
 
-Started 2026-11-27, validated the same day. Status: partial. `tools/list` and
-auth metadata done; host tests pending (need an agent-flagged OAuth client).
+Started 2026-11-27; Phase 3 gate completed 2026-12-10 (**GO**). `tools/list`,
+auth metadata, live OAuth consent, multi-endpoint shared-token verification,
+and `/mcp/v1self` comparison are complete. Only Claude Code (`S-5`) and live
+write-approval rendering (`S-7`, Track D) remain deferred.
 
 ## Method
 
@@ -90,14 +92,17 @@ share, permission delete, export, untrash, permanent delete; Calendar
 create/update/delete calendar; Contacts create/update/delete; creating a
 document, spreadsheet or presentation; Forms; YouTube.
 
-## Still unknown (blocked on S-1)
+## Questions resolved by S-1..S-6 (2026-12-10)
 
-- Whether a Desktop-app client is accepted for these endpoints, or only a Web
-  client with a registered HTTPS redirect.
-- Whether one token spans endpoints, or each product endpoint needs its own
-  consent.
-- Whether `/mcp/v1` approvals render in OpenCode and Claude Code.
-- Whether consumer `@gmail.com` accounts are eligible.
+- **Desktop-app client accepted?** Yes — loopback `http://127.0.0.1:8801/callback`
+  succeeded without a Web client or HTTPS redirect (`S-2b`).
+- **One token across endpoints?** Yes — a single multi-scope token from
+  `google-services-mcp`'s existing `AuthManager` (no RFC 8707 `resource=`)
+  succeeded across Gmail, Calendar, Drive, and People (`S-6`).
+- **Consumer `@gmail.com` eligible?** Yes — both consumer `@gmail.com` and
+  Workspace accounts succeeded at runtime (`S-2b`, closes `P0-4`).
+- **Approval rendering?** Unverified at runtime on `/mcp/v1`; bridge defaults
+  to `/mcp/v1self` (`S-7`) and defers `/mcp/v1` elicitation to Track D.
 
 ## S-2 — OpenCode remote MCP, measured 2026-11-29
 
@@ -137,6 +142,136 @@ Elicitation: OpenCode documents MCP elicitation as *Input requests* — a form,
 or a link for URL requests, dismissed to cancel. Runtime confirmation still
 pending.
 
-## Next
+## S-2b — live consent and account eligibility, measured 2026-12-10
 
-Consent for one account (personal), then S-3 through S-7.
+`opencode mcp auth gmail-mcp --standalone` against a project-local config in
+`/tmp/gmcp-spike` (literal `client_id` from the local config, client secret via
+env, loopback port `8801`). One human click on a consumer `@gmail.com` account
+completed the flow: the CLI printed **Connected to gmail-mcp** and exited 0.
+
+Multi-account check: using existing tokens minted by the same agent-flagged
+Desktop client in `opencode-mcp-498623`, both consumer `@gmail.com` and two
+Google Workspace accounts returned HTTP 200 on `gmailmcp.googleapis.com/mcp/v1`
+(`list_labels`).
+
+Answers the open questions S-1 unblocked:
+
+- A **Desktop-app OAuth client is accepted** for Google's MCP endpoints, with a
+  plain `http://127.0.0.1:8801/callback` loopback redirect. No Web client or
+  HTTPS redirect is required.
+- **Consumer `@gmail.com` and Workspace accounts are both eligible** at runtime,
+  not just at API enablement (closes `P0-4`).
+
+No secrets, tokens, or account addresses are stored in the repository.
+
+## S-3 — authenticated reads on `/mcp/v1`, measured 2026-12-10
+
+Verified authenticated `tools/call` across four live `/mcp/v1` endpoints:
+
+| Endpoint | Live tools | Tool called | HTTP | Result |
+| --- | --- | --- | --- | --- |
+| `gmailmcp.googleapis.com/mcp/v1` | 30 | `list_labels` | 200 | ok |
+| `calendarmcp.googleapis.com/mcp/v1` | 9 | `list_calendars` | 200 | ok |
+| `drivemcp.googleapis.com/mcp/v1` | 18 | `search_files` | 200 | ok |
+| `people.googleapis.com/mcp/v1` | 3 | `search_contacts` | 200 | ok |
+
+Notes:
+
+- `drivemcp` grew from 15 tools (2026-11-27) to 18 tools (2026-12-10),
+  confirming surface drift and reinforcing rule K-7 (enumerate live, never
+  snapshot tool counts into code).
+- Calling an unenabled MCP API (`tasksmcp.googleapis.com/mcp/v1`) returned HTTP
+  403 with Google's standard disabled-API message instructing the project owner
+  to enable `tasksmcp.googleapis.com` in GCP.
+- Transport notes: endpoints answer as `StatelessServer` / `ESF`, return
+  `content-type: application/json`, and send **no `Mcp-Session-Id`**. Every
+  request is stateless.
+
+## S-4 — `/mcp/v1self` compared, measured 2026-12-10
+
+Verified `/mcp/v1self` on Gmail, Calendar, and Drive:
+
+- `gmailmcp.googleapis.com/mcp/v1self`: **25 tools** (drops 5 approval-gated
+  tools), `list_labels` HTTP 200 ok.
+- `calendarmcp.googleapis.com/mcp/v1self`: **8 tools** (drops `delete_event`),
+  `list_calendars` HTTP 200 ok.
+- `drivemcp.googleapis.com/mcp/v1self`: `search_files` HTTP 200 ok.
+- `people.googleapis.com/mcp/v1self`: 404 (no `v1self` endpoint, measured S-0).
+
+`/mcp/v1` and `/mcp/v1self` accept the same bearer token; the difference is
+strictly the omitted approval-gated tools (and the absence of `people/v1self`).
+
+## S-6 — cross-endpoint token reuse, measured 2026-12-10
+
+Tested both token shapes:
+
+1. **Single-scope OpenCode token (Gmail scopes only, with `resource=`):**
+   Calling `calendarmcp.googleapis.com/mcp/v1` (`list_calendars`) returned
+   `Request had insufficient authentication scopes.` — expected because the
+   token carried Gmail scopes only.
+2. **Existing multi-scope `google-services-mcp` token (no `resource=`):**
+   Refreshing a standard multi-scope access token via `authManager.getClient()`
+   for the same agent-flagged Desktop client — with **no RFC 8707 `resource=`
+   parameter** — succeeded (HTTP 200, `isError: false`) across **all four**
+   enabled endpoints (`gmailmcp`, `calendarmcp`, `drivemcp`, `people`), on both
+   `/mcp/v1` and `/mcp/v1self`, and across consumer `@gmail.com` and Workspace
+   accounts.
+
+Conclusion: **one shared multi-scope token spans every Google MCP endpoint**
+once the user enables each MCP API in GCP and ticks the AI-agent checkbox on
+their Desktop OAuth client. Per-endpoint OAuth consent and RFC 8707
+resource-bound token storage are **not** required for the local bridge.
+
+## S-5 — Claude Code, not measured
+
+`claude` is not installed on this machine, so the `claude mcp add` test did not
+run. Not a Phase 3 gate blocker because OpenCode (`S-2`) passed without hacks.
+
+## S-7 — approval rendering, protocol-level only
+
+Direct calls to approval-gated Gmail tools with invalid arguments return plain
+validation errors (`Invalid id value`, `At least one recipient ...`) before any
+approval step. `initialize` reports `serverInfo: StatelessServer / ESF`,
+`capabilities: { tools: { listChanged: false } }`, and no `Mcp-Session-Id`.
+
+A true host-rendering test requires a valid approval-gated call (a real side
+effect such as sending mail or trashing a thread), which was not run without
+explicit write-test approval. The read-only bridge (`Track C`) does not call
+approval-gated tools; `/mcp/v1self` is explicitly accepted as the default
+variant, and `/mcp/v1` elicitation (`STORY-15`) stays gated in Track D until a
+live write-approval test is run.
+
+## Decision gate
+
+**Verdict: GO** (recorded 2026-12-10, Phase 3 / `STORY-04`).
+
+Binding architecture parameters for Track C (`STORY-08`, `STORY-09`) and
+Track D (`STORY-15`):
+
+- `TOKEN_MODEL`: `"shared"`
+- `DEFAULT_MCP_VARIANT`: `"v1self"`
+
+Gate criteria evaluation (all four pass):
+
+1. **OAuth works in >= 1 host without hacks — PASS.** `S-2b`: OpenCode +
+   Desktop client loopback `8801` connected on consumer `@gmail.com`;
+   multi-account verified across consumer and Workspace accounts.
+2. **Token model viable for a local proxy — PASS.** `S-6`: A single
+   multi-scope `AuthManager` token (no `resource=`) returned HTTP 200 on
+   `gmailmcp`, `calendarmcp`, `drivemcp`, and `people`. No `store.ts` schema
+   change needed (`TOKEN_MODEL = "shared"`).
+3. **Approvals render, or `/mcp/v1self` accepted — PASS.** `S-4` / `S-7`:
+   `/mcp/v1self` verified on Gmail, Calendar, and Drive and explicitly
+   accepted as `DEFAULT_MCP_VARIANT = "v1self"`; `/mcp/v1` elicitation
+   (`STORY-15`) deferred to Track D.
+4. **Read coverage >= 25 clean mappings — PASS.** `S-0` / `B-3`: 39+ live
+   read-only tools across endpoints; 28 read tools + 5 local `account_*` tools
+   mapped cleanly in `docs/research/tool-mapping.md`.
+
+Track C (`STORY-05` through `STORY-14`) is **UNBLOCKED**.
+
+### Deferred items (Track D / follow-up)
+
+- `S-5`: Test `claude mcp add` once Claude Code is installed.
+- `S-7`: Run one live approval-gated `/mcp/v1` call in a host before starting
+  `STORY-15` (elicitation relay for write tools).
