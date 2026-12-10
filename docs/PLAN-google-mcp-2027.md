@@ -46,16 +46,17 @@ Scope surfaces (134 tools): Gmail 29, Drive 15, Calendar 12, Sheets 13, Slides
   covers those surfaces.
 - **D7.** No pricing, packaging, or customer analysis. MIT, no revenue.
 
-## Phase 0 — Baseline (0.5 day)
+## Phase 0 — Baseline (mostly done 2026-12-09)
 
-- **P0-1.** Open the Workspace API usage dashboard for `opencode-mcp-498623`
-  only. `double-backup-438` was deleted by the owner on 2026-11-28; it is out
-  of scope. Record daily usage per product.
-- **P0-2.** Confirm `opencode-mcp-498623` is on Standard tier, not Scaled.
-- **P0-3.** Snapshot tool counts and scopes from `src/tools/index.ts` and
-  `src/auth/config.ts`. Confirm they match the numbers above.
-- **P0-4.** Confirm whether consumer `@gmail.com` accounts can enable Google
-  MCP. Record the answer and its source.
+- **P0-1.** Done 2026-12-09: `opencode-mcp-498623` 14-day usage recorded in
+  `docs/research/google-api-baseline.md` (Drive 5,783 / ~413/day, Gmail 277 /
+  ~20/day, all other enabled APIs 0; `double-backup-438` deleted 2026-11-28).
+- **P0-2.** Done 2026-12-09: confirmed Standard tier (not Scaled) — `gmailmcp`,
+  `calendarmcp`, and `drivemcp` all show `5,000` Requests per day quota.
+- **P0-3.** Done 2026-12-09: verified 134 tools across 11 domains in
+  `src/tools/index.ts` and 12 scopes in `src/auth/config.ts` (zero drift).
+- **P0-4.** Partial: MCP APIs are enabled with live quotas in a consumer-owned
+  project; runtime `@gmail.com` consent completes in STORY-03.
 
 Exit: a one-page baseline in `docs/research/google-api-baseline.md`. No further
 action if every project is under 5,000 requests/day/product.

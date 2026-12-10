@@ -2,17 +2,31 @@
 
 Status: active backlog. Updated: 2026-12-09.
 Parent plan: `docs/PLAN-google-mcp-2027.md`.
-Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`.
+Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`,
+`docs/research/google-api-baseline.md`.
 
 This backlog turns the remaining phases of `docs/PLAN-google-mcp-2027.md` into
 self-contained stories sized for smaller or cheaper coding models. Each story
 names exact files, interfaces, constraints, and verification commands so a
 worker does not need prior chat history.
 
+## Handoff prompt for a cheaper model
+
+```text
+Read AGENTS.md and docs/STORIES-google-mcp-2027.md. Execute STORY-XX strictly
+following every worker guardrail and acceptance criterion. Do not start if
+Blocked by is unmet. Run `npm run check` when done and report results without
+pushing or merging.
+```
+
 ## Current state (2026-12-09)
 
-Already completed on branch `mcp-2027-plan` (PR #235, draft, CI green):
+Already completed on branch `mcp-2027-plan` (PR #235):
 
+- Phase 0 baseline (P0-1, P0-2, P0-3) recorded in
+  `docs/research/google-api-baseline.md` (Standard tier confirmed; 14-day
+  Drive ~413/day, Gmail ~20/day, all other APIs 0; 134 tools / 12 scopes
+  verified). Only P0-4 runtime `@gmail.com` call remains (closes in STORY-03).
 - Phase 1 disclosure in `README.md` (`0e68998`, `56e04a2`).
 - Phase 4 `--services` subset flag in `src/tool-filter.ts`, `src/tools/index.ts`,
   `src/main.ts`, `src/server.ts`, `src/cli.ts`, and `test/tool-filter.test.ts`
@@ -22,18 +36,18 @@ Already completed on branch `mcp-2027-plan` (PR #235, draft, CI green):
 - Phase 2 S-0 live `tools/list` on all 10 Google endpoints (91 tools, 39
   read-only; `/mcp/v1self` = 76) and auth metadata (no `registration_endpoint`).
 - Phase 2 S-1 agent checkbox ticked on Desktop OAuth client `opencode-mcp` in
-  project `opencode-mcp-498623` (port `8801`); Gmail MCP quota confirmed at
-  5,000 requests/day/project.
+  project `opencode-mcp-498623` (port `8801`); Gmail/Calendar/Drive MCP quotas
+  confirmed at 5,000 requests/day/project.
 - Phase 2 S-2 OpenCode 2.4.1 authorize URL and host quirks recorded (`ad7545c`).
-- Admin repo (`google-workspace-admin-mcp`, branch `policy-2027`, PR #43, draft,
-  CI green): Phase 6 compliance posture section added (`fa003a7`).
+- Admin repo (`google-workspace-admin-mcp`, branch `policy-2027`, PR #43):
+  Phase 6 compliance posture section added (`fa003a7`).
 
 Remaining work is split into four tracks with one hard decision gate:
 
 | Track | Stories | Dependency | Model tier |
 | --- | --- | --- | --- |
 | A. Ship disclosure + `--services` | STORY-01 | Merge approval | Cheap + human |
-| B. Baseline, spike & gate | STORY-02 to STORY-04 | 1 consent click | Flagship + human |
+| B. Baseline, spike & gate | STORY-02..04 | 1 consent click | Flagship + human |
 | C. Read-only bridge MVP | STORY-05 to STORY-14 | **STORY-04 = GO** | Cheap / standard |
 | D. Elicitation, writes & ship | STORY-15 to STORY-17 | Track C + S-7 | Standard / flagship |
 
@@ -106,11 +120,13 @@ Acceptance criteria:
 
 ### STORY-02: Complete Phase 0 baseline (`docs/research/google-api-baseline.md`)
 
-- **Tier:** Cheap model (local P0-3) + browser-capable agent (P0-1, P0-2)
-- **Blocked by:** None (P0-4 closes alongside STORY-03)
+- **Status:** Mostly done 2026-12-09 (P0-1, P0-2, P0-3 verified and recorded;
+  only P0-4 runtime `@gmail.com` call remains and closes in STORY-03)
+- **Tier:** Cheap model (update P0-4 line once STORY-03 finishes)
+- **Blocked by:** STORY-03 (for P0-4 only)
 - **Files to touch:**
-  - Create `docs/research/google-api-baseline.md`
-  - Update Phase 0 items in `docs/PLAN-google-mcp-2027.md`
+  - Update `docs/research/google-api-baseline.md` (P0-4 section)
+  - Update Phase 0 P0-4 in `docs/PLAN-google-mcp-2027.md`
 
 Goal: Record verified baseline tool counts, scopes, daily API usage, and tier
 status for `opencode-mcp-498623`.
