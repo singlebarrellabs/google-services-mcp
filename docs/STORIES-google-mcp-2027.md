@@ -51,6 +51,7 @@ Track status:
 | B. Baseline, spike & gate | STORY-02..04 | **Done** (**GO**, 2026-12-10) | Flagship + human |
 | C. Read-only bridge MVP | STORY-05..14 | **UNBLOCKED** (start at STORY-05) | Cheap / standard |
 | D. Elicitation, writes & ship | STORY-15..17 | Gated on Track C + live S-7 | Standard / flagship |
+| E. Open GitHub issues | STORY-18..21 | **UNBLOCKED** (#242, #241, #236, #247) | Cheap / standard |
 
 ## Worker guardrails (read before every story)
 
@@ -270,8 +271,9 @@ Design spec:
 - Export `startMockGoogleMcp(options)` listening on `http://127.0.0.1:0` (OS
   ephemeral port) returning `{ url, calls, close }`.
 - Use `@modelcontextprotocol/sdk/server/mcp.js` and
-  `@modelcontextprotocol/sdk/server/streamableHttp.js` (or minimal JSON-RPC
-  over HTTP handler matching Streamable HTTP) so `StreamableHTTPClientTransport`
+  `@modelcontextprotocol/sdk/server/streamableHttp.js` in **stateless mode**
+  (`sessionIdGenerator: undefined`, matching Google's live `StatelessServer` /
+  `ESF` which emits no `Mcp-Session-Id`) so `StreamableHTTPClientTransport`
   talks to it over real loopback HTTP.
 - Options to support:
   - `expectedToken?: string` — if set and `Authorization: Bearer <token>` does
@@ -323,8 +325,9 @@ Design spec:
     returns `https://<host>/mcp/<variant>`. Throw a clear error if
     `domain === "contacts" && variant === "v1self"` (measured 404 in S-0).
   - Support an optional test override map (`endpointOverrides?: Partial<Record<
-    BridgeDomain, string>>`) so tests can point any domain at the local mock
-    server URL from STORY-05.
+    BridgeDomain, string>>`) and read `GOOGLE_MCP_ENDPOINT_OVERRIDES` (JSON
+    object mapping `BridgeDomain` to URL) when present, so unit tests and
+    STORY-14's stdio smoke test share one override mechanism.
 - `src/bridge/errors.ts`:
   - `formatBridgeError(domain: BridgeDomain, error: unknown): string`:
     normalize HTTP `401` (expired/invalid token or missing AI-agent client
@@ -387,11 +390,9 @@ Acceptance criteria:
 - **Tier:** Standard model (touches `src/auth/*`; follow secret scrubber rules)
 - **Blocked by:** STORY-04 = GO (reads `TOKEN_MODEL` from decision gate)
 - **Files to touch:**
-  - Edit `src/auth/oauth.ts`
-  - Edit `src/auth/store.ts` (only if `TOKEN_MODEL === "per-endpoint-resource"`)
-  - Edit `src/auth/manager.ts`
-  - Edit/add tests in `test/auth/oauth.test.ts`, `test/auth/store.test.ts`,
-    `test/auth/manager.test.ts`
+  - Edit `src/auth/manager.ts` (`TOKEN_MODEL === "shared"` from STORY-04;
+    `src/auth/oauth.ts` and `src/auth/store.ts` need no changes)
+  - Edit/add tests in `test/auth/manager.test.ts`
 
 Goal: Expose `authManager.getAccessToken(accountName?, resourceUrl?)` for the
 bridge without breaking any existing REST `getClient()` behavior or existing
@@ -489,10 +490,13 @@ Design spec:
 export interface BridgedToolAdapter {
   localName: string;
   domain: BridgeDomain;
-  googleTool: string;
+  googleTool: string | ((args: Record<string, unknown>) => string);
   readOnly: true;
   mapArgs: (args: Record<string, unknown>) => Record<string, unknown>;
-  mapResult?: (raw: unknown) => unknown;
+  mapResult?: (
+    raw: unknown,
+    args: Record<string, unknown>,
+  ) => unknown | Promise<unknown>;
 }
 ```
 
@@ -658,8 +662,11 @@ Acceptance criteria:
 - All 5 tools tested against `startMockGoogleMcp()`.
 - Test explicitly confirms Contacts tools register under `v1` and are omitted
   under `v1self` without crashing startup.
-- Total read-only bridged Workspace tools = 28 local tools across 8 domains
-  (plus 5 local `account_*` tools = 33 tools in default `--mode google-mcp`).
+- Total read-only bridged Workspace tools = 28 local tools across 8 domains:
+  - Under default `--mode google-mcp` (`DEFAULT_MCP_VARIANT = "v1self"`): 25
+    bridged tools (Contacts omitted) + 5 local `account_*` tools = **30 tools**.
+  - Under `--mode google-mcp --mcp-variant v1`: 28 bridged tools + 5 local
+    `account_*` tools = **33 tools**.
 - `npm run check` passes.
 
 ### STORY-14: Bridge docs, user-facing mapping table, and stdio smoke test
@@ -692,8 +699,9 @@ Steps:
    every tool's status: `bridged-read`, `planned-write`, `rest-only`, `local`.
 3. Add `test/bridge/stdio-smoke.test.ts` spawning the built `dist/main.js`
    (or `tsx`) over stdio with `--mode google-mcp` pointing at
-   `startMockGoogleMcp()` via a test-only env override, verifying `initialize`,
-   `tools/list` count, and one `tools/call`.
+   `startMockGoogleMcp()` via `GOOGLE_MCP_ENDPOINT_OVERRIDES` (from STORY-06),
+   verifying `initialize`, `tools/list` count (30 for `v1self`, 33 for `v1`),
+   and one `tools/call`.
 
 Acceptance criteria:
 
@@ -801,3 +809,166 @@ Acceptance criteria:
 - Zero unverified schema drift between live `tools/list` and shipped adapters.
 - Both READMEs carry a January 2027 policy review date.
 - Release live on npm `latest` before 2027-02-01.
+
+## Track E — Open GitHub issues (unblocked, independent of Track C)
+
+Every open issue in `singlebarrellabs/google-services-mcp` as of 2026-12-10
+(`singlebarrellabs/google-workspace-admin-mcp` has 0 open issues). Each story
+can run independently on its own branch without blocking Track C. Any story
+that adds or removes a tool must update the total tool count in
+`test/server.test.ts`, `test/tool-filter.test.ts`, `README.md`, `docs/TOOLS.md`,
+and `docs/research/tool-mapping.md`.
+
+### STORY-18: Add `gmail.settings.basic` to `DEFAULT_SCOPES` (Issue #242)
+
+- **Tier:** Cheap model
+- **Blocked by:** None
+- **Files to touch:**
+  - Edit `src/auth/config.ts`
+  - Edit `test/auth/config.test.ts`
+  - Edit `README.md` (note that existing accounts must re-authorize to gain
+    filter create/delete)
+  - Edit `docs/research/google-api-baseline.md` (update default scope count
+    from 12 to 13)
+
+Goal: Fix `google_gmail_filters_create` and `google_gmail_filters_delete`
+failing with 403 on freshly authorized accounts because `DEFAULT_SCOPES` omits
+`https://www.googleapis.com/auth/gmail.settings.basic`. Also ensures shared
+tokens cover `gmailmcp` filter creation in Track D (`STORY-16`).
+
+Steps:
+
+1. Add `"https://www.googleapis.com/auth/gmail.settings.basic"` to
+   `DEFAULT_SCOPES` in `src/auth/config.ts` (keep `gmail.modify`).
+2. Add a test in `test/auth/config.test.ts` asserting `gmail.settings.basic` is
+   in `DEFAULT_SCOPES`.
+3. Add a brief re-auth note in `README.md` (existing accounts need
+   `google-services-mcp add <name>` to grant the new scope) and note in PR
+   description that `gmail.settings.basic` is a restricted Gmail scope (same
+   verification tier as `gmail.modify`, no new verification class for BYO
+   clients).
+
+Acceptance criteria:
+
+- `DEFAULT_SCOPES` includes `gmail.settings.basic` alongside `gmail.modify`.
+- `npm run check` passes. PR references `Closes #242`.
+
+### STORY-19: Remove dead `google_gmail_sendAs_create` tool (Issue #241)
+
+- **Tier:** Cheap model (confirm Option 1 vs Option 3 with user before merging)
+- **Blocked by:** None
+- **Files to touch:**
+  - Edit `src/tools/index.ts`, `src/services/gmail.ts`
+  - Edit `test/services/gmail.test.ts`, `test/server.test.ts`,
+    `test/tool-filter.test.ts`
+  - Edit `README.md`, `docs/TOOLS.md`, `docs/research/tool-mapping.md`,
+    `docs/research/google-api-baseline.md`
+
+Goal: Resolve `google_gmail_sendAs_create`, which requires a service account
+with domain-wide delegation (`gmail.settings.sharing`) and cannot succeed under
+this server's user-OAuth flow.
+
+Design spec:
+
+- Default choice (Issue #241 Option 1): remove `google_gmail_sendAs_create`
+  from `src/tools/index.ts` and `createSendAs` from `src/services/gmail.ts`
+  (keep `google_gmail_sendAs_list`, which works with `gmail.modify`).
+- Update tool counts in `test/server.test.ts` and `test/tool-filter.test.ts`
+  (e.g. `134` -> `133` unless `STORY-21` has already landed) and update
+  `README.md`, `docs/TOOLS.md`, and `docs/research/tool-mapping.md`.
+- Add a regression test in `test/server.test.ts` confirming
+  `google_gmail_sendAs_create` is not registered.
+
+Acceptance criteria:
+
+- `google_gmail_sendAs_create` is no longer advertised; `sendAs_list` still
+  works and passes tests.
+- `npm run check` passes. PR references `Closes #241`.
+
+### STORY-20: Default outbound Gmail bodies to HTML (Issue #236)
+
+- **Tier:** Cheap model
+- **Blocked by:** None
+- **Files to touch:**
+  - Edit `src/services/gmail.ts`
+  - Edit `src/tools/index.ts` (tool descriptions / `bodyType` schema)
+  - Edit `test/services/gmail.test.ts`
+
+Goal: Preserve Google Workspace HTML **Append footer** images on outbound
+messages by defaulting `bodyType` to `"html"` on `google_gmail_send`,
+`google_gmail_reply`, `google_gmail_drafts_create`, and
+`google_gmail_drafts_update`.
+
+Design spec:
+
+- Add a pure helper `plainTextToHtml(body: string): string` that escapes `&`,
+  `<`, `>`, `"`, `'`, converts blank lines to paragraph breaks and single
+  newlines to `<br>`, and wraps in a `<div style="white-space:pre-wrap">`
+  container.
+- When `bodyType` is omitted: convert plain text via `plainTextToHtml()` and
+  emit `Content-Type: text/html; charset="UTF-8"` (if caller passes explicit
+  `bodyType: "html"`, pass HTML through unchanged as today).
+- Keep explicit `bodyType: "text"` emitting `text/plain` unchanged.
+- Optionally support `bodyType: "both"` emitting `multipart/alternative` with
+  plain-text + HTML parts.
+- Update tool parameter descriptions in `src/tools/index.ts` to document the
+  new default and `bodyType: "text"` opt-out.
+- Track D note: `STORY-16` Gmail write adapters must mirror this default.
+
+Acceptance criteria:
+
+- Tests cover: omitted `bodyType` produces escaped `text/html` preserving
+  paragraphs/newlines, `<`/`>`/`&` are escaped, explicit `bodyType: "html"`
+  passes HTML through, explicit `bodyType: "text"` emits `text/plain`, and
+  `bodyType: "both"` (if implemented) emits valid `multipart/alternative`.
+- `npm run check` passes. PR references `Closes #236`.
+
+### STORY-21: Add `google_gmail_message_to_pdf` tool (Issue #247)
+
+- **Tier:** Standard model (explicitly permitted to add `pdfkit` runtime dep)
+- **Blocked by:** None (optional bridge follow-up after `STORY-11` so it also
+  runs in `--mode google-mcp` on top of bridged `get_message`)
+- **Files to touch:**
+  - Edit `package.json`, `package-lock.json` (add `pdfkit` and
+    `@types/pdfkit`)
+  - Create `src/services/gmail-pdf.ts` (or add helper beside `gmail.ts`)
+  - Edit `src/tools/index.ts` (register `google_gmail_message_to_pdf`)
+  - Create `test/services/gmail-pdf.test.ts`
+  - Edit `test/server.test.ts`, `test/tool-filter.test.ts`, `README.md`,
+    `docs/TOOLS.md`, `docs/research/tool-mapping.md`
+
+Goal: Render a Gmail message body to a local US Letter PDF using pure-JS
+`pdfkit` (zero browser automation, zero remote fetches) for body-only receipts.
+
+Design spec (exact contract from Issue #247):
+
+- Tool name: `google_gmail_message_to_pdf`.
+- Inputs: `id` (required message ID), `saveToPath` (required absolute path),
+  `account` (optional), `overwrite` (optional boolean, default `false`),
+  `force` (optional boolean, default `false`).
+- Fetch message with `format: "full"`.
+- If the message already has a PDF attachment and `!force`, return an `err()`
+  pointing the caller to `google_gmail_get_attachment`.
+- Body extraction: prefer `text/plain`; fallback to `text/html` after stripping
+  `<script>`, `<style>`, `<iframe>`, `<object>`, and tags, decoding HTML
+  entities, and preserving paragraph breaks. Never fetch remote resources.
+- Render with `pdfkit` (US Letter, 1-inch margins):
+  - Header block: From, To, Subject, Date, Message ID.
+  - Verbatim extracted body text.
+  - Footer: generated from Gmail message `<id>` on `<date>`; derivative text
+    rendition, not the vendor's original document.
+- Atomic write: write to temp file in same directory, then rename. Refuse if
+  target exists and `!overwrite`. Return `{ savedTo, bytes }` (never inline
+  base64).
+- State in the tool description that built-in PDF fonts do not cover every
+  script or emoji.
+
+Acceptance criteria:
+
+- Tests cover: `text/plain` message, HTML-only message (with script/style
+  stripping and entity decoding), message with PDF attachment (refused by
+  default, allowed with `force: true`), existing target without `overwrite`,
+  atomic write result `{ savedTo, bytes }`, and valid PDF header (`%PDF-`) /
+  extractable text.
+- Tool count tests and `README.md` / `docs/TOOLS.md` updated.
+- `npm run check && npm run build` passes. PR references `Closes #247`.
