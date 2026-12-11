@@ -1,0 +1,73 @@
+// One adapter per read-only local tool. An adapter names the Google MCP tool
+// it corresponds to, shapes the arguments it accepts, and optionally reshapes
+// the result. Anything not listed here does not exist in google-mcp mode: a
+// tool without an adapter is not registered, so an agent cannot fall back to
+// REST by accident.
+
+import { ok, text } from "../util/result.js";
+import type { BridgeClientPool } from "./client.js";
+import { type BridgeDomain, getEndpointUrl, type McpVariant } from "./endpoints.js";
+import { toToolError } from "./errors.js";
+
+export interface BridgedToolAdapter {
+  localName: string;
+  domain: BridgeDomain;
+  /** Upstream tool name, or a function when the name depends on the arguments. */
+  googleTool: string | ((args: Record<string, unknown>) => string);
+  readOnly: true;
+  mapArgs: (args: Record<string, unknown>) => Record<string, unknown>;
+  mapResult?: (raw: unknown, args: Record<string, unknown>) => unknown | Promise<unknown>;
+}
+
+export interface BridgeToolDeps {
+  pool: BridgeClientPool;
+  variant: McpVariant;
+  /** Resolve the account named in `args.account`, or the default account. */
+  resolveAccountName: (requested?: string) => Promise<string>;
+}
+
+function parseContent(content: unknown): unknown {
+  if (!Array.isArray(content)) return content;
+  const parts = content.map((item) => {
+    if (item !== null && typeof item === "object" && "text" in item) {
+      const raw = (item as { text?: unknown }).text;
+      if (typeof raw !== "string") return raw;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return raw;
+      }
+    }
+    return item;
+  });
+  return parts.length === 1 ? parts[0] : parts;
+}
+
+/**
+ * Run one bridged tool: resolve the account, call Google, reshape, wrap in the
+ * project's `ok()` shape. Failures become the same `err()` result a REST tool
+ * would return, with the bridge's normalizer explaining the cause.
+ */
+export async function executeBridgedTool(
+  adapter: BridgedToolAdapter,
+  args: Record<string, unknown>,
+  deps: BridgeToolDeps,
+): Promise<{ content: { type: "text"; text: string }[] }> {
+  try {
+    const requestedAccount = typeof args.account === "string" ? args.account : undefined;
+    const accountName = await deps.resolveAccountName(requestedAccount);
+    const endpointUrl = getEndpointUrl(adapter.domain, deps.variant);
+    const upstreamName =
+      typeof adapter.googleTool === "function" ? adapter.googleTool(args) : adapter.googleTool;
+    const mappedArgs = adapter.mapArgs(args);
+    const result = await deps.pool.callTool(accountName, endpointUrl, upstreamName, mappedArgs);
+    const raw = parseContent(result.content);
+    if (adapter.mapResult !== undefined) {
+      return ok(await adapter.mapResult(raw, args));
+    }
+    if (typeof raw === "string") return text(raw);
+    return ok(raw);
+  } catch (error) {
+    return toToolError(adapter.domain, error);
+  }
+}
