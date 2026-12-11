@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Stats } from "node:fs";
-import type { FileHandle } from "node:fs/promises";
-import { link, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import type { Auth, gmail_v1 } from "googleapis";
 import { google } from "googleapis";
@@ -1223,9 +1222,9 @@ async function statOrNull(path: string): Promise<Stats | null> {
 /**
  * Write a message to a PDF as plain text. Refuses when the sender already
  * attached a PDF, unless force is set: that file is the sender's document and
- * a rendition is a fallback. The write is atomic: bytes go to a sibling temp
- * file, which is linked into place (or renamed over the target when overwrite
- * is set), so a failure cannot leave a half-written PDF under the target name.
+ * a rendition is a fallback. The write goes to a sibling temp file and is
+ * renamed over the target, so a failure cannot leave a half-written PDF under
+ * the final name.
  */
 export async function gmailMessageToPdf(
   client: Auth.OAuth2Client,
@@ -1286,56 +1285,18 @@ export async function gmailMessageToPdf(
     throw new Error(`"${target}" already exists. Pass overwrite: true to replace it.`);
   }
   await mkdir(dirname(target), { recursive: true });
+  // Write beside the target and rename over it, so a failure mid-write cannot
+  // leave a truncated PDF under the final name. rename() replacing a file that
+  // appeared after the check above is accepted: the caller is the only writer
+  // of a path it just named.
   const tempPath = `${dirname(target)}/${basename(target)}.${randomBytes(6).toString("hex")}.tmp`;
-  // Track whether this call created the target, so a failure can remove a
-  // partial file from the no-hard-link fallback without deleting one that
-  // another process created.
-  let wroteTarget = false;
   try {
     await writeFile(tempPath, buffer, { flag: "wx" });
-    if (opts.overwrite === true) {
-      await rename(tempPath, target);
-      wroteTarget = true;
-    } else {
-      // link() fails with EEXIST rather than replacing a file that appeared
-      // between the check above and this call, which rename() would do.
-      try {
-        await link(tempPath, target);
-        wroteTarget = true;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code === "EPERM" || code === "ENOTSUP" || code === "EOPNOTSUPP") {
-          // Some volumes (exFAT, network mounts) have no hard links. The target
-          // is created with wx, so an existing file is still refused. This path
-          // is not atomic: opening first lets a partial write be removed.
-          let handle: FileHandle;
-          try {
-            handle = await open(target, "wx");
-          } catch (openError) {
-            if ((openError as NodeJS.ErrnoException).code === "EEXIST") {
-              throw new Error(`"${target}" already exists. Pass overwrite: true to replace it.`);
-            }
-            throw openError;
-          }
-          wroteTarget = true;
-          try {
-            await handle.writeFile(buffer);
-          } finally {
-            await handle.close();
-          }
-        } else if (code === "EEXIST") {
-          throw new Error(`"${target}" already exists. Pass overwrite: true to replace it.`);
-        } else {
-          throw error;
-        }
-      }
-    }
+    await rename(tempPath, target);
   } catch (error) {
     await rm(tempPath, { force: true });
-    if (wroteTarget) await rm(target, { force: true });
     throw error;
   }
-  await rm(tempPath, { force: true });
   return {
     savedTo: target,
     bytes: buffer.length,

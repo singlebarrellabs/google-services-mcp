@@ -288,10 +288,9 @@ fonts cover Windows-1252 (Western European) characters, so any other character
 is written as `?` and counted in `replacedCharacters` rather than dropped
 silently.
 
-The file is written to a sibling temp path and linked or renamed into place, so
-a failure cannot leave a truncated PDF under the target name, and a file that
-appears between the check and the write is not replaced. An existing file is
-left alone unless `overwrite` is set.
+The file is written to a sibling temp path and renamed over the target, so a
+failure cannot leave a truncated PDF under that name. An existing file is left
+alone unless `overwrite` is set.
 
 | arg | type | notes |
 | --- | --- | --- |
