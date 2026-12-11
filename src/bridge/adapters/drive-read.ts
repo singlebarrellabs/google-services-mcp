@@ -19,7 +19,8 @@
 //
 // Upstream file objects use `title`, `fileSize`, `viewUrl` and a single
 // `parentId`; the local REST shape uses `name`, `size`, `webViewLink` and a
-// `parents` array. mapResult translates so callers see one shape in both modes.
+// `parents` array. Output keys measured 2026-12-11: `list_recent_files` ->
+// `files`, `nextPageToken`; `get_file_permissions` -> `permissions`. mapResult translates so callers see one shape in both modes.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -203,10 +204,13 @@ function decodeText(bytes: Buffer): string | null {
     if (byte < 0x20 && !ALLOWED_CONTROLS.has(byte)) return null;
   }
 
-  if (body.some((byte) => UNDEFINED_CP1252.has(byte))) return null;
-
+  // UTF-8 first: its continuation bytes include values Windows-1252 leaves
+  // undefined, so screening before this would reject valid Japanese or
+  // Cyrillic text.
   const utf8 = decodeWith(body, "utf-8");
   if (utf8 !== null) return utf8;
+
+  if (body.some((byte) => UNDEFINED_CP1252.has(byte))) return null;
   // Every byte is valid Windows-1252; the control-byte screen above is what
   // keeps binary payloads out of this branch.
   return new TextDecoder("windows-1252").decode(body);

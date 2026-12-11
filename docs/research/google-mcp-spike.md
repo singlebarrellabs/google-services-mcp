@@ -289,6 +289,12 @@ This is what the adapters rely on:
 | gmailmcp | `list_filters` | `filters`, `nextPageToken` |
 | gmailmcp | `search_threads` | `threads`, `resultCountEstimate` |
 | people | `search_contacts` | `results` of `{ name, email }` |
+| gmailmcp | `list_labels` | `labels` |
+| gmailmcp | `list_drafts` | `drafts`, `nextPageToken` (empty account returned `{}`) |
+| gmailmcp | `get_thread` | `id`, `messages`, `messageCount`, `viewUrl` |
+| drivemcp | `list_recent_files` | `files`, `nextPageToken` |
+| drivemcp | `get_file_permissions` | `permissions` |
 
-No empty response was observed, so "Google omits an empty repeated field" stays
-an assumption; `arrayAt` treats a missing key as an empty result on that basis.
+`list_drafts` on an account with no drafts returned an empty object, which
+confirms that Google omits an empty repeated field. `arrayAt` therefore treats
+a missing key as an empty result and only fails on a present non-array.

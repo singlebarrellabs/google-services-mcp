@@ -206,9 +206,14 @@ export class BridgeClientPool {
    * this call is about to use.
    */
   private async acquire(key: string, url: string, token: string): Promise<PoolEntry> {
-    if (this.closed)
-      throw new Error("The bridge connection pool is closed; start a new process to serve again.");
     for (;;) {
+      // Re-checked every pass: a retirement can loop us back here after a
+      // shutdown has already started.
+      if (this.closed) {
+        throw new Error(
+          "The bridge connection pool is closed; start a new process to serve again.",
+        );
+      }
       const entry = await this.entryFor(key, url, token);
       entry.inFlight += 1;
       // A concurrent 401 drop can retire the entry between the await above and

@@ -211,7 +211,7 @@ normalized back to the local field names.
 - **B-5.** Done. `src/bridge/errors.ts` maps 401/403/429/timeout/JSON-RPC and
   redacts bearer tokens.
 - **B-6.** Done. `--mode google-mcp`, default `rest`.
-- **B-7.** Done. 719 tests, all offline, including a separate-process stdio
+- **B-7.** Done. 720 tests, all offline, including a separate-process stdio
   smoke test.
 - **B-8.** Documented in the README: per-product project quota, 5,000/day.
 - **B-9.** Documented: writes, attachments, sharing, permanent delete, Forms,

@@ -16,7 +16,8 @@
 //   search_threads -> threads, resultCountEstimate, nextPageToken
 //   list_filters   -> filters, nextPageToken
 //   list_labels    -> labels
-//   list_drafts    -> drafts, nextPageToken
+//   list_drafts    -> drafts, nextPageToken (an empty account returns {})
+//   get_thread     -> id, messages, messageCount, viewUrl
 //
 // One measured limit shapes the mapping: `search_threads` and `list_drafts`
 // accept at most 50 per page, while the local tools allow up to 100

@@ -235,6 +235,16 @@ describe("Drive read adapters", () => {
     });
   });
 
+  it("decodes UTF-8 whose continuation bytes Windows-1252 leaves undefined", async () => {
+    for (const text of ["ね", "А", "日本語テキスト"]) {
+      const encoded = Buffer.from(text, "utf8").toString("base64");
+      expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+        data: text,
+        binary: false,
+      });
+    }
+  });
+
   it("decodes Windows-1252 text that is not valid UTF-8", async () => {
     const encoded = Buffer.from([0x63, 0x61, 0x66, 0xe9]).toString("base64");
     expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
