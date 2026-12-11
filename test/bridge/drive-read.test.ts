@@ -235,6 +235,25 @@ describe("Drive read adapters", () => {
     });
   });
 
+  it("returns BOM-less UTF-16 with no ASCII as base64 instead of mojibake", async () => {
+    // UTF-16LE "日本" (E5 65 2C 67) has no zero bytes and no BOM.
+    const encoded = Buffer.from([0xe5, 0x65, 0x2c, 0x67]).toString("base64");
+    expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+      data: encoded,
+      binary: true,
+    });
+  });
+
+  it("returns 16-bit data whose decode is control characters as base64", async () => {
+    const encoded = Buffer.from([0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00]).toString(
+      "base64",
+    );
+    expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+      data: encoded,
+      binary: true,
+    });
+  });
+
   it("decodes UTF-8 whose continuation bytes Windows-1252 leaves undefined", async () => {
     for (const text of ["ね", "А", "日本語テキスト"]) {
       const encoded = Buffer.from(text, "utf8").toString("base64");
@@ -246,9 +265,10 @@ describe("Drive read adapters", () => {
   });
 
   it("decodes Windows-1252 text that is not valid UTF-8", async () => {
-    const encoded = Buffer.from([0x63, 0x61, 0x66, 0xe9]).toString("base64");
+    const csv = "name,café\nBob,ok\n";
+    const encoded = Buffer.from([...csv].map((char) => char.charCodeAt(0))).toString("base64");
     expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
-      data: "café",
+      data: csv,
       binary: false,
     });
   });

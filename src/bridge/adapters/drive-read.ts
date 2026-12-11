@@ -166,6 +166,15 @@ function bomlessUtf16(bytes: Buffer): "utf-16le" | "utf-16be" | null {
   return null;
 }
 
+/** Disallowed control characters make a decoded string binary, not text. */
+function hasBinaryControls(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 0x20 && !ALLOWED_CONTROLS.has(code)) return true;
+  }
+  return false;
+}
+
 function decodeWith(bytes: Buffer, label: string): string | null {
   try {
     return new TextDecoder(label, { fatal: true }).decode(bytes);
@@ -182,23 +191,29 @@ function decodeWith(bytes: Buffer, label: string): string | null {
  * UTF-8 is tried first, then Windows-1252, which cannot fail and covers the
  * CSV or log file that one accented character keeps out of UTF-8.
  */
+function cleanUtf16(bytes: Buffer, label: "utf-16le" | "utf-16be"): string | null {
+  const decoded = decodeWith(bytes, label);
+  if (decoded === null || hasBinaryControls(decoded)) return null;
+  return decoded;
+}
+
 function decodeText(bytes: Buffer): string | null {
   if (bytes.length === 0) return "";
   if (bytes.subarray(0, 5).equals(PDF_MAGIC) || bytes.subarray(0, 4).equals(ZIP_MAGIC)) {
     return null;
   }
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return decodeWith(bytes.subarray(2), "utf-16le");
+    return cleanUtf16(bytes.subarray(2), "utf-16le");
   }
   if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
-    return decodeWith(bytes.subarray(2), "utf-16be");
+    return cleanUtf16(bytes.subarray(2), "utf-16be");
   }
   const start =
     bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
   const body = bytes.subarray(start);
 
   const utf16 = bomlessUtf16(body);
-  if (utf16 !== null) return decodeWith(body, utf16);
+  if (utf16 !== null) return cleanUtf16(body, utf16);
 
   for (const byte of body) {
     if (byte < 0x20 && !ALLOWED_CONTROLS.has(byte)) return null;
@@ -211,8 +226,13 @@ function decodeText(bytes: Buffer): string | null {
   if (utf8 !== null) return utf8;
 
   if (body.some((byte) => UNDEFINED_CP1252.has(byte))) return null;
-  // Every byte is valid Windows-1252; the control-byte screen above is what
-  // keeps binary payloads out of this branch.
+  // Dense high bytes are more likely BOM-less UTF-16 or binary than a
+  // Windows-1252 document. Returning base64 is honest; decoding it as cp1252
+  // would turn 日本 into mojibake.
+  const highBytes = body.filter((byte) => byte >= 0x80).length;
+  if (highBytes / body.length > 0.2) return null;
+  // Every remaining byte is valid Windows-1252; the control-byte screen above
+  // is what keeps binary payloads out of this branch.
   return new TextDecoder("windows-1252").decode(body);
 }
 
