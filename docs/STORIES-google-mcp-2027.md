@@ -1,6 +1,6 @@
 # Execution Stories: Google Workspace MCP Migration (2026–2027)
 
-Status: active backlog (Track C unblocked; STORY-04 = **GO**). Updated: 2026-12-10.
+Status: active backlog (Track C done 2026-12-11; Track D gated). Updated: 2026-12-11.
 Parent plan: `docs/PLAN-google-mcp-2027.md`.
 Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`,
 `docs/research/google-api-baseline.md`.
@@ -19,7 +19,15 @@ Blocked by is unmet. Run `npm run check` when done and report results without
 pushing or merging.
 ```
 
-## Current state (2026-12-10)
+## Current state (2026-12-11)
+
+Track C complete: `--mode google-mcp` serves 27 tools on `v1self` and 28 on
+`v1`, all offline-tested including a separate-process stdio smoke test. The
+mapping table was corrected during implementation, and five reads were dropped
+from the bridge where Google's tool answers a different question;
+`docs/TOOLS.md` carries the per-tool status.
+
+### Previously (2026-12-10)
 
 Already completed and merged to `main`:
 
@@ -49,7 +57,7 @@ Track status:
 | --- | --- | --- | --- |
 | A. Ship disclosure + `--services` | STORY-01 | **Done** (`v0.1.104`, `v0.1.6`) | Cheap + human |
 | B. Baseline, spike & gate | STORY-02..04 | **Done** (**GO**, 2026-12-10) | Flagship + human |
-| C. Read-only bridge MVP | STORY-05..14 | **UNBLOCKED** (start at STORY-05) | Cheap / standard |
+| C. Read-only bridge MVP | STORY-05..14 | **Done** (2026-12-11) | Cheap / standard |
 | D. Elicitation, writes & ship | STORY-15..17 | Gated on Track C + live S-7 | Standard / flagship |
 | E. Open GitHub issues | STORY-18..21 | **Done** (`v0.1.106`..`v0.1.110`) | Cheap / standard |
 

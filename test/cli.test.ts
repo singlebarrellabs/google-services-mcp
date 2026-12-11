@@ -33,6 +33,12 @@ describe("cli dispatch", () => {
     expect(result.output).toContain("google-services-mcp add <name>");
   });
 
+  it("documents the serve mode flags", async () => {
+    const result = await dispatchCommand(["--help"]);
+    expect(result.output).toContain("--mode rest|google-mcp");
+    expect(result.output).toContain("--mcp-variant v1|v1self");
+  });
+
   it("prints help for -h and bare unknown", async () => {
     expect((await dispatchCommand(["-h"])).output).toContain("Usage:");
     const unknown = await dispatchCommand(["frobnicate"]);

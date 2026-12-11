@@ -2,6 +2,11 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Auth } from "googleapis";
 import { z } from "zod";
 import { authManager } from "../auth/manager.js";
+import { executeBridgedTool } from "../bridge/adapter.js";
+import { registerAllBridgeAdapters } from "../bridge/adapters/index.js";
+import { BridgeClientPool } from "../bridge/client.js";
+import { getBridgedAdapter } from "../bridge/registry.js";
+import { DEFAULT_MCP_VARIANT, DEFAULT_MODE, type McpVariant, type ServerMode } from "../mode.js";
 import {
   createCalendar,
   createEvent,
@@ -167,15 +172,77 @@ async function withClient<T>(
 
 type ToolRegistrar = Pick<McpServer, "registerTool">;
 
-export function registerTools(server: ToolRegistrar, services?: ReadonlySet<ServiceName>): void {
+export interface RegisterToolsOptions {
+  services?: ReadonlySet<ServiceName>;
+  mode?: ServerMode;
+  mcpVariant?: McpVariant;
+  /** Reuse an existing pool; one is created when omitted. */
+  bridgePool?: BridgeClientPool;
+}
+
+function isServicesSet(value: unknown): value is ReadonlySet<ServiceName> {
+  return value instanceof Set;
+}
+
+export function registerTools(
+  server: ToolRegistrar,
+  options: ReadonlySet<ServiceName> | RegisterToolsOptions = {},
+): void {
+  const opts: RegisterToolsOptions = isServicesSet(options) ? { services: options } : options;
+  const services = opts.services;
+  const mode = opts.mode ?? DEFAULT_MODE;
+  const mcpVariant = opts.mcpVariant ?? DEFAULT_MCP_VARIANT;
+
+  const bridgeDeps =
+    mode === "google-mcp"
+      ? {
+          pool:
+            opts.bridgePool ??
+            new BridgeClientPool({
+              getAccessToken: (name, tokenOptions) =>
+                authManager.getAccessToken(name, tokenOptions),
+            }),
+          variant: mcpVariant,
+          resolveAccountName: async (requested?: string) =>
+            (await authManager.resolveAccount(requested)).name,
+        }
+      : undefined;
+
+  if (bridgeDeps !== undefined) registerAllBridgeAdapters();
+
   const registerTool = server.registerTool.bind(server);
 
   /**
    * Thin gate in front of the SDK registrar. With no `--services` filter every
    * tool registers exactly as before.
+   *
+   * In `google-mcp` mode the gate is also the compliance boundary: a tool
+   * registers only when it has an adapter, or is a local `account_*` tool.
+   * Anything else — writes, and the read gaps Google does not expose — is
+   * absent rather than quietly served over REST.
    */
   const tool = ((name: string, definition: unknown, handler: unknown) => {
     if (!isToolEnabled(name, services)) return undefined;
+
+    if (bridgeDeps !== undefined) {
+      if (name.startsWith("google_account_")) {
+        return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
+          name,
+          definition,
+          handler,
+        );
+      }
+      const adapter = getBridgedAdapter(name);
+      if (adapter === undefined) return undefined;
+      // people.googleapis.com has no /mcp/v1self, so Contacts is v1 only.
+      if (adapter.domain === "contacts" && mcpVariant === "v1self") return undefined;
+      return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
+        name,
+        definition,
+        (args: Record<string, unknown>) => executeBridgedTool(adapter, args ?? {}, bridgeDeps),
+      );
+    }
+
     return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
       name,
       definition,
@@ -1838,7 +1905,7 @@ export function registerTools(server: ToolRegistrar, services?: ReadonlySet<Serv
     {
       title: "Download Drive file",
       description:
-        "Download a file's raw bytes (non-Google-native files). Text content returns decoded text; binary returns base64. Pass saveToPath to write bytes to a local file instead.",
+        "Download a file's raw bytes (non-Google-native files). Text that decodes unambiguously (UTF-8, or UTF-16 with a BOM or a zero-byte pattern) is returned as text; anything else, including dense Windows-1252, returns base64. Pass saveToPath to write bytes to a local file instead.",
       inputSchema: {
         fileId: z.string().describe("Drive file ID."),
         saveToPath: z

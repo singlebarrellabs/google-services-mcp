@@ -1,0 +1,30 @@
+// Registers every read-only adapter. Kept separate from `registry.ts` so the
+// registry stays dependency-free and tests can install their own adapters.
+
+import { getBridgedAdapter, registerBridgeAdapter } from "../registry.js";
+import { CalendarReadAdapters } from "./calendar-read.js";
+import { ContactsReadAdapters } from "./contacts-read.js";
+import { DocsReadAdapters } from "./docs-read.js";
+import { DriveReadAdapters } from "./drive-read.js";
+import { GmailReadAdapters } from "./gmail-read.js";
+import { SheetsReadAdapters } from "./sheets-read.js";
+import { SlidesReadAdapters } from "./slides-read.js";
+import { TasksReadAdapters } from "./tasks-read.js";
+
+const ALL = [
+  ...CalendarReadAdapters,
+  ...ContactsReadAdapters,
+  ...DocsReadAdapters,
+  ...DriveReadAdapters,
+  ...GmailReadAdapters,
+  ...SheetsReadAdapters,
+  ...SlidesReadAdapters,
+  ...TasksReadAdapters,
+];
+
+/** Idempotent: a test that resets the registry can register everything again. */
+export function registerAllBridgeAdapters(): void {
+  for (const adapter of ALL) {
+    if (getBridgedAdapter(adapter.localName) === undefined) registerBridgeAdapter(adapter);
+  }
+}

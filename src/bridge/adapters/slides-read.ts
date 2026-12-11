@@ -1,0 +1,55 @@
+// Read-only Slides adapters.
+//
+// Measured against the live unauthenticated `tools/list` on 2026-12-11
+// (`https://slidesmcp.googleapis.com/mcp/v1`, 4 tools):
+//
+//   read_presentation  presentationId, fields[], commentsIncluded
+//                      (output: { content: <Slides API Presentation> })
+//   read_slide_page    presentationId, pageId, fields[], commentsIncluded
+//                      (output: { content: <Slides API Page> })
+//   read_slide_page_thumbnail  not mapped to a local tool (REST-only gap)
+//   update_presentation        write tool, not bridged in read-only mode
+//
+// The local page argument is `pageObjectId`; upstream calls it `pageId`.
+
+import type { BridgedToolAdapter } from "../adapter.js";
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function compact(values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+/** Both readers declare the resource under `content`; accept a bare resource too. */
+function contentOf(raw: unknown): unknown {
+  const record = asRecord(raw);
+  if (record !== undefined && record.content !== undefined) return record.content;
+  return raw;
+}
+
+export const SlidesReadAdapters: BridgedToolAdapter[] = [
+  {
+    localName: "google_slides_get",
+    domain: "slides",
+    googleTool: "read_presentation",
+    readOnly: true,
+    mapArgs: (args) => compact({ presentationId: args.presentationId }),
+    mapResult: (raw) => contentOf(raw),
+  },
+  {
+    localName: "google_slides_get_page",
+    domain: "slides",
+    googleTool: "read_slide_page",
+    readOnly: true,
+    mapArgs: (args) => compact({ presentationId: args.presentationId, pageId: args.pageObjectId }),
+    mapResult: (raw) => contentOf(raw),
+  },
+];

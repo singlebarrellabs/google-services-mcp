@@ -210,3 +210,49 @@ must loop, so it is composite, not direct.
 4. **Permanent delete and sharing are the honest gaps.** Users who need
    `google_drive_share`, `google_drive_delete_permission`, attachment download,
    or Send-As stay on REST whatever happens.
+
+## Corrections measured during implementation (2026-12-11)
+
+Live `tools/list` on every enabled endpoint, plus the adapters built from it,
+falsified four rows above:
+
+- **Tasks `list_task_lists` is not direct.** It accepts `pageSize` only, with no
+  continuation token, so the local `pageToken` cannot be forwarded.
+- **Tasks `list_tasks` is not direct.** `taskListId` moves under `filter`, and
+  the local `dueBefore`/`dueAfter` filter on deadlines, which `timeFilter` does
+  not cover (it windows scheduled or completed time).
+- **Contacts `get` and `list` are partial, not composite.** `search_contacts`
+  has no resource-name lookup and no pagination: `get` degrades to a text search
+  and `list` caps at 30 results.
+- **Drive `export` is composite, via a different tool.** `read_file_content`
+  cannot export: it takes no MIME type and returns a natural-language
+  representation. Export bytes come from `download_file_content` with
+  `exportMimeType`, which is what the adapter calls; the local `mimeType`
+  becomes `exportMimeType`.
+
+Four rows are worse than "partial": the upstream tool answers a different
+question, so the tool is not bridged at all and stays `--mode rest` only.
+
+- **`google_gmail_list`** promises messages; `search_threads` returns threads,
+  and a thread id is not a message id.
+- **`google_calendar_list_events`** forces recurring-event expansion locally;
+  the upstream schema has no `singleEvents`, so the same query would return
+  masters only.
+- **`google_calendar_free_busy`** returns busy intervals; upstream
+  `suggest_time` returns proposed free slots for a required attendee list.
+- **`google_contacts_get`** looks up a resource name; `search_contacts` has no
+  ID lookup, so the best mapping is a text search that usually matches
+  nothing.
+- **`google_contacts_list`** reads 100 by default; `search_contacts` caps at 30
+  and returns no continuation token, so the page would be silently short.
+
+Further, in five places the table names the tool but not the parameter mapping,
+which is where the work actually was: `id` -> `messageId`/`threadId`/`draftId`,
+`maxResults` -> `pageSize` (capped at 50 by Gmail), `timeMin`/`timeMax` ->
+`startTime`/`endTime`, `q` -> `fullText`, and `pageObjectId` -> `pageId`. The
+adapters carry the measured property names in their module headers.
+
+`google_gmail_threads_list` maps to `search_threads`, which returns threads —
+the same thing the local thread listing returns. Gmail single-message reads are
+normalized back to the local field names so a prompt written for `--mode rest`
+keeps working.
