@@ -145,10 +145,39 @@ function isTextMimeType(value: unknown): boolean {
 const PDF_MAGIC = Buffer.from("%PDF-", "latin1");
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
+const ALLOWED_CONTROLS = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1b]);
+
+/** BOM-less UTF-16 shows a zero byte in every other position for ASCII text. */
+function bomlessUtf16(bytes: Buffer): "utf-16le" | "utf-16be" | null {
+  if (bytes.length < 4) return null;
+  let evenZeros = 0;
+  let oddZeros = 0;
+  for (let index = 0; index < bytes.length; index += 1) {
+    if (bytes[index] !== 0) continue;
+    if (index % 2 === 0) evenZeros += 1;
+    else oddZeros += 1;
+  }
+  const pairs = Math.floor(bytes.length / 2);
+  if (oddZeros / pairs > 0.3 && evenZeros / pairs < 0.05) return "utf-16le";
+  if (evenZeros / pairs > 0.3 && oddZeros / pairs < 0.05) return "utf-16be";
+  return null;
+}
+
+function decodeWith(bytes: Buffer, label: string): string | null {
+  try {
+    return new TextDecoder(label, { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Decode a payload that carries no MIME type, or return null when the bytes
  * are binary. The whole buffer is checked, not a sample: an 8 KiB cut through
  * a multi-byte character would otherwise misclassify a valid text file.
+ *
+ * UTF-8 is tried first, then Windows-1252, which cannot fail and covers the
+ * CSV or log file that one accented character keeps out of UTF-8.
  */
 function decodeText(bytes: Buffer): string | null {
   if (bytes.length === 0) return "";
@@ -156,31 +185,27 @@ function decodeText(bytes: Buffer): string | null {
     return null;
   }
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
-    try {
-      return new TextDecoder("utf-16le", { fatal: true }).decode(bytes.subarray(2));
-    } catch {
-      return null;
-    }
+    return decodeWith(bytes.subarray(2), "utf-16le");
   }
   if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
-    try {
-      return new TextDecoder("utf-16be", { fatal: true }).decode(bytes.subarray(2));
-    } catch {
-      return null;
-    }
+    return decodeWith(bytes.subarray(2), "utf-16be");
   }
   const start =
     bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
   const body = bytes.subarray(start);
-  if (body.includes(0)) return null;
+
+  const utf16 = bomlessUtf16(body);
+  if (utf16 !== null) return decodeWith(body, utf16);
+
   for (const byte of body) {
-    if (byte < 9 || (byte > 13 && byte < 32)) return null;
+    if (byte < 0x20 && !ALLOWED_CONTROLS.has(byte)) return null;
   }
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(body);
-  } catch {
-    return null;
-  }
+
+  const utf8 = decodeWith(body, "utf-8");
+  if (utf8 !== null) return utf8;
+  // Every byte is valid Windows-1252; the control-byte screen above is what
+  // keeps binary payloads out of this branch.
+  return new TextDecoder("windows-1252").decode(body);
 }
 
 async function downloadResult(raw: unknown, args: Record<string, unknown>): Promise<unknown> {

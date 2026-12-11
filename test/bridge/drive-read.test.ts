@@ -235,6 +235,30 @@ describe("Drive read adapters", () => {
     });
   });
 
+  it("decodes Windows-1252 text that is not valid UTF-8", async () => {
+    const encoded = Buffer.from([0x63, 0x61, 0x66, 0xe9]).toString("base64");
+    expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+      data: "café",
+      binary: false,
+    });
+  });
+
+  it("decodes BOM-less UTF-16 with zeros in every other byte", async () => {
+    const encoded = Buffer.from("hello", "utf16le").toString("base64");
+    expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+      data: "hello",
+      binary: false,
+    });
+  });
+
+  it("keeps an ANSI log as text", async () => {
+    const encoded = Buffer.from("\u001b[31merror\u001b[0m\n", "utf8").toString("base64");
+    expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+      data: "\u001b[31merror\u001b[0m\n",
+      binary: false,
+    });
+  });
+
   it("treats a PDF without a MIME type as binary even when its header is ASCII", async () => {
     const encoded = Buffer.from("%PDF-1.7\n1 0 obj\n").toString("base64");
     expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({

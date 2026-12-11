@@ -54,7 +54,7 @@ export const ContactsReadAdapters: BridgedToolAdapter[] = [
         const email = typeof person.email === "string" ? person.email : undefined;
         return {
           name: typeof person.name === "string" ? person.name : undefined,
-          emails: email === undefined ? [] : [email],
+          ...(email === undefined ? {} : { emails: [email] }),
         };
       }),
   },

@@ -139,7 +139,7 @@ describe("BridgeClientPool", () => {
     expect(mock.calls.map((call) => call.args.v)).toEqual(["one", "two"]);
   });
 
-  it("closeAll closes the pooled connections and a later call reconnects", async () => {
+  it("closeAll closes the pooled connections and refuses later work", async () => {
     mock = await startMockGoogleMcp({
       tools: [{ name: "echo", handler: () => ({ content: [{ type: "text", text: "ok" }] }) }],
     });
@@ -147,7 +147,7 @@ describe("BridgeClientPool", () => {
     pool = new BridgeClientPool({ timeoutMs: 2_000, getAccessToken: async () => "token" });
     await pool.callTool("acct", mock.url, "echo", {});
     await pool.closeAll();
-    await expect(pool.callTool("acct", mock.url, "echo", {})).resolves.toBeDefined();
+    await expect(pool.callTool("acct", mock.url, "echo", {})).rejects.toThrow(/closed/);
   });
 
   it("does not retry a second 401", async () => {

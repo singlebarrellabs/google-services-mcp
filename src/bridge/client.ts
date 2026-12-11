@@ -144,6 +144,7 @@ function isAuthFailure(error: unknown): boolean {
 export class BridgeClientPool {
   private readonly entries = new Map<string, PoolEntry>();
   private readonly pending = new Map<string, PendingEntry>();
+  private closed = false;
 
   constructor(private readonly options: BridgeClientPoolOptions) {}
 
@@ -157,9 +158,10 @@ export class BridgeClientPool {
   }
 
   async closeAll(): Promise<void> {
-    // Two passes: a connect that was pending during the first pass can install
-    // an entry after the maps were read. Shutdown forces the close even when a
-    // call is still using the client.
+    // Refuse new work first, then close whatever is left. Without the flag a
+    // call that starts during shutdown can install a connection after the last
+    // pass and outlive it.
+    this.closed = true;
     for (let pass = 0; pass < 10; pass += 1) {
       await Promise.all(
         [...this.pending.values()].map((entry) => entry.promise.catch(() => undefined)),
@@ -204,6 +206,8 @@ export class BridgeClientPool {
    * this call is about to use.
    */
   private async acquire(key: string, url: string, token: string): Promise<PoolEntry> {
+    if (this.closed)
+      throw new Error("The bridge connection pool is closed; start a new process to serve again.");
     for (;;) {
       const entry = await this.entryFor(key, url, token);
       entry.inFlight += 1;

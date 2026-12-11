@@ -14,9 +14,14 @@ export function recordFrom(raw: unknown): Record<string, unknown> {
  */
 export function arrayAt(raw: unknown, key: string, tool: string): unknown[] {
   if (Array.isArray(raw)) return raw;
-  const value = recordFrom(raw)[key];
+  const record = recordFrom(raw);
+  const value = record[key];
   if (Array.isArray(value)) return value;
+  // Google omits an empty repeated field entirely, so a missing key is an
+  // empty result, not a shape change. A key that is present but not an array
+  // is the shape change worth failing on.
+  if (value === undefined) return [];
   throw new Error(
-    `Google's ${tool} response has no "${key}" array. The upstream shape changed; use --mode rest until the adapter is updated.`,
+    `Google's ${tool} response has a non-array "${key}" field. The upstream shape changed; use --mode rest until the adapter is updated.`,
   );
 }

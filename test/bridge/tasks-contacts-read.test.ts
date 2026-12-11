@@ -180,12 +180,15 @@ describe("bridged Tasks and Contacts calls", () => {
       {
         name: "search_contacts",
         inputSchema: { query: z.string().optional(), maxResults: z.number().optional() },
-        handler: () => ({
+        handler: (args) => ({
           content: [
             {
               type: "text",
               text: JSON.stringify({
-                results: [{ name: "Ada Lovelace", email: "ada@example.com" }],
+                results:
+                  args.query === "nobody"
+                    ? [{ name: "No Email" }]
+                    : [{ name: "Ada Lovelace", email: "ada@example.com" }],
               }),
             },
           ],
@@ -200,5 +203,7 @@ describe("bridged Tasks and Contacts calls", () => {
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
       { name: "Ada Lovelace", emails: ["ada@example.com"] },
     ]);
+    const withoutEmail = await call(contactsSearch, { account: "work", query: "nobody" });
+    expect(JSON.parse(withoutEmail.content[0]?.text ?? "")).toEqual([{ name: "No Email" }]);
   });
 });
