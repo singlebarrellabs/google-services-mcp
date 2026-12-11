@@ -198,7 +198,7 @@ describe("gmail read end-to-end", () => {
           jsonResult({
             id: "m1",
             subject: "Hello",
-            sender: "bob@example.com",
+            sender: { displayName: "Bob", emailAddress: "bob@example.com" },
             plaintextBody: "hi",
           }),
       },
@@ -208,9 +208,12 @@ describe("gmail read end-to-end", () => {
     expect(mock?.calls[0]?.args).toEqual({ messageId: "m1" });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       id: "m1",
+      labelIds: [],
+      from: "Bob <bob@example.com>",
       subject: "Hello",
-      sender: "bob@example.com",
-      plaintextBody: "hi",
+      body: "hi",
+      hasAttachments: false,
+      attachments: [],
     });
   });
 
@@ -249,7 +252,6 @@ describe("gmail read end-to-end", () => {
     expect(mock?.calls[0]?.args).toEqual({ threadId: "t1", messageFormat: "METADATA_ONLY" });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       id: "t1",
-      messageCount: 2,
       messages: [],
     });
   });
@@ -282,7 +284,14 @@ describe("gmail read end-to-end", () => {
 
     expect(mock?.calls[0]?.name).toBe("get_draft");
     expect(mock?.calls[0]?.args).toEqual({ draftId: "d1" });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({ id: "d1", messageId: "m1" });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+      draftId: "d1",
+      id: "m1",
+      labelIds: [],
+      body: "",
+      hasAttachments: false,
+      attachments: [],
+    });
   });
 
   it("bridges google_gmail_labels_list through list_labels and unwraps the array", async () => {

@@ -25,6 +25,11 @@
 // `pageToken` argument, and dropping the token would hide truncation.
 
 import type { BridgedToolAdapter } from "../adapter.js";
+import {
+  normalizeGmailDraft,
+  normalizeGmailMessage,
+  normalizeGmailThread,
+} from "./gmail-normalize.js";
 
 const DEFAULT_PAGE_SIZE = 25;
 /** Measured cap in the `search_threads` and `list_drafts` descriptions. */
@@ -100,6 +105,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     googleTool: "get_message",
     readOnly: true,
     mapArgs: (args) => ({ messageId: args.id }),
+    mapResult: normalizeGmailMessage,
   },
   {
     localName: "google_gmail_threads_list",
@@ -115,6 +121,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     googleTool: "get_thread",
     readOnly: true,
     mapArgs: (args) => ({ threadId: args.id, messageFormat: threadFormat(args.format) }),
+    mapResult: normalizeGmailThread,
   },
   {
     localName: "google_gmail_drafts_list",
@@ -130,6 +137,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     googleTool: "get_draft",
     readOnly: true,
     mapArgs: (args) => ({ draftId: args.id }),
+    mapResult: normalizeGmailDraft,
   },
   {
     localName: "google_gmail_labels_list",
