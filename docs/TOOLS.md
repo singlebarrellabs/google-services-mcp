@@ -130,7 +130,7 @@ a long non-ASCII subject is folded into several RFC 2047 encoded-words.
 | `body` | string | required. |
 | `cc` | string \| string[] | optional. |
 | `bcc` | string \| string[] | optional. |
-| `bodyType` | `text` \| `html` | optional, default `text`. |
+| `bodyType` | `text` \| `html` | optional, default `html`. Plain text is escaped; `text` opts out |
 | `attachments` | object[] | optional. Files `{ path, filename?, mimeType?, disposition?, cid? }`. |
 | `driveFileIds` | string[] | optional. Drive files by ID (under Gmail limit). |
 | `from` | string | optional. Send-as alias or address for the From header. |
@@ -205,7 +205,7 @@ original message, or pass `cc`/`bcc` explicitly.
 | `threadId` | string | required. Thread of the conversation. |
 | `messageId` | string | required. Message being replied to. |
 | `body` | string | required. |
-| `bodyType` | `text` \| `html` | optional, default `text`. |
+| `bodyType` | `text` \| `html` | optional, default `html`. Plain text is escaped; `text` opts out |
 | `attachments` | object[] | optional. Files `{ path, filename?, mimeType?, disposition?, cid? }`. |
 | `driveFileIds` | string[] | optional. Drive files by ID (under Gmail limit). |
 | `from` | string | optional. Send-as alias or address for the From header. |
@@ -277,7 +277,7 @@ Create a draft email (not sent).
 | `body` | string | required. |
 | `cc` | string \| string[] | optional. |
 | `bcc` | string \| string[] | optional. |
-| `bodyType` | `text` \| `html` | optional, default `text`. |
+| `bodyType` | `text` \| `html` | optional, default `html`. Plain text is escaped; `text` opts out |
 | `attachments` | object[] | optional. Files `{ path, filename?, mimeType?, disposition?, cid? }`. |
 | `driveFileIds` | string[] | optional. Drive files by ID (under Gmail limit). |
 | `from` | string | optional. Send-as alias or address for the From header. |

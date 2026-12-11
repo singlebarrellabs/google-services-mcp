@@ -179,6 +179,39 @@ function uniqueAddresses(lists: string[][], exclude: Set<string> = new Set()): s
   return out;
 }
 
+/** Convert a plain-text body to a minimal HTML fragment. */
+export function plainTextToHtml(body: string): string {
+  const escaped = body
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+  const paragraphs = escaped
+    .split(/\r?\n[ \t]*\r?\n/)
+    .map((p) => `<p>${p.replace(/\r?\n/g, "<br>")}</p>`)
+    .join("");
+  return `<div style="white-space:pre-wrap">${paragraphs}</div>`;
+}
+
+/**
+ * Decide the MIME type and payload for an outgoing body.
+ *
+ * The default is HTML: a Workspace that enables the admin **Append footer**
+ * renders that footer as HTML, and a `text/plain` message makes Gmail flatten
+ * it and drop the logo image. Plain text is escaped and converted to
+ * paragraphs (`bodyType` omitted), `bodyType: "html"` passes the caller's
+ * markup through, and `bodyType: "text"` is the explicit opt-out.
+ */
+export function resolveBodyPart(opts: { body: string; bodyType?: "text" | "html" }): {
+  contentType: string;
+  payload: string;
+} {
+  if (opts.bodyType === "text") return { contentType: "text/plain", payload: opts.body };
+  if (opts.bodyType === "html") return { contentType: "text/html", payload: opts.body };
+  return { contentType: "text/html", payload: plainTextToHtml(opts.body) };
+}
+
 /** Build a raw RFC2822 message. Not base64-encoded yet. */
 export function buildRawMessage(opts: SendGmailOptions): string {
   const to = joinRecipients(opts.to);
@@ -194,11 +227,11 @@ export function buildRawMessage(opts: SendGmailOptions): string {
   if (bcc) lines.push(`Bcc: ${bcc}`);
   lines.push(`Subject: ${encodeSubject(opts.subject)}`);
   lines.push("MIME-Version: 1.0");
-  const contentType = opts.bodyType === "html" ? "text/html" : "text/plain";
-  lines.push(`Content-Type: ${contentType}; charset=UTF-8`);
+  const part = resolveBodyPart(opts);
+  lines.push(`Content-Type: ${part.contentType}; charset=UTF-8`);
   lines.push("Content-Transfer-Encoding: quoted-printable");
   lines.push("");
-  lines.push(quotedPrintableEncode(opts.body));
+  lines.push(quotedPrintableEncode(part.payload));
   return lines.join(CRLF);
 }
 
@@ -498,14 +531,14 @@ async function buildRawEmail(
   if (extraHeaders?.length) lines.push(...extraHeaders);
 
   const attachments = await resolveAttachments(client, opts);
-  const contentType = opts.bodyType === "html" ? "text/html" : "text/plain";
+  const part = resolveBodyPart(opts);
 
   if (attachments.length === 0) {
     lines.push("MIME-Version: 1.0");
-    lines.push(`Content-Type: ${contentType}; charset=UTF-8`);
+    lines.push(`Content-Type: ${part.contentType}; charset=UTF-8`);
     lines.push("Content-Transfer-Encoding: quoted-printable");
     lines.push("");
-    lines.push(quotedPrintableEncode(opts.body));
+    lines.push(quotedPrintableEncode(part.payload));
     return assertMessageSize(lines.join(CRLF));
   }
 
@@ -515,10 +548,10 @@ async function buildRawEmail(
   lines.push("");
   // Body part
   lines.push(`--${boundary}`);
-  lines.push(`Content-Type: ${contentType}; charset=UTF-8`);
+  lines.push(`Content-Type: ${part.contentType}; charset=UTF-8`);
   lines.push("Content-Transfer-Encoding: quoted-printable");
   lines.push("");
-  lines.push(quotedPrintableEncode(opts.body));
+  lines.push(quotedPrintableEncode(part.payload));
   // Blank line terminates the body part so clients render it as a block
   // separate from the attachment parts (MIME requires the empty line).
   lines.push("");
