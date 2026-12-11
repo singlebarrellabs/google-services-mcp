@@ -52,6 +52,11 @@ export interface AddAccountOptions {
   timeoutMs?: number;
 }
 
+export interface GetAccessTokenOptions {
+  /** Refresh even when the stored access token has not expired yet. */
+  forceRefresh?: boolean;
+}
+
 export interface AccountStatus {
   name: string;
   email?: string;
@@ -117,8 +122,16 @@ class AuthManager {
     );
   }
 
-  /** Get an authenticated googleapis OAuth2 client, refreshing first if needed. */
-  async getClient(name?: string): Promise<Auth.OAuth2Client> {
+  /**
+   * Resolve an account and ensure its access token is usable, refreshing and
+   * persisting it when it is within 60s of expiry (or when `forceRefresh` is
+   * set). Shared by `getClient()` and `getAccessToken()` so both paths refresh
+   * identically.
+   */
+  async #resolveUsableAccount(
+    name?: string,
+    options: GetAccessTokenOptions = {},
+  ): Promise<{ config: Config; account: StoredAccount }> {
     const config = await this.getConfig();
     let account = await this.resolveAccount(name);
 
@@ -129,7 +142,9 @@ class AuthManager {
       );
     }
 
-    if (account.expiryDate && Date.now() > account.expiryDate - 60_000) {
+    const nearExpiry =
+      typeof account.expiryDate === "number" && Date.now() > account.expiryDate - 60_000;
+    if (options.forceRefresh === true || nearExpiry) {
       if (!account.refreshToken) {
         throw new Error(
           `Account "${account.name}" has no refresh token and its access token is expired. ` +
@@ -146,6 +161,12 @@ class AuthManager {
       await saveAccount(account);
     }
 
+    return { config, account };
+  }
+
+  /** Get an authenticated googleapis OAuth2 client, refreshing first if needed. */
+  async getClient(name?: string): Promise<Auth.OAuth2Client> {
+    const { config, account } = await this.#resolveUsableAccount(name);
     const client = new google.auth.OAuth2(config.clientId, config.clientSecret);
     client.setCredentials({
       access_token: account.accessToken,
@@ -153,6 +174,16 @@ class AuthManager {
       expiry_date: account.expiryDate,
     });
     return client;
+  }
+
+  /**
+   * Return a usable access token for an account, refreshing first if it is
+   * within 60s of expiry or `forceRefresh` is set. Used by the Google MCP
+   * bridge to attach a bearer header. Never log the returned value.
+   */
+  async getAccessToken(name?: string, options: GetAccessTokenOptions = {}): Promise<string> {
+    const { account } = await this.#resolveUsableAccount(name, options);
+    return account.accessToken;
   }
 
   /**
