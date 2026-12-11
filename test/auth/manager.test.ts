@@ -179,6 +179,72 @@ describe("getClient", () => {
   });
 });
 
+describe("getAccessToken", () => {
+  it("returns a fresh token without a refresh call", async () => {
+    await saveAccount(account("fresh-token"));
+    await expect(authManager.getAccessToken("fresh-token")).resolves.toBe("at-fresh-token");
+    expect(oauth.refreshAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("resolves the default account when no name is given", async () => {
+    await saveAccount(account("primary"));
+    await authManager.setDefaultAccount("primary");
+    await expect(authManager.getAccessToken()).resolves.toBe("at-primary");
+  });
+
+  it("refreshes and persists when the token is within 60s of expiry", async () => {
+    await saveAccount(account("near-expiry", { expiryDate: Date.now() + 30_000 }));
+    await expect(authManager.getAccessToken("near-expiry")).resolves.toBe("at-refreshed");
+    expect(oauth.refreshAccessToken).toHaveBeenCalledOnce();
+    const persisted = await authManager.resolveAccount("near-expiry");
+    expect(persisted.accessToken).toBe("at-refreshed");
+    expect(persisted.refreshToken).toBe("rt-rotated");
+  });
+
+  it("refreshes an unexpired token when forceRefresh is true", async () => {
+    await saveAccount(account("forced"));
+    await expect(authManager.getAccessToken("forced", { forceRefresh: true })).resolves.toBe(
+      "at-refreshed",
+    );
+    expect(oauth.refreshAccessToken).toHaveBeenCalledOnce();
+    expect((await authManager.resolveAccount("forced")).accessToken).toBe("at-refreshed");
+  });
+
+  it("refuses tokens bound to a different OAuth client", async () => {
+    await saveAccount(account("wrong-client-token", { clientId: "old-client" }));
+    await expect(authManager.getAccessToken("wrong-client-token")).rejects.toThrow(
+      /different OAuth client/i,
+    );
+    expect(oauth.refreshAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("fails clearly when a token needing refresh has no refresh token", async () => {
+    await saveAccount(
+      account("no-refresh-token", { refreshToken: "", expiryDate: Date.now() + 30_000 }),
+    );
+    await expect(authManager.getAccessToken("no-refresh-token")).rejects.toThrow(
+      /no refresh token/i,
+    );
+    expect(oauth.refreshAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("returns tokens from legacy account files that omit clientId", async () => {
+    await fs.mkdir(path.join(tmp, "accounts"), { recursive: true });
+    const legacy = {
+      name: "legacy",
+      email: "legacy@example.com",
+      [TK.access]: "at-legacy",
+      [TK.refresh]: "rt-legacy",
+      expiryDate: Date.now() + 3600_000,
+      scopes: [],
+      createdAt: "2025-01-01T00:00:00.000Z",
+    };
+    await fs.writeFile(path.join(tmp, "accounts", "legacy.json"), JSON.stringify(legacy, null, 2));
+    await expect(authManager.getAccessToken("legacy")).resolves.toBe("at-legacy");
+    expect(oauth.refreshAccessToken).not.toHaveBeenCalled();
+  });
+});
+
 describe("addAccount", () => {
   it("runs the flow and persists the account", async () => {
     const added = await authManager.addAccount("newbie", { openBrowser: false });
