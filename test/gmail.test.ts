@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +79,7 @@ import {
   getGmailMessage,
   getGmailThread,
   getVacationSettings,
+  gmailMessageToPdf,
   listGmailAttachments,
   listGmailDrafts,
   listGmailFilters,
@@ -2593,5 +2602,240 @@ describe("gmail pagination", () => {
       expect.objectContaining({ pageToken: "p1", maxResults: 25 }),
     );
     expect(result.nextPageToken).toBe("p2");
+  });
+});
+
+function b64(text: string): string {
+  return Buffer.from(text, "utf8").toString("base64url");
+}
+
+function receiptMessage(parts: unknown[], headers = true) {
+  return {
+    data: {
+      id: "m1",
+      payload: {
+        mimeType: "multipart/alternative",
+        headers: headers
+          ? [
+              { name: "From", value: "Vendor <billing@example.com>" },
+              { name: "To", value: "owner@example.com" },
+              { name: "Subject", value: "Receipt 1234" },
+              { name: "Date", value: "Wed, 10 Dec 2026 09:00:00 -0700" },
+              { name: "Message-ID", value: "<abc@example.com>" },
+            ]
+          : [],
+        parts,
+      },
+    },
+  };
+}
+
+describe("gmailMessageToPdf", () => {
+  it("writes a PDF from the text/plain body and reports the path and size", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([
+        {
+          partId: "0",
+          mimeType: "text/plain",
+          body: { data: b64("Total 42.00\nPaid with card ending 1234") },
+        },
+      ]),
+    );
+    const saveToPath = join(tmpDir, "receipt.pdf");
+    const result = await gmailMessageToPdf(client, { id: "m1", saveToPath });
+    const bytes = readFileSync(saveToPath);
+    expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(result).toMatchObject({
+      savedTo: saveToPath,
+      source: "text/plain",
+      bytes: bytes.length,
+    });
+    expect(result.replacedCharacters).toBe(0);
+    expect(mockMessages.get).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "m1", format: "full" }),
+    );
+  });
+
+  it("falls back to a stripped HTML body", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([
+        {
+          partId: "1",
+          mimeType: "text/html",
+          body: { data: b64("<p>Total 42.00</p><style>p{color:red}</style>") },
+        },
+      ]),
+    );
+    const result = await gmailMessageToPdf(client, {
+      id: "m1",
+      saveToPath: join(tmpDir, "html.pdf"),
+    });
+    expect(result.source).toBe("text/html");
+  });
+
+  it("refuses when the message carries a PDF attachment", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([
+        {
+          partId: "0.1",
+          filename: "invoice.pdf",
+          mimeType: "application/pdf",
+          body: { attachmentId: "ATT1", size: 4096 },
+        },
+        { partId: "0", mimeType: "text/plain", body: { data: b64("Total 42.00") } },
+      ]),
+    );
+    const saveToPath = join(tmpDir, "refused.pdf");
+    await expect(gmailMessageToPdf(client, { id: "m1", saveToPath })).rejects.toThrow(
+      /invoice\.pdf.*get_attachment/s,
+    );
+    expect(existsSync(saveToPath)).toBe(false);
+  });
+
+  it("renders anyway when force is set", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([
+        {
+          partId: "0.1",
+          filename: "invoice.pdf",
+          mimeType: "application/pdf",
+          body: { attachmentId: "ATT1", size: 4096 },
+        },
+        { partId: "0", mimeType: "text/plain", body: { data: b64("Total 42.00") } },
+      ]),
+    );
+    const result = await gmailMessageToPdf(client, {
+      id: "m1",
+      saveToPath: join(tmpDir, "forced.pdf"),
+      force: true,
+    });
+    expect(result.bytes).toBeGreaterThan(0);
+  });
+
+  it("leaves an existing file alone without overwrite", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([{ partId: "0", mimeType: "text/plain", body: { data: b64("Total 42.00") } }]),
+    );
+    const saveToPath = join(tmpDir, "keep.pdf");
+    writeFileSync(saveToPath, "keep me");
+    await expect(gmailMessageToPdf(client, { id: "m1", saveToPath })).rejects.toThrow(
+      /already exists.*overwrite/s,
+    );
+    expect(readFileSync(saveToPath, "utf8")).toBe("keep me");
+  });
+
+  it("replaces an existing file when overwrite is set", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([{ partId: "0", mimeType: "text/plain", body: { data: b64("Total 42.00") } }]),
+    );
+    const saveToPath = join(tmpDir, "replace.pdf");
+    writeFileSync(saveToPath, "old");
+    const result = await gmailMessageToPdf(client, { id: "m1", saveToPath, overwrite: true });
+    expect(readFileSync(saveToPath).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(result.bytes).toBeGreaterThan(5);
+  });
+
+  it("rejects a path outside the save root before fetching the message", async () => {
+    await expect(
+      gmailMessageToPdf(client, { id: "m1", saveToPath: "/etc/passwd" }),
+    ).rejects.toThrow(/saveToPath must stay inside/);
+    expect(mockMessages.get).not.toHaveBeenCalled();
+  });
+
+  it("fails when the message has only non-text parts", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([
+        {
+          partId: "0.1",
+          filename: "logo.png",
+          mimeType: "image/png",
+          body: { attachmentId: "ATT2", size: 128 },
+        },
+      ]),
+    );
+    await expect(
+      gmailMessageToPdf(client, { id: "m1", saveToPath: join(tmpDir, "empty.pdf") }),
+    ).rejects.toThrow(/no text to render/i);
+  });
+
+  it("prefers the text/plain part when the message carries both", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([
+        { partId: "1", mimeType: "text/html", body: { data: b64("<p>HTML body</p>") } },
+        { partId: "0", mimeType: "text/plain", body: { data: b64("Plain body") } },
+      ]),
+    );
+    const result = await gmailMessageToPdf(client, {
+      id: "m1",
+      saveToPath: join(tmpDir, "both.pdf"),
+    });
+    expect(result.source).toBe("text/plain");
+  });
+
+  it("refuses an inline PDF part that has no attachmentId", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([
+        {
+          partId: "0.1",
+          filename: "invoice.pdf",
+          mimeType: "application/pdf",
+          body: { data: b64("%PDF-1.4") },
+        },
+        { partId: "0", mimeType: "text/plain", body: { data: b64("Total 42.00") } },
+      ]),
+    );
+    await expect(
+      gmailMessageToPdf(client, { id: "m1", saveToPath: join(tmpDir, "inline.pdf") }),
+    ).rejects.toThrow(/invoice\.pdf.*get_attachment/s);
+  });
+
+  it("counts characters the fonts cannot draw, including in the subject", async () => {
+    mockMessages.get.mockResolvedValue({
+      data: {
+        payload: {
+          headers: [
+            { name: "From", value: "Vendor <billing@example.com>" },
+            { name: "Subject", value: "Receipt ✓" },
+          ],
+          parts: [{ partId: "0", mimeType: "text/plain", body: { data: b64("Total ✓") } }],
+        },
+      },
+    });
+    const result = await gmailMessageToPdf(client, {
+      id: "m1",
+      saveToPath: join(tmpDir, "glyph.pdf"),
+    });
+    expect(result.replacedCharacters).toBe(2);
+  });
+
+  it("refuses an HTML body over the size limit for a rendition", async () => {
+    const big = "<p>x</p>".repeat(300_000);
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([{ partId: "1", mimeType: "text/html", body: { data: b64(big) } }]),
+    );
+    const saveToPath = join(tmpDir, "big.pdf");
+    await expect(gmailMessageToPdf(client, { id: "m1", saveToPath })).rejects.toThrow(
+      /over the 2097152-byte limit/,
+    );
+    expect(existsSync(saveToPath)).toBe(false);
+  });
+
+  it("leaves no temp file next to the target", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([{ partId: "0", mimeType: "text/plain", body: { data: b64("Total 42.00") } }]),
+    );
+    await gmailMessageToPdf(client, { id: "m1", saveToPath: join(tmpDir, "only.pdf") });
+    expect(readdirSync(tmpDir)).toEqual(["only.pdf"]);
+  });
+
+  it("refuses a directory at the target path", async () => {
+    mockMessages.get.mockResolvedValue(
+      receiptMessage([{ partId: "0", mimeType: "text/plain", body: { data: b64("Total 42.00") } }]),
+    );
+    const dir = join(tmpDir, "folder.pdf");
+    mkdirSync(dir);
+    await expect(gmailMessageToPdf(client, { id: "m1", saveToPath: dir })).rejects.toThrow(
+      /is a directory/,
+    );
   });
 });
