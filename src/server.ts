@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpVariant, ServerMode } from "./mode.js";
 import type { ServiceName } from "./tool-filter.js";
 import { registerTools } from "./tools/index.js";
 
@@ -7,8 +8,8 @@ import { registerTools } from "./tools/index.js";
  * Read the package version at runtime instead of hardcoding it, so the
  * server-info version always matches the actually-published version (the
  * publish workflow bumps package.json before packing, so a hardcoded string
- * would drift). Resolves relative to this module — works from src/ (tsx dev)
- * and dist/ (compiled) alike.
+ * would drift). Resolves relative to this module — works from src/ (tsx dev) and
+ * dist/ (compiled) alike.
  */
 const VERSION = ((): string => {
   try {
@@ -21,11 +22,23 @@ const VERSION = ((): string => {
   }
 })();
 
-export function createServer(options: { services?: ReadonlySet<ServiceName> } = {}): McpServer {
+export interface CreateServerOptions {
+  /** Restrict registration to these tool families. Omitted means all of them. */
+  services?: ReadonlySet<ServiceName>;
+  /** Tool backend. Defaults to `rest`, which is the pre-bridge surface. */
+  mode?: ServerMode;
+  /** Google MCP endpoint variant; only meaningful when `mode` is `google-mcp`. */
+  mcpVariant?: McpVariant;
+}
+
+export function createServer(options: CreateServerOptions = {}): McpServer {
   const server = new McpServer({
     name: "google-services-mcp",
     version: VERSION,
   });
+  // `mode` and `mcpVariant` are accepted so `serve` has one call shape. The
+  // bridge dispatch that consumes them lands with the read-only adapters;
+  // until then every mode registers the REST tool set.
   registerTools(server, options.services);
   return server;
 }

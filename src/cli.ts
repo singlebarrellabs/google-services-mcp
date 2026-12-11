@@ -28,8 +28,7 @@ const HELP = `google-services-mcp — Google services MCP server
 
 Usage:
   google-services-mcp                 Run the MCP server over stdio
-  google-services-mcp serve [--services gmail,calendar]
-                                      Run with only the named tool families
+  google-services-mcp serve [options] Run the MCP server over stdio
   google-services-mcp add <name> [--timeout <seconds>]  Add a Google account (opens browser)
   google-services-mcp list            List connected accounts
   google-services-mcp remove <name>   Remove an account
@@ -37,6 +36,12 @@ Usage:
   google-services-mcp status          Show config, accounts and token health
   google-services-mcp --version       Print version
   google-services-mcp --help          Show this help
+
+Serve options:
+  --services gmail,calendar           Register only the named tool families
+  --mode rest|google-mcp              Tool backend (default: rest)
+  --mcp-variant v1|v1self             Google MCP endpoint variant for
+                                      --mode google-mcp (default: v1self)
 `;
 
 /** Parse an optional `--timeout <seconds>` flag into milliseconds. */
