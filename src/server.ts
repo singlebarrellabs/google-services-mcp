@@ -36,9 +36,12 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
     name: "google-services-mcp",
     version: VERSION,
   });
-  // `mode` and `mcpVariant` are accepted so `serve` has one call shape. The
-  // bridge dispatch that consumes them lands with the read-only adapters;
-  // until then every mode registers the REST tool set.
-  registerTools(server, options.services);
+  // `mode` and `mcpVariant` choose the tool backend. `rest` is the default and
+  // keeps the pre-bridge surface byte for byte.
+  registerTools(server, {
+    services: options.services,
+    mode: options.mode,
+    mcpVariant: options.mcpVariant,
+  });
   return server;
 }
