@@ -58,7 +58,7 @@ const TOKEN_PATTERNS: readonly RegExp[] = [
 function redact(text: string): string {
   let out = text;
   for (const pattern of TOKEN_PATTERNS) {
-    out = out.replace(pattern, (match, prefix: string | undefined) =>
+    out = out.replace(pattern, (_match, prefix: string | undefined) =>
       typeof prefix === "string" ? `${prefix}[redacted]` : "Bearer [redacted]",
     );
   }

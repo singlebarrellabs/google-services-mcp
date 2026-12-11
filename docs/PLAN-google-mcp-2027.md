@@ -183,30 +183,35 @@ under `## Decision gate`. Do not re-litigate without new evidence.
 Verified over stdio: 134 tools with no flag, 41 with `--services
 gmail,calendar`, exit code 1 with a typo. Default behavior unchanged.
 
-## Phase 5 — Bridge, read-only first (only if Phase 3 passes; ~2 weeks)
+## Phase 5 — Bridge, read-only first (done 2026-12-11)
 
-Not started without a green gate. First pass is read tools only (39 live
-read-only tools); writes come second, and only after the read pass ships.
+Built as `STORY-05`..`STORY-14` on one branch: a Streamable HTTP client, an
+8-domain endpoint registry, adapters for the 28 read-only tools, and a dispatch
+gate that registers nothing without an adapter. `--mode rest` is unchanged.
 
-- **B-1.** Transport module: Streamable HTTP MCP client per Google endpoint.
-- **B-2.** Auth: reuse the existing shared multi-scope token per account via
-  `authManager.getAccessToken()` (`TOKEN_MODEL = "shared"`, proven in `S-6`).
-- **B-3.** Done 2026-11-27: `docs/research/tool-mapping.md` maps all 134 tools.
-  80 are servable (48 direct, 29 composite, 3 partial); 54 are not.
-- **B-4.** `/mcp/v1self` omits the approval-gated tools (Gmail send/reply/
-  forward, Calendar delete_event, Chat send_message, Tasks delete_task, Drive
-  request_access). Use it only when a host cannot render elicitation, and say
-  which tools disappear. Do not silently downgrade.
-- **B-5.** Error mapping: Google MCP errors into the existing `err()` shape.
-- **B-6.** `--mode google-mcp` flag; default remains `rest`.
-- **B-7.** Tests against a local mock MCP server. No live Google in CI.
-- **B-8.** Quota note: bridge calls bill to the user's project, per product.
-- **B-9.** README: what the bridge does not do — send, attachments, YouTube,
-  Forms, admin surfaces.
-- **B-10.** Publish the mapping table so users can see what they lose.
+Live surface at build time: 30 tools on the default `v1self` variant (25 reads
+plus 5 `account_*`), 33 on `v1` (Contacts is v1 only). `docs/TOOLS.md` carries
+the per-tool status table.
 
-Explicit non-goals in the first pass: write tools, Forms, YouTube, admin
-surfaces, caching of Workspace data, any local index.
+Implementation corrected the mapping in four places: Tasks `list_task_lists`
+has no page token, Tasks `list_tasks` nests `taskListId` under `filter` and has
+no deadline filter, Contacts `get`/`list` cannot be emulated by
+`search_contacts`, and Drive export cannot be served by `read_file_content`.
+Gmail single-message reads are normalized back to the local field names.
+
+- **B-1.** Done. `src/bridge/client.ts`.
+- **B-2.** Done. `authManager.getAccessToken`, `TOKEN_MODEL = "shared"`.
+- **B-3.** Done 2026-11-27; corrected during implementation (see above).
+- **B-4.** Done. `v1self` is the default and omits the approval-gated tools.
+- **B-5.** Done. `src/bridge/errors.ts` maps 401/403/429/timeout/JSON-RPC and
+  redacts bearer tokens.
+- **B-6.** Done. `--mode google-mcp`, default `rest`.
+- **B-7.** Done. 715 tests, all offline, including a separate-process stdio
+  smoke test.
+- **B-8.** Documented in the README: per-product project quota, 5,000/day.
+- **B-9.** Documented: writes, attachments, sharing, permanent delete, Forms,
+  YouTube, admin.
+- **B-10.** Done. `docs/TOOLS.md` per-tool status table.
 
 ## Phase 6 — Admin package (documentation only)
 

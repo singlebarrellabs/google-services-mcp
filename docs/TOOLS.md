@@ -18,6 +18,158 @@ is the `google_<domain>_` prefix: `account`, `calendar`, `contacts`, `docs`,
 
 With no flag every tool registers, which is the default.
 
+## Bridge status
+
+`serve --mode google-mcp` registers only what Google's MCP endpoints can serve.
+Each tool has one status:
+
+- **bridged-read** — registered in `google-mcp` mode; the call goes to Google's
+  MCP endpoint instead of the REST API.
+- **planned-write** — a write. Not bridged yet, so it is absent from
+  `tools/list` in `google-mcp` mode.
+- **rest-only** — no Google MCP equivalent exists (Gmail attachments, sharing,
+  permanent delete, Forms, YouTube). Absent in `google-mcp` mode.
+- **local** — account management. Runs in-process in both modes.
+
+28 bridged, 52 planned-write, 49 rest-only, 5 local.
+
+| Tool | Status |
+| --- | --- |
+| `google_gmail_list` | bridged-read |
+| `google_gmail_get` | bridged-read |
+| `google_gmail_threads_list` | bridged-read |
+| `google_gmail_threads_get` | bridged-read |
+| `google_gmail_drafts_list` | bridged-read |
+| `google_gmail_drafts_get` | bridged-read |
+| `google_gmail_labels_list` | bridged-read |
+| `google_gmail_filters_list` | bridged-read |
+| `google_calendar_list_calendars` | bridged-read |
+| `google_calendar_list_events` | bridged-read |
+| `google_calendar_get_event` | bridged-read |
+| `google_calendar_free_busy` | bridged-read |
+| `google_drive_list` | bridged-read |
+| `google_drive_get` | bridged-read |
+| `google_drive_list_permissions` | bridged-read |
+| `google_drive_download` | bridged-read |
+| `google_drive_export` | bridged-read |
+| `google_contacts_list` | bridged-read |
+| `google_contacts_search` | bridged-read |
+| `google_contacts_get` | bridged-read |
+| `google_tasks_list_lists` | bridged-read |
+| `google_tasks_list` | bridged-read |
+| `google_sheets_get` | bridged-read |
+| `google_sheets_read` | bridged-read |
+| `google_docs_get` | bridged-read |
+| `google_docs_read` | bridged-read |
+| `google_slides_get` | bridged-read |
+| `google_slides_get_page` | bridged-read |
+| `google_gmail_send` | planned-write |
+| `google_gmail_modify` | planned-write |
+| `google_gmail_reply` | planned-write |
+| `google_gmail_drafts_create` | planned-write |
+| `google_gmail_drafts_update` | planned-write |
+| `google_gmail_drafts_send` | planned-write |
+| `google_gmail_labels_create` | planned-write |
+| `google_gmail_labels_update` | planned-write |
+| `google_gmail_filters_create` | planned-write |
+| `google_gmail_trash` | planned-write |
+| `google_gmail_untrash` | planned-write |
+| `google_gmail_delete` | planned-write |
+| `google_calendar_create_event` | planned-write |
+| `google_calendar_create_meet` | planned-write |
+| `google_calendar_update_event` | planned-write |
+| `google_calendar_delete_event` | planned-write |
+| `google_calendar_respond` | planned-write |
+| `google_drive_upload` | planned-write |
+| `google_drive_update` | planned-write |
+| `google_drive_delete` | planned-write |
+| `google_drive_trash` | planned-write |
+| `google_drive_create_folder` | planned-write |
+| `google_drive_copy` | planned-write |
+| `google_drive_move` | planned-write |
+| `google_tasks_create` | planned-write |
+| `google_tasks_update` | planned-write |
+| `google_tasks_delete_list` | planned-write |
+| `google_tasks_complete` | planned-write |
+| `google_tasks_delete` | planned-write |
+| `google_sheets_write` | planned-write |
+| `google_sheets_append` | planned-write |
+| `google_sheets_batch_update` | planned-write |
+| `google_sheets_add_sheet` | planned-write |
+| `google_sheets_delete_sheet` | planned-write |
+| `google_sheets_rename_sheet` | planned-write |
+| `google_sheets_insert_rows` | planned-write |
+| `google_sheets_delete_rows` | planned-write |
+| `google_sheets_set_named_range` | planned-write |
+| `google_docs_insert_text` | planned-write |
+| `google_docs_replace_text` | planned-write |
+| `google_docs_batch_update` | planned-write |
+| `google_docs_delete_range` | planned-write |
+| `google_docs_insert_table` | planned-write |
+| `google_docs_insert_inline_image` | planned-write |
+| `google_slides_replace_text` | planned-write |
+| `google_slides_add_slide` | planned-write |
+| `google_slides_delete_slide` | planned-write |
+| `google_slides_batch_update` | planned-write |
+| `google_slides_duplicate_slide` | planned-write |
+| `google_slides_move_slide` | planned-write |
+| `google_slides_create_textbox` | planned-write |
+| `google_slides_create_image` | planned-write |
+| `google_gmail_list_attachments` | rest-only |
+| `google_gmail_get_attachment` | rest-only |
+| `google_gmail_message_to_pdf` | rest-only |
+| `google_gmail_drafts_delete` | rest-only |
+| `google_gmail_labels_delete` | rest-only |
+| `google_gmail_vacation_get` | rest-only |
+| `google_gmail_vacation_update` | rest-only |
+| `google_gmail_sendas_list` | rest-only |
+| `google_gmail_filters_delete` | rest-only |
+| `google_calendar_create` | rest-only |
+| `google_calendar_update` | rest-only |
+| `google_calendar_delete` | rest-only |
+| `google_drive_restore` | rest-only |
+| `google_drive_share` | rest-only |
+| `google_drive_delete_permission` | rest-only |
+| `google_contacts_create` | rest-only |
+| `google_contacts_update` | rest-only |
+| `google_contacts_delete` | rest-only |
+| `google_tasks_create_list` | rest-only |
+| `google_tasks_update_list` | rest-only |
+| `google_sheets_create` | rest-only |
+| `google_sheets_get_named_ranges` | rest-only |
+| `google_docs_create` | rest-only |
+| `google_slides_create` | rest-only |
+| `google_youtube_search` | rest-only |
+| `google_youtube_upload` | rest-only |
+| `google_youtube_get_video` | rest-only |
+| `google_youtube_update_video` | rest-only |
+| `google_youtube_my_videos` | rest-only |
+| `google_youtube_list_playlists` | rest-only |
+| `google_youtube_create_playlist` | rest-only |
+| `google_youtube_delete_playlist` | rest-only |
+| `google_youtube_add_to_playlist` | rest-only |
+| `google_youtube_remove_from_playlist` | rest-only |
+| `google_youtube_subscriptions` | rest-only |
+| `google_youtube_list_comments` | rest-only |
+| `google_youtube_insert_comment` | rest-only |
+| `google_youtube_set_comment_moderation` | rest-only |
+| `google_youtube_mark_comment_spam` | rest-only |
+| `google_forms_get` | rest-only |
+| `google_forms_responses` | rest-only |
+| `google_forms_create` | rest-only |
+| `google_forms_add_question` | rest-only |
+| `google_forms_update_question` | rest-only |
+| `google_forms_delete_question` | rest-only |
+| `google_forms_move_question` | rest-only |
+| `google_forms_rename` | rest-only |
+| `google_forms_delete` | rest-only |
+| `google_forms_export_responses` | rest-only |
+| `google_account_add` | local |
+| `google_account_list` | local |
+| `google_account_remove` | local |
+| `google_account_set_default` | local |
+| `google_account_status` | local |
+
 ## Paginated lists
 
 Every tool that lists many items returns one page in a fixed shape:

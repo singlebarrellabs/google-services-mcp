@@ -71,9 +71,11 @@ What that means for this server:
   day, per project, per product on Standard. REST calls use each API's own
   published quotas. Over 99% of active developers sit inside these limits.
 - **Agent use over REST is not the compliant path from 2027-02-01.** An AI
-  agent obtaining Workspace data is expected to go through a Google MCP. Direct
-  REST calls are limited to Standard tier regardless of the tier you choose, so
-  Scaled does not buy headroom for this server.
+  agent obtaining Workspace data is expected to go through a Google MCP. `--mode
+  google-mcp` is that path: 30 read-only tools on the default variant, forwarded
+  to Google's endpoints. Direct REST calls are limited to Standard tier
+  regardless of the tier you choose, so Scaled does not buy headroom for
+  `--mode rest`.
 - **Gmail send is covered on Google's side.** The live `gmailmcp` endpoint
   exposes `send_message`, `reply`, `forward`, `update_draft`, labels and
   filters. Gmail attachments are the exception: Google exposes no attachment
@@ -228,6 +230,44 @@ In opencode, pass the flag as arguments:
 }
 ```
 
+### Bridge mode (Google MCP, the 2027 path)
+
+From 2027-02-01 Google requires an AI agent to reach Workspace data through a
+Google MCP, not the Workspace REST APIs. `--mode google-mcp` does that: every
+tool call is forwarded to Google's own MCP endpoint over Streamable HTTP, using
+the same OAuth client and the same stored token.
+
+```bash
+npx -y google-services-mcp serve --mode google-mcp
+```
+
+What registers in this mode:
+
+| Variant | Tools | Contents |
+| --- | --- | --- |
+| `v1self` (default) | 30 | 25 read tools + 5 `account_*` tools |
+| `v1` | 33 | adds the 3 Contacts tools |
+
+`--mcp-variant v1self` leaves out Google's approval-gated tools, so no host
+elicitation is needed. Contacts is v1 only: `people.googleapis.com` has no
+`v1self` endpoint. `--mode rest` remains the default and is unchanged.
+
+Everything else stays unregistered in this mode — writes, Gmail attachments,
+send-as, vacation, filter and label deletion, Drive sharing and permanent
+delete, Contacts writes, Forms, YouTube, and the admin plane — because Google
+exposes no MCP tool for it. There is no silent REST fallback: a tool that is
+not bridged is absent from `tools/list`.
+
+Requirements:
+
+- Enable each product's MCP API in your Cloud project (`gmailmcp`,
+  `calendarmcp`, `drivemcp`, `sheetsmcp`, `docsmcp`, `slidesmcp`, `tasksmcp`,
+  `chatmcp`; People uses the existing `people.googleapis.com`).
+- Tick **Use this client for an AI-powered agent** on the OAuth client. Without
+  it the endpoints reject the token with HTTP 401.
+- Calls count against your project's per-product quota — 5,000 requests per day,
+  per project, per product on the Standard tier.
+
 ### Claude Desktop / Cursor / other MCP clients
 
 In the client's MCP settings file (e.g. `claude_desktop_config.json`):
@@ -266,6 +306,9 @@ Open the [Google Cloud Console](https://console.cloud.google.com/), choose
 3. Under **Audience → Test users**, click **Add users** and enter **every Google
    account that will use this server**. While the app is in Testing mode,
    accounts not on this list get `access blocked` on the consent screen.
+4. Testing mode also expires refresh tokens after 7 days, so consent is asked
+   again weekly. Publishing the app, or using an Internal app in a Workspace
+   organization, removes that limit.
 
 ### 3. Enable the required APIs
 
@@ -274,6 +317,13 @@ Open the [Google Cloud Console](https://console.cloud.google.com/), choose
 `Gmail API` · `Google Calendar API` · `Google Drive API` · `People API` ·
 `Google Tasks API` · `Google Sheets API` · `Google Docs API` ·
 `Google Slides API` · `YouTube Data API v3` · `Google Forms API`
+
+`--mode google-mcp` uses separate services, enabled the same way:
+`Gmail MCP API` · `Calendar MCP API` · `Drive MCP API` · `Docs MCP API` ·
+`Sheets MCP API` · `Slides MCP API` · `Tasks MCP API` · `Chat MCP API`
+(`gmailmcp.googleapis.com` and so on; People needs no extra service). Then tick
+**Use this client for an AI-powered agent** on the OAuth client at
+**Credentials → your client → Edit**.
 
 > **Automated:** with the `gcloud` CLI installed and authenticated
 > (`gcloud auth login`), enable all 10 APIs at once — idempotent, safe to

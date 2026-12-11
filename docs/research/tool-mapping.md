@@ -210,3 +210,33 @@ must loop, so it is composite, not direct.
 4. **Permanent delete and sharing are the honest gaps.** Users who need
    `google_drive_share`, `google_drive_delete_permission`, attachment download,
    or Send-As stay on REST whatever happens.
+
+## Corrections measured during implementation (2026-12-11)
+
+Live `tools/list` on every enabled endpoint, plus the adapters built from it,
+falsified four rows above:
+
+- **Tasks `list_task_lists` is not direct.** It accepts `pageSize` only, with no
+  continuation token, so the local `pageToken` cannot be forwarded.
+- **Tasks `list_tasks` is not direct.** `taskListId` moves under `filter`, and
+  the local `dueBefore`/`dueAfter` filter on deadlines, which `timeFilter` does
+  not cover (it windows scheduled or completed time).
+- **Contacts `get` and `list` are partial, not composite.** `search_contacts`
+  has no resource-name lookup and no pagination: `get` degrades to a text search
+  and `list` caps at 30 results.
+- **Drive `export` is partial.** `read_file_content` accepts no MIME type and
+  returns a natural-language representation; real export bytes live in
+  `download_file_content.exportMimeType`. The local `mimeType` argument is
+  dropped.
+
+Further, in five places the table names the tool but not the parameter mapping,
+which is where the work actually was: `id` -> `messageId`/`threadId`/`draftId`,
+`maxResults` -> `pageSize` (capped at 50 by Gmail), `timeMin`/`timeMax` ->
+`startTime`/`endTime`, `q` -> `fullText`, and `pageObjectId` -> `pageId`. The
+adapters carry the measured property names in their module headers.
+
+`google_gmail_list` and `google_gmail_threads_list` both map to
+`search_threads`, which returns threads rather than messages; the local `list`
+tool's per-message fields do not exist upstream. Gmail single-message reads are
+normalized back to the local field names so a prompt written for `--mode rest`
+keeps working.
