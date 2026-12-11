@@ -77,6 +77,22 @@ describe("formatBridgeError", () => {
     const message = formatBridgeError("drive", new BridgeToolError(`bad token ya29.abc123def`));
     expect(message).not.toContain("ya29.abc123def");
   });
+
+  it("redacts JSON-form tokens and refresh tokens", () => {
+    const message = formatBridgeError(
+      "gmail",
+      new BridgeToolError('{"access_token":"secret-access","refresh_token":"1//secret-refresh"}'),
+    );
+    expect(message).not.toContain("secret-access");
+    expect(message).not.toContain("secret-refresh");
+    expect(message).toContain("[redacted]");
+  });
+
+  it("does not reclassify an upstream error that merely mentions a timeout", () => {
+    const message = formatBridgeError("gmail", new BridgeToolError("operation timeout exceeded"));
+    expect(message).toMatch(/returned an error/);
+    expect(message).not.toMatch(/did not answer/);
+  });
 });
 
 describe("toToolError", () => {

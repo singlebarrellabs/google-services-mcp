@@ -51,9 +51,8 @@ async function bridge(
 }
 
 describe("gmail read adapters", () => {
-  it("exposes exactly the eight story tools", () => {
+  it("exposes the seven compatible story tools", () => {
     expect(GmailReadAdapters.map((entry) => entry.localName)).toEqual([
-      "google_gmail_list",
       "google_gmail_get",
       "google_gmail_threads_list",
       "google_gmail_threads_get",
@@ -64,27 +63,6 @@ describe("gmail read adapters", () => {
     ]);
     expect(new Set(GmailReadAdapters.map((entry) => entry.domain))).toEqual(new Set(["gmail"]));
     expect(GmailReadAdapters.every((entry) => entry.readOnly)).toBe(true);
-  });
-
-  it("maps gmail_list to search_threads names and drops local-only fields", () => {
-    expect(
-      adapterFor("google_gmail_list").mapArgs({
-        account: "work",
-        query: "from:bob",
-        maxResults: 10,
-        pageToken: "p2",
-      }),
-    ).toEqual({ pageSize: 10, query: "from:bob", pageToken: "p2" });
-  });
-
-  it("clamps maxResults to the measured 50-thread page cap and defaults to 25", () => {
-    const { mapArgs } = adapterFor("google_gmail_list");
-    expect(mapArgs({ maxResults: 100 })).toEqual({ pageSize: 50 });
-    expect(mapArgs({})).toEqual({ pageSize: 25 });
-  });
-
-  it("omits an empty query so Gmail lists everything", () => {
-    expect(adapterFor("google_gmail_list").mapArgs({ query: "" })).toEqual({ pageSize: 25 });
   });
 
   it("maps gmail_get id to messageId", () => {
@@ -146,7 +124,7 @@ describe("gmail read adapters", () => {
 
   it("reshapes thread and draft pages to the local items shape", () => {
     expect(
-      adapterFor("google_gmail_list").mapResult?.(
+      adapterFor("google_gmail_threads_list").mapResult?.(
         { threads: [{ id: "t1" }], nextPageToken: "n" },
         {},
       ),
@@ -164,31 +142,6 @@ describe("gmail read adapters", () => {
 });
 
 describe("gmail read end-to-end", () => {
-  it("bridges google_gmail_list through search_threads", async () => {
-    const result = await bridge(
-      "google_gmail_list",
-      { account: "acct", query: "from:bob", maxResults: 10 },
-      [
-        {
-          name: "search_threads",
-          inputSchema: {
-            query: z.string().optional(),
-            pageSize: z.number().optional(),
-            pageToken: z.string().optional(),
-          },
-          handler: () => jsonResult({ threads: [{ id: "t1" }], nextPageToken: "next" }),
-        },
-      ],
-    );
-
-    expect(mock?.calls[0]?.name).toBe("search_threads");
-    expect(mock?.calls[0]?.args).toEqual({ pageSize: 10, query: "from:bob" });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      items: [{ id: "t1" }],
-      nextPageToken: "next",
-    });
-  });
-
   it("bridges google_gmail_get through get_message", async () => {
     const result = await bridge("google_gmail_get", { account: "acct", id: "m1" }, [
       {

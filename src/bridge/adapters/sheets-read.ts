@@ -46,14 +46,17 @@ export const SheetsReadAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "get_spreadsheet",
     readOnly: true,
-    // The local `range` becomes `ranges: [range]`. Google returns sheet
-    // metadata for those ranges; unlike the REST tool it does not also fetch
-    // the values, so a caller that needs cells must use google_sheets_read.
-    mapArgs: (args) =>
-      compact({
-        spreadsheetId: args.spreadsheetId,
-        ranges: typeof args.range === "string" && args.range.length > 0 ? [args.range] : undefined,
-      }),
+    // The local tool reads values as well as metadata when `range` is given.
+    // Google's `get_spreadsheet` returns metadata only, so a range request
+    // would look satisfied and return no cells: fail closed instead.
+    mapArgs: (args) => {
+      if (typeof args.range === "string" && args.range.length > 0) {
+        throw new Error(
+          "Google's get_spreadsheet returns sheet metadata, not cell values; a range would be ignored. Use google_sheets_read for values, or --mode rest for both in one call.",
+        );
+      }
+      return compact({ spreadsheetId: args.spreadsheetId });
+    },
     mapResult: (raw) => spreadsheetContent(raw),
   },
   {
@@ -61,9 +64,16 @@ export const SheetsReadAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "get_values",
     readOnly: true,
-    // `majorDimension` has no upstream counterpart; the local default (ROWS)
-    // matches Google's, and a COLUMNS request would be silently reduced.
-    mapArgs: (args) => compact({ spreadsheetId: args.spreadsheetId, range: args.range }),
+    // `majorDimension` has no upstream counterpart. ROWS matches Google's
+    // default; COLUMNS would be silently reduced, so it is refused.
+    mapArgs: (args) => {
+      if (args.majorDimension === "COLUMNS") {
+        throw new Error(
+          "Google's get_values has no majorDimension: it always returns rows. Read COLUMNS via --mode rest, or transpose after reading.",
+        );
+      }
+      return compact({ spreadsheetId: args.spreadsheetId, range: args.range });
+    },
     mapResult: (raw) => valuesFrom(raw),
   },
 ];

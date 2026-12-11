@@ -21,7 +21,6 @@ function byLocalName(adapters: BridgedToolAdapter[], localName: string): Bridged
 const tasksListLists = byLocalName(TasksReadAdapters, "google_tasks_list_lists");
 const tasksList = byLocalName(TasksReadAdapters, "google_tasks_list");
 const contactsSearch = byLocalName(ContactsReadAdapters, "google_contacts_search");
-const contactsGet = byLocalName(ContactsReadAdapters, "google_contacts_get");
 const contactsList = byLocalName(ContactsReadAdapters, "google_contacts_list");
 
 describe("Tasks read adapters", () => {
@@ -55,10 +54,9 @@ describe("Tasks read adapters", () => {
 });
 
 describe("Contacts read adapters", () => {
-  it("exports the three read-only Contacts tools, all bound to search_contacts", () => {
+  it("exports the two compatible Contacts tools, both bound to search_contacts", () => {
     expect(ContactsReadAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_contacts_search", "search_contacts"],
-      ["google_contacts_get", "search_contacts"],
       ["google_contacts_list", "search_contacts"],
     ]);
     expect(
@@ -70,16 +68,10 @@ describe("Contacts read adapters", () => {
     expect(contactsSearch.mapArgs({ query: "ada", account: "work" })).toEqual({ query: "ada" });
   });
 
-  it("maps get resourceName to search text because upstream has no ID lookup", () => {
-    expect(contactsGet.mapArgs({ resourceName: "people/c123", account: "work" })).toEqual({
-      query: "people/c123",
-    });
-  });
-
-  it("maps list pageSize to a capped maxResults, omits query, and rejects pageToken", () => {
-    expect(contactsList.mapArgs({ pageSize: 100, account: "work" })).toEqual({ maxResults: 30 });
-    expect(contactsList.mapArgs({ pageSize: 7 })).toEqual({ maxResults: 7 });
+  it("maps list pageSize within the upstream cap and rejects what would truncate", () => {
+    expect(contactsList.mapArgs({ pageSize: 7, account: "work" })).toEqual({ maxResults: 7 });
     expect(contactsList.mapArgs({})).toEqual({ maxResults: 30 });
+    expect(() => contactsList.mapArgs({ pageSize: 100 })).toThrow(/pageSize|30/);
     expect(() => contactsList.mapArgs({ pageToken: "p1" })).toThrow(/pageToken/);
   });
 });
@@ -214,22 +206,6 @@ describe("bridged Tasks and Contacts calls", () => {
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       results: [{ name: "Ada Lovelace", email: "ada@example.com" }],
     });
-  });
-
-  it("calls search_contacts with the resource name for google_contacts_get", async () => {
-    const started = await start([
-      {
-        name: "search_contacts",
-        inputSchema: { query: z.string().optional(), maxResults: z.number().optional() },
-        handler: () => ({ content: [{ type: "text", text: JSON.stringify({ results: [] }) }] }),
-      },
-    ]);
-
-    const result = await call(contactsGet, { account: "work", resourceName: "people/c123" });
-
-    expect(started.calls[0]?.name).toBe("search_contacts");
-    expect(started.calls[0]?.args).toEqual({ query: "people/c123" });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({ results: [] });
   });
 
   it("calls search_contacts with capped maxResults for google_contacts_list", async () => {

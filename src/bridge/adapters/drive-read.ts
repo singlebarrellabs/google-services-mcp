@@ -121,17 +121,16 @@ function decodeDownload(raw: unknown): DownloadBytes {
   return { bytes: Buffer.from(text, "utf8"), binary: false };
 }
 
-/** `read_file_content` is the natural-language reader, not an exporter. */
-function exportText(raw: unknown): string {
-  if (typeof raw === "string") return raw;
-  const record = asRecord(raw);
-  if (record !== undefined) {
-    for (const key of ["fileContent", "content"]) {
-      const value = record[key];
-      if (typeof value === "string") return value;
-    }
+/** `download_file_content` returns base64 text; write or return it as the local tool does. */
+async function downloadResult(raw: unknown, args: Record<string, unknown>): Promise<unknown> {
+  const payload = decodeDownload(raw);
+  if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
+    return saveTo(args.saveToPath, payload.bytes);
   }
-  throw new Error("read_file_content returned no fileContent text");
+  return {
+    data: payload.binary ? payload.bytes.toString("base64") : payload.bytes.toString("utf8"),
+    binary: payload.binary,
+  };
 }
 
 async function saveTo(
@@ -185,16 +184,7 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     // Upstream also accepts exportMimeType/revisionId; the local tool exposes
     // neither, so they are never sent.
     mapArgs: (args) => compact({ fileId: args.fileId }),
-    mapResult: async (raw, args) => {
-      const payload = decodeDownload(raw);
-      if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
-        return saveTo(args.saveToPath, payload.bytes);
-      }
-      return {
-        data: payload.binary ? payload.bytes.toString("base64") : payload.bytes.toString("utf8"),
-        binary: payload.binary,
-      };
-    },
+    mapResult: downloadResult,
   },
   {
     localName: "google_drive_list_permissions",
@@ -207,19 +197,13 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
   {
     localName: "google_drive_export",
     domain: "drive",
-    // Mapping-table correction: `read_file_content` takes no target MIME type
-    // and returns a natural-language representation, not exported bytes. The
-    // local `mimeType` argument has no upstream counterpart here (only
-    // `download_file_content` accepts `exportMimeType`), so it is dropped.
-    googleTool: "read_file_content",
+    // Export bytes come from `download_file_content` with `exportMimeType`;
+    // `read_file_content` is a natural-language reader and cannot export. The
+    // local `mimeType` maps onto `exportMimeType`, so the requested format is
+    // honored rather than dropped.
+    googleTool: "download_file_content",
     readOnly: true,
-    mapArgs: (args) => compact({ fileId: args.fileId }),
-    mapResult: async (raw, args) => {
-      const content = exportText(raw);
-      if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
-        return saveTo(args.saveToPath, content);
-      }
-      return { data: content, binary: false };
-    },
+    mapArgs: (args) => compact({ fileId: args.fileId, exportMimeType: args.mimeType }),
+    mapResult: downloadResult,
   },
 ];

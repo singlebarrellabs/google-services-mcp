@@ -20,22 +20,23 @@ With no flag every tool registers, which is the default.
 
 ## Bridge status
 
-`serve --mode google-mcp` registers only what Google's MCP endpoints can serve.
-Each tool has one status:
+`serve --mode google-mcp` registers only what Google's MCP endpoints can serve
+equivalently. Each tool has one status:
 
 - **bridged-read** — registered in `google-mcp` mode; the call goes to Google's
   MCP endpoint instead of the REST API.
 - **planned-write** — a write. Not bridged yet, so it is absent from
   `tools/list` in `google-mcp` mode.
-- **rest-only** — no Google MCP equivalent exists (Gmail attachments, sharing,
-  permanent delete, Forms, YouTube). Absent in `google-mcp` mode.
+- **rest-only** — no equivalent Google MCP tool, or only one that cannot honor
+  the local tool's contract (message listing, recurring events, free/busy,
+  contact lookup by name, attachments, sharing, Forms, YouTube). Absent in
+  `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-28 bridged, 52 planned-write, 49 rest-only, 5 local.
+24 bridged, 52 planned-write, 53 rest-only, 5 local.
 
 | Tool | Status |
 | --- | --- |
-| `google_gmail_list` | bridged-read |
 | `google_gmail_get` | bridged-read |
 | `google_gmail_threads_list` | bridged-read |
 | `google_gmail_threads_get` | bridged-read |
@@ -44,9 +45,7 @@ Each tool has one status:
 | `google_gmail_labels_list` | bridged-read |
 | `google_gmail_filters_list` | bridged-read |
 | `google_calendar_list_calendars` | bridged-read |
-| `google_calendar_list_events` | bridged-read |
 | `google_calendar_get_event` | bridged-read |
-| `google_calendar_free_busy` | bridged-read |
 | `google_drive_list` | bridged-read |
 | `google_drive_get` | bridged-read |
 | `google_drive_list_permissions` | bridged-read |
@@ -54,7 +53,6 @@ Each tool has one status:
 | `google_drive_export` | bridged-read |
 | `google_contacts_list` | bridged-read |
 | `google_contacts_search` | bridged-read |
-| `google_contacts_get` | bridged-read |
 | `google_tasks_list_lists` | bridged-read |
 | `google_tasks_list` | bridged-read |
 | `google_sheets_get` | bridged-read |
@@ -115,6 +113,7 @@ Each tool has one status:
 | `google_slides_move_slide` | planned-write |
 | `google_slides_create_textbox` | planned-write |
 | `google_slides_create_image` | planned-write |
+| `google_gmail_list` | rest-only |
 | `google_gmail_list_attachments` | rest-only |
 | `google_gmail_get_attachment` | rest-only |
 | `google_gmail_message_to_pdf` | rest-only |
@@ -124,14 +123,17 @@ Each tool has one status:
 | `google_gmail_vacation_update` | rest-only |
 | `google_gmail_sendas_list` | rest-only |
 | `google_gmail_filters_delete` | rest-only |
+| `google_calendar_list_events` | rest-only |
 | `google_calendar_create` | rest-only |
 | `google_calendar_update` | rest-only |
 | `google_calendar_delete` | rest-only |
+| `google_calendar_free_busy` | rest-only |
 | `google_drive_restore` | rest-only |
 | `google_drive_share` | rest-only |
 | `google_drive_delete_permission` | rest-only |
 | `google_contacts_create` | rest-only |
 | `google_contacts_update` | rest-only |
+| `google_contacts_get` | rest-only |
 | `google_contacts_delete` | rest-only |
 | `google_tasks_create_list` | rest-only |
 | `google_tasks_update_list` | rest-only |

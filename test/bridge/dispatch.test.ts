@@ -20,7 +20,7 @@ vi.mock("../../src/auth/manager.js", () => ({ authManager: mocks }));
 
 function adapter(overrides: Partial<BridgedToolAdapter> = {}): BridgedToolAdapter {
   return {
-    localName: "google_gmail_list",
+    localName: "google_gmail_threads_list",
     domain: "gmail",
     googleTool: "search_threads",
     readOnly: true,
@@ -55,7 +55,7 @@ describe("google-mcp dispatch", () => {
     await client.close();
 
     expect(names).toContain("google_account_status");
-    expect(names).toContain("google_gmail_list");
+    expect(names).toContain("google_gmail_threads_list");
     expect(names).not.toContain("google_gmail_send");
     expect(names).not.toContain("google_drive_share");
     expect(names).not.toContain("google_forms_create");
@@ -81,7 +81,7 @@ describe("google-mcp dispatch", () => {
     const { client } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1" });
     try {
       const result = await client.callTool({
-        name: "google_gmail_list",
+        name: "google_gmail_threads_list",
         arguments: { maxResults: 3, account: "work" },
       });
       const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
@@ -103,7 +103,7 @@ describe("google-mcp dispatch", () => {
     });
     await client.close();
 
-    expect(names).toContain("google_gmail_list");
+    expect(names).toContain("google_gmail_threads_list");
     expect(names).not.toContain("google_account_status");
   });
 
@@ -125,17 +125,17 @@ describe("google-mcp dispatch", () => {
     await v1.client.close();
   });
 
-  it("registers 28 read-only bridged tools plus 5 account tools on v1", async () => {
+  it("registers 24 read-only bridged tools plus 5 account tools on v1", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1" });
     await client.close();
-    expect(names).toHaveLength(33);
-    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(28);
+    expect(names).toHaveLength(29);
+    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(24);
   });
 
-  it("drops the three Contacts tools on v1self, leaving 30", async () => {
+  it("drops the two Contacts tools on v1self, leaving 27", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1self" });
     await client.close();
-    expect(names).toHaveLength(30);
+    expect(names).toHaveLength(27);
     expect(names.some((name) => name.startsWith("google_contacts_"))).toBe(false);
   });
 

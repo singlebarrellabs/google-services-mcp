@@ -1,7 +1,7 @@
 // Read-only Contacts adapters. These are v1-only: people.googleapis.com has no
 // `/mcp/v1self` endpoint (it returned 404 in the 2026-11-27 spike), so the
-// registration layer omits all three when the v1self variant is active. That
-// rule lives in registration, not here; this module only declares the domain.
+// registration layer omits them when the v1self variant is active. That rule
+// lives in registration, not here; this module only declares the domain.
 //
 // Measured 2026-12-11 with an unauthenticated `tools/list` POST to
 // https://people.googleapis.com/mcp/v1:
@@ -10,17 +10,16 @@
 //     `maxResults` defaults to 10 and caps at 30. There is no resource-name
 //     input and no `pageToken`, and a result carries only `name` and `email`.
 //
-// Three local tools collapse onto that one tool, and two of them degrade:
+// Two local tools map onto that one tool:
 //
 //   google_contacts_search  query passthrough; direct.
-//   google_contacts_get     the local tool takes `people/<id>`; upstream has no
-//                           ID lookup, so the resource name is sent as search
-//                           text. An opaque resource name will not match a
-//                           name or email, so this mapping is best-effort.
-//   google_contacts_list    the local tool takes pageSize/pageToken and no
-//                           query. Upstream has no wildcard and no token, so
-//                           the query is omitted and maxResults is capped at
-//                           30; pageToken fails closed.
+//   google_contacts_list    no wildcard upstream, so the query is omitted and
+//                           maxResults must stay at or below 30. A larger page
+//                           or a pageToken fails closed rather than truncating.
+//
+// `google_contacts_get` is deliberately not bridged: the local tool takes a
+// resource name and Google has no ID lookup, so the best possible mapping is a
+// text search that usually matches nothing.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 
@@ -51,21 +50,6 @@ export const ContactsReadAdapters: BridgedToolAdapter[] = [
     },
   },
   {
-    localName: "google_contacts_get",
-    domain: "contacts",
-    googleTool: "search_contacts",
-    readOnly: true,
-    mapArgs: (args) => {
-      const resourceName = optionalString(args, "resourceName");
-      if (resourceName === undefined) {
-        throw new Error(
-          "google_contacts_get needs a resourceName, and Google's search_contacts has no ID lookup; use google_contacts_search with a name or email.",
-        );
-      }
-      return { query: resourceName };
-    },
-  },
-  {
     localName: "google_contacts_list",
     domain: "contacts",
     googleTool: "search_contacts",
@@ -76,7 +60,17 @@ export const ContactsReadAdapters: BridgedToolAdapter[] = [
           "Google's search_contacts takes no pageToken, so google_contacts_list cannot paginate in google-mcp mode. Remove pageToken or use the REST tool.",
         );
       }
-      return { maxResults: cappedMaxResults(args.pageSize) };
+      const pageSize = args.pageSize;
+      if (
+        typeof pageSize === "number" &&
+        Number.isFinite(pageSize) &&
+        Math.trunc(pageSize) > MAX_RESULTS
+      ) {
+        throw new Error(
+          `Google's search_contacts returns at most ${MAX_RESULTS} contacts and has no page token, so a pageSize above ${MAX_RESULTS} would truncate silently. Lower pageSize or use the REST tool.`,
+        );
+      }
+      return { maxResults: cappedMaxResults(pageSize) };
     },
   },
 ];

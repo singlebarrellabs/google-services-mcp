@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { authManager } from "./auth/manager.js";
+import { BridgeClientPool } from "./bridge/client.js";
 import { dispatchCommand } from "./cli.js";
 import { parseServeArgs } from "./mode.js";
 import { createServer } from "./server.js";
@@ -13,18 +15,21 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 });
 
 /**
- * Close the transport on a terminal signal instead of dying with stdio open.
- * A bridge client pool, when the google-mcp backend creates one, joins this
- * path before exit so pooled sockets are released too.
+ * Close the transport on a terminal signal instead of dying with stdio open,
+ * and release any pooled bridge connections first so the process does not exit
+ * with open sockets.
  */
-function installShutdown(server: McpServer): void {
+function installShutdown(server: McpServer, pool?: BridgeClientPool): void {
   let closing = false;
   const shutdown = (): void => {
     if (closing) return;
     closing = true;
-    void server.close().finally(() => {
-      process.exit(0);
-    });
+    void (pool?.closeAll() ?? Promise.resolve())
+      .catch(() => undefined)
+      .finally(() => server.close())
+      .finally(() => {
+        process.exit(0);
+      });
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
@@ -44,8 +49,14 @@ async function main(): Promise<void> {
       return;
     }
 
-    const server = createServer(options);
-    installShutdown(server);
+    const bridgePool =
+      options.mode === "google-mcp"
+        ? new BridgeClientPool({
+            getAccessToken: (name, tokenOptions) => authManager.getAccessToken(name, tokenOptions),
+          })
+        : undefined;
+    const server = createServer({ ...options, bridgePool });
+    installShutdown(server, bridgePool);
     const transport = new StdioServerTransport();
     await server.connect(transport);
     return;

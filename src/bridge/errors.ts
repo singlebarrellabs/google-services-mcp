@@ -52,15 +52,21 @@ const TOKEN_PATTERNS: readonly RegExp[] = [
   /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
   /\bya29\.[A-Za-z0-9._-]+/g,
   /(access_token=)[^&\s]+/gi,
+  /("(?:access|refresh|id)_token"\s*:\s*")[^"]*(")/gi,
+  /\b1\/\/[A-Za-z0-9._-]+/g,
   /\beyJ[A-Za-z0-9._-]{20,}/g,
 ];
 
 function redact(text: string): string {
   let out = text;
   for (const pattern of TOKEN_PATTERNS) {
-    out = out.replace(pattern, (_match, prefix: string | undefined) =>
-      typeof prefix === "string" ? `${prefix}[redacted]` : "Bearer [redacted]",
-    );
+    out = out.replace(pattern, (match, first: string | undefined, second: string | undefined) => {
+      if (typeof first === "string" && typeof second === "string")
+        return `${first}[redacted]${second}`;
+      if (typeof first === "string") return `${first}[redacted]`;
+      // A bare bearer token has no prefix group; keep the scheme.
+      return /^Bearer/i.test(match) ? "Bearer [redacted]" : "[redacted]";
+    });
   }
   return out;
 }
@@ -71,6 +77,8 @@ function serviceName(domain: BridgeDomain): string {
 
 function looksLikeTimeout(error: unknown): boolean {
   if (error instanceof BridgeTimeoutError) return true;
+  // A tool result that mentions a timeout is still a tool result.
+  if (error instanceof BridgeToolError) return false;
   if (!(error instanceof Error)) return false;
   if (error.name === "TimeoutError" || error.name === "AbortError") return true;
   const code = (error as NodeJS.ErrnoException).code;

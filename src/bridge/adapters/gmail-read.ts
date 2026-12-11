@@ -16,12 +16,17 @@
 // accept at most 50 per page, while the local tools allow up to 100
 // `maxResults`, so the value is clamped rather than sent and rejected
 // upstream. List results are reshaped to the local page contract
-// `{ items, nextPageToken }`. Single-item reads are passed through: Google's
-// detail fields (`sender`, `toRecipients`, `plaintextBody`) are richer than,
-// and named differently from, the REST adapter's parsed ones, and inventing a
-// lossy translation would hide that difference. Labels are unwrapped to the
-// bare array the local tool returns. Filters keep Google's
-// `{ filters, nextPageToken }` object instead: the local schema has no
+// `{ items, nextPageToken }`. Single-item reads are passed through the
+// normalizer in `gmail-normalize.ts`, which restores the local field names.
+//
+// `google_gmail_list` is deliberately not bridged. It promises messages, and
+// the only upstream listing tool returns threads; a thread id is not a message
+// id, so chaining the result into `google_gmail_get` would fail. Callers who
+// need a thread listing have `google_gmail_threads_list`; callers who need
+// messages use `--mode rest`.
+//
+// Labels are unwrapped to the bare array the local tool returns. Filters keep
+// Google's `{ filters, nextPageToken }` object: the local schema has no
 // `pageToken` argument, and dropping the token would hide truncation.
 
 import type { BridgedToolAdapter } from "../adapter.js";
@@ -91,14 +96,6 @@ function labelList(raw: unknown): unknown {
 }
 
 export const GmailReadAdapters: BridgedToolAdapter[] = [
-  {
-    localName: "google_gmail_list",
-    domain: "gmail",
-    googleTool: "search_threads",
-    readOnly: true,
-    mapArgs: threadListArgs,
-    mapResult: (raw) => listPage(raw, "threads"),
-  },
   {
     localName: "google_gmail_get",
     domain: "gmail",

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { BridgeClientPool } from "./bridge/client.js";
 import type { McpVariant, ServerMode } from "./mode.js";
 import type { ServiceName } from "./tool-filter.js";
 import { registerTools } from "./tools/index.js";
@@ -29,6 +30,8 @@ export interface CreateServerOptions {
   mode?: ServerMode;
   /** Google MCP endpoint variant; only meaningful when `mode` is `google-mcp`. */
   mcpVariant?: McpVariant;
+  /** Caller-owned pool, so shutdown can close it. One is created when omitted. */
+  bridgePool?: BridgeClientPool;
 }
 
 export function createServer(options: CreateServerOptions = {}): McpServer {
@@ -42,6 +45,7 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
     services: options.services,
     mode: options.mode,
     mcpVariant: options.mcpVariant,
+    bridgePool: options.bridgePool,
   });
   return server;
 }

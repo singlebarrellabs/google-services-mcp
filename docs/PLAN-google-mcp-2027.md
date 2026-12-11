@@ -189,15 +189,20 @@ Built as `STORY-05`..`STORY-14` on one branch: a Streamable HTTP client, an
 8-domain endpoint registry, adapters for the 28 read-only tools, and a dispatch
 gate that registers nothing without an adapter. `--mode rest` is unchanged.
 
-Live surface at build time: 30 tools on the default `v1self` variant (25 reads
-plus 5 `account_*`), 33 on `v1` (Contacts is v1 only). `docs/TOOLS.md` carries
+Live surface at build time: 27 tools on the default `v1self` variant (22 reads
+plus 5 `account_*`), 29 on `v1` (Contacts is v1 only). `docs/TOOLS.md` carries
 the per-tool status table.
 
-Implementation corrected the mapping in four places: Tasks `list_task_lists`
-has no page token, Tasks `list_tasks` nests `taskListId` under `filter` and has
-no deadline filter, Contacts `get`/`list` cannot be emulated by
-`search_contacts`, and Drive export cannot be served by `read_file_content`.
-Gmail single-message reads are normalized back to the local field names.
+Implementation corrected the mapping in seven places. Tasks `list_task_lists`
+has no page token, and `list_tasks` nests `taskListId` under `filter` with no
+deadline filter. Contacts `get`/`list` cannot be emulated by `search_contacts`.
+Drive export is served by `download_file_content` with `exportMimeType`, not by
+`read_file_content`. Four tools were removed from the bridge after review
+because the only upstream tool answers a different question: `google_gmail_list`
+(threads, not messages), `google_calendar_list_events` (no recurring-event
+expansion), `google_calendar_free_busy` (free slots, not busy intervals), and
+`google_contacts_get` (no resource-name lookup). Gmail single-message reads are
+normalized back to the local field names.
 
 - **B-1.** Done. `src/bridge/client.ts`.
 - **B-2.** Done. `authManager.getAccessToken`, `TOKEN_MODEL = "shared"`.
@@ -206,7 +211,7 @@ Gmail single-message reads are normalized back to the local field names.
 - **B-5.** Done. `src/bridge/errors.ts` maps 401/403/429/timeout/JSON-RPC and
   redacts bearer tokens.
 - **B-6.** Done. `--mode google-mcp`, default `rest`.
-- **B-7.** Done. 715 tests, all offline, including a separate-process stdio
+- **B-7.** Done. 709 tests, all offline, including a separate-process stdio
   smoke test.
 - **B-8.** Documented in the README: per-product project quota, 5,000/day.
 - **B-9.** Documented: writes, attachments, sharing, permanent delete, Forms,

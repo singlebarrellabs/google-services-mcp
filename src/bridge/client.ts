@@ -10,7 +10,13 @@ import {
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { BridgeHttpError, BridgeTimeoutError, BridgeToolError } from "./errors.js";
+import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import {
+  BridgeHttpError,
+  BridgeJsonRpcError,
+  BridgeTimeoutError,
+  BridgeToolError,
+} from "./errors.js";
 
 const CLIENT_INFO = { name: "google-services-mcp-bridge", version: "1.0.0" } as const;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -22,10 +28,11 @@ export interface GoogleMcpClientOptions {
 }
 
 function isTimeoutError(error: unknown): boolean {
+  if (error instanceof McpError) return error.code === ErrorCode.RequestTimeout;
   if (!(error instanceof Error)) return false;
   if (error.name === "TimeoutError" || error.name === "AbortError") return true;
   const code = (error as { code?: unknown }).code;
-  return code === -32001 || /timed out|timeout/i.test(error.message);
+  return code === "ETIMEDOUT" || code === "UND_ERR_CONNECT_TIMEOUT";
 }
 
 function normalize(error: unknown): unknown {
@@ -40,6 +47,7 @@ function normalize(error: unknown): unknown {
     return error;
   }
   if (isTimeoutError(error)) return new BridgeTimeoutError();
+  if (error instanceof McpError) return new BridgeJsonRpcError(error.code, error.message);
   return error;
 }
 
@@ -118,14 +126,21 @@ interface PoolEntry {
   token: string;
 }
 
+interface PendingEntry {
+  promise: Promise<GoogleMcpClient>;
+  token: string;
+}
+
 function isAuthFailure(error: unknown): boolean {
-  if (error instanceof BridgeHttpError) return error.status === 401;
-  return error instanceof Error && /http 401/i.test(error.message);
+  // Transport 401s are normalized into BridgeHttpError before they reach here.
+  // Matching on message text would let an upstream tool error that merely
+  // mentions a 401 trigger a token refresh and a second call.
+  return error instanceof BridgeHttpError && error.status === 401;
 }
 
 export class BridgeClientPool {
   private readonly entries = new Map<string, PoolEntry>();
-  private readonly pending = new Map<string, Promise<GoogleMcpClient>>();
+  private readonly pending = new Map<string, PendingEntry>();
 
   constructor(private readonly options: BridgeClientPoolOptions) {}
 
@@ -143,8 +158,12 @@ export class BridgeClientPool {
   }
 
   async closeAll(): Promise<void> {
-    const keys = new Set([...this.entries.keys(), ...this.pending.keys()]);
-    await Promise.all([...keys].map((key) => this.drop(key)));
+    // Let in-flight connections finish first; otherwise a pending connect can
+    // install an entry after the map was cleared and leak the socket.
+    await Promise.all(
+      [...this.pending.values()].map((entry) => entry.promise.catch(() => undefined)),
+    );
+    await Promise.all([...this.entries.keys()].map((key) => this.drop(key)));
   }
 
   private async withClient<T>(
@@ -172,7 +191,14 @@ export class BridgeClientPool {
     if (existing !== undefined) await this.drop(key);
 
     const inFlight = this.pending.get(key);
-    if (inFlight !== undefined) return inFlight;
+    if (inFlight !== undefined) {
+      if (inFlight.token === token) return inFlight.promise;
+      // A different token is being connected for this key. Wait for it, then
+      // start again, so a caller never receives a client carrying the previous
+      // token.
+      await inFlight.promise.catch(() => undefined);
+      return this.clientFor(key, url, token);
+    }
 
     const created = (async () => {
       const client = new GoogleMcpClient({
@@ -184,7 +210,7 @@ export class BridgeClientPool {
       this.entries.set(key, { client, token });
       return client;
     })();
-    this.pending.set(key, created);
+    this.pending.set(key, { promise: created, token });
     try {
       return await created;
     } finally {

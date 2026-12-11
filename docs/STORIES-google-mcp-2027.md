@@ -21,10 +21,11 @@ pushing or merging.
 
 ## Current state (2026-12-11)
 
-Track C complete: `--mode google-mcp` serves 30 tools on `v1self` and 33 on
+Track C complete: `--mode google-mcp` serves 27 tools on `v1self` and 29 on
 `v1`, all offline-tested including a separate-process stdio smoke test. The
-mapping table was corrected during implementation; `docs/TOOLS.md` carries the
-per-tool status.
+mapping table was corrected during implementation, and four reads were dropped
+from the bridge where Google's tool answers a different question;
+`docs/TOOLS.md` carries the per-tool status.
 
 ### Previously (2026-12-10)
 

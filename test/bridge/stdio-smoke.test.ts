@@ -49,7 +49,7 @@ async function seedAccount(): Promise<string> {
 }
 
 describe("stdio smoke: serve --mode google-mcp", () => {
-  it("registers 30 tools on v1self and routes one call to Google", async () => {
+  it("registers 27 tools on v1self and routes one call to Google", async () => {
     mock = await startMockGoogleMcp({
       expectedToken: "smoke-token",
       tools: [
@@ -78,12 +78,12 @@ describe("stdio smoke: serve --mode google-mcp", () => {
     await client.connect(transport);
     try {
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(30);
+      expect(tools).toHaveLength(27);
       expect(tools.some((tool) => tool.name.startsWith("google_contacts_"))).toBe(false);
       expect(tools.some((tool) => tool.name === "google_gmail_send")).toBe(false);
 
       const result = await client.callTool({
-        name: "google_gmail_list",
+        name: "google_gmail_threads_list",
         arguments: { query: "newer_than:1d" },
       });
       const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";

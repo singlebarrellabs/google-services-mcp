@@ -230,7 +230,7 @@ describe("Drive read adapters", () => {
     ).toEqual({ data: "aGVsbG8=", binary: true });
   });
 
-  it("maps export arguments without the local mimeType or saveToPath", () => {
+  it("maps the local mimeType onto exportMimeType and drops saveToPath", () => {
     expect(
       adapter("google_drive_export").mapArgs({
         fileId: "f1",
@@ -238,23 +238,14 @@ describe("Drive read adapters", () => {
         saveToPath: "/tmp/x",
         account: "acct",
       }),
-    ).toEqual({ fileId: "f1" });
+    ).toEqual({ fileId: "f1", exportMimeType: "application/pdf" });
   });
 
-  it("returns read_file_content text inline as data", async () => {
-    expect(
-      await adapter("google_drive_export").mapResult?.(
-        { fileContent: "exported body", title: "R" },
-        {},
-      ),
-    ).toEqual({ data: "exported body", binary: false });
-  });
-
-  it("fails clearly when read_file_content returns no text", async () => {
-    const exportAdapter = adapter("google_drive_export");
-    await expect(Promise.resolve(exportAdapter.mapResult?.({ title: "R" }, {}))).rejects.toThrow(
-      /fileContent/,
-    );
+  it("returns exported bytes inline as base64", async () => {
+    expect(await adapter("google_drive_export").mapResult?.("aGVsbG8=", {})).toEqual({
+      data: "aGVsbG8=",
+      binary: true,
+    });
   });
 
   it("calls search_files end to end with the local list arguments", async () => {
@@ -316,27 +307,28 @@ describe("Drive read adapters", () => {
     expect(await readFile(target, "utf8")).toBe("hello");
   });
 
-  it("writes exported text to saveToPath", async () => {
-    const target = join(tmpRoot, "export", "report.txt");
+  it("writes exported bytes to saveToPath through download_file_content", async () => {
+    const target = join(tmpRoot, "export", "report.pdf");
     const result = await call("google_drive_export", {
       fileId: "f1",
-      mimeType: "text/plain",
+      mimeType: "application/pdf",
       saveToPath: target,
     });
 
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({ savedTo: target });
-    expect(await readFile(target, "utf8")).toBe("exported body");
+    expect(await readFile(target, "utf8")).toBe("hello");
+    expect(mock.calls.at(-1)).toMatchObject({
+      name: "download_file_content",
+      args: { fileId: "f1", exportMimeType: "application/pdf" },
+    });
   });
 
-  it("returns exported text inline when saveToPath is absent", async () => {
+  it("returns exported bytes inline when saveToPath is absent", async () => {
     const result = await call("google_drive_export", {
       fileId: "f1",
       mimeType: "application/pdf",
     });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      data: "exported body",
-      binary: false,
-    });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({ data: "aGVsbG8=", binary: true });
   });
 
   it("propagates an upstream tool error", async () => {

@@ -75,14 +75,14 @@ describe("Sheets read adapters", () => {
     });
   }
 
-  it("maps the local range to the upstream ranges array", () => {
-    expect(
+  it("refuses a range on get, which upstream cannot fill with values", () => {
+    expect(() =>
       adapter("google_sheets_get").mapArgs({
         spreadsheetId: "s1",
         range: "Sheet1!A1:B2",
         account: "acct",
       }),
-    ).toEqual({ spreadsheetId: "s1", ranges: ["Sheet1!A1:B2"] });
+    ).toThrow(/google_sheets_read/);
     expect(adapter("google_sheets_get").mapArgs({ spreadsheetId: "s1" })).toEqual({
       spreadsheetId: "s1",
     });
@@ -94,12 +94,20 @@ describe("Sheets read adapters", () => {
     );
   });
 
-  it("drops majorDimension, which upstream get_values does not accept", () => {
-    expect(
+  it("refuses COLUMNS instead of silently returning rows", () => {
+    expect(() =>
       adapter("google_sheets_read").mapArgs({
         spreadsheetId: "s1",
         range: "Sheet1!A1:B2",
         majorDimension: "COLUMNS",
+        account: "acct",
+      }),
+    ).toThrow(/majorDimension|COLUMNS/);
+    expect(
+      adapter("google_sheets_read").mapArgs({
+        spreadsheetId: "s1",
+        range: "Sheet1!A1:B2",
+        majorDimension: "ROWS",
         account: "acct",
       }),
     ).toEqual({ spreadsheetId: "s1", range: "Sheet1!A1:B2" });
@@ -124,35 +132,39 @@ describe("Sheets read adapters", () => {
     expect(adapter("google_sheets_read").mapResult?.([["only"]], {})).toEqual([["only"]]);
   });
 
-  it("reads a range end to end and omits majorDimension", async () => {
+  it("reads a range end to end without majorDimension", async () => {
     const result = await call("google_sheets_read", {
       spreadsheetId: "s1",
       range: "Sheet1!A1:B2",
-      majorDimension: "COLUMNS",
     });
 
     expect(mock.calls.at(-1)).toMatchObject({
       name: "get_values",
       args: { spreadsheetId: "s1", range: "Sheet1!A1:B2" },
     });
-    expect(mock.calls.at(-1)?.args).not.toHaveProperty("majorDimension");
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
       ["a", "b"],
       ["c", "d"],
     ]);
   });
 
-  it("gets spreadsheet metadata end to end with ranges", async () => {
+  it("gets spreadsheet metadata end to end", async () => {
+    const result = await call("google_sheets_get", { spreadsheetId: "s1" });
+
+    expect(mock.calls.at(-1)).toMatchObject({
+      name: "get_spreadsheet",
+      args: { spreadsheetId: "s1" },
+    });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual(SPREADSHEET);
+  });
+
+  it("returns the range refusal through the tool error shape", async () => {
     const result = await call("google_sheets_get", {
       spreadsheetId: "s1",
       range: "Sheet1!A1:B2",
     });
-
-    expect(mock.calls.at(-1)).toMatchObject({
-      name: "get_spreadsheet",
-      args: { spreadsheetId: "s1", ranges: ["Sheet1!A1:B2"] },
-    });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual(SPREADSHEET);
+    expect(result.content[0]?.text).toMatch(/^Error: /);
+    expect(result.content[0]?.text).toMatch(/google_sheets_read/);
   });
 
   it("propagates an upstream tool error", async () => {

@@ -72,8 +72,8 @@ What that means for this server:
   published quotas. Over 99% of active developers sit inside these limits.
 - **Agent use over REST is not the compliant path from 2027-02-01.** An AI
   agent obtaining Workspace data is expected to go through a Google MCP. `--mode
-  google-mcp` is that path: 30 read-only tools on the default variant, forwarded
-  to Google's endpoints. Direct REST calls are limited to Standard tier
+  google-mcp` is that path: 27 tools on the default variant, forwarded to
+  Google's endpoints. Direct REST calls are limited to Standard tier
   regardless of the tier you choose, so Scaled does not buy headroom for
   `--mode rest`.
 - **Gmail send is covered on Google's side.** The live `gmailmcp` endpoint
@@ -245,18 +245,20 @@ What registers in this mode:
 
 | Variant | Tools | Contents |
 | --- | --- | --- |
-| `v1self` (default) | 30 | 25 read tools + 5 `account_*` tools |
-| `v1` | 33 | adds the 3 Contacts tools |
+| `v1self` (default) | 27 | 22 read tools + 5 `account_*` tools |
+| `v1` | 29 | adds the 2 Contacts tools |
 
 `--mcp-variant v1self` leaves out Google's approval-gated tools, so no host
 elicitation is needed. Contacts is v1 only: `people.googleapis.com` has no
 `v1self` endpoint. `--mode rest` remains the default and is unchanged.
 
-Everything else stays unregistered in this mode — writes, Gmail attachments,
-send-as, vacation, filter and label deletion, Drive sharing and permanent
-delete, Contacts writes, Forms, YouTube, and the admin plane — because Google
-exposes no MCP tool for it. There is no silent REST fallback: a tool that is
-not bridged is absent from `tools/list`.
+Everything else stays unregistered in this mode. That covers writes, Gmail
+attachments and Send-As, Drive sharing and permanent delete, Forms, YouTube and
+the admin plane, and also the reads where Google's MCP only offers a partial
+answer: message listing (upstream returns threads), recurring-event expansion,
+free/busy intervals, and contact lookup by resource name. There is no silent
+REST fallback: a tool that is not bridged is absent from `tools/list`, and a
+bridged tool refuses an argument it cannot honor instead of dropping it.
 
 Requirements:
 

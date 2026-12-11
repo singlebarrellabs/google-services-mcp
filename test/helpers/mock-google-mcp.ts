@@ -35,11 +35,15 @@ export interface MockGoogleMcpOptions {
   forceHttpStatus?: number;
   /** Delay before answering, for timeout tests. */
   delayMs?: number;
+  /** Answer every request with a JSON-RPC error object at HTTP 200. */
+  forceJsonRpcError?: { code: number; message: string };
 }
 
 export interface MockGoogleMcp {
   url: string;
   calls: MockToolCall[];
+  /** Protocol initializations seen, i.e. completed client connections. */
+  connects: () => number;
   close: () => Promise<void>;
 }
 
@@ -71,6 +75,7 @@ export async function startMockGoogleMcp(
   options: MockGoogleMcpOptions = {},
 ): Promise<MockGoogleMcp> {
   const calls: MockToolCall[] = [];
+  let connects = 0;
   let baseUrl = "";
 
   const httpServer = createServer((req, res) => {
@@ -78,6 +83,23 @@ export async function startMockGoogleMcp(
       if (options.delayMs !== undefined && options.delayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, options.delayMs));
       }
+
+      let parsedBody: unknown;
+      try {
+        const raw = await readBody(req);
+        parsedBody = raw.length > 0 ? JSON.parse(raw) : undefined;
+      } catch {
+        writeJson(res, 400, {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32700, message: "parse error" },
+        });
+        return;
+      }
+
+      const body = parsedBody as JsonRpcBody | undefined;
+      // Count before any rejection so a refused connection is still visible.
+      if (body?.method === "initialize") connects += 1;
 
       if (options.forceHttpStatus !== undefined) {
         writeJson(res, options.forceHttpStatus, {
@@ -103,20 +125,11 @@ export async function startMockGoogleMcp(
         }
       }
 
-      let parsedBody: unknown;
-      try {
-        const raw = await readBody(req);
-        parsedBody = raw.length > 0 ? JSON.parse(raw) : undefined;
-      } catch {
-        writeJson(res, 400, {
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32700, message: "parse error" },
-        });
+      if (options.forceJsonRpcError !== undefined && body?.method === "tools/call") {
+        writeJson(res, 200, { jsonrpc: "2.0", id: 1, error: options.forceJsonRpcError });
         return;
       }
 
-      const body = parsedBody as JsonRpcBody | undefined;
       if (body?.method === "tools/call" && typeof body.params?.name === "string") {
         calls.push({
           name: body.params.name,
@@ -178,6 +191,7 @@ export async function startMockGoogleMcp(
   return {
     url: baseUrl,
     calls,
+    connects: () => connects,
     close: async () => {
       httpServer.closeAllConnections();
       await new Promise<void>((resolve, reject) => {

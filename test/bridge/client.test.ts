@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { BridgeClientPool, GoogleMcpClient } from "../../src/bridge/client.js";
-import { BridgeTimeoutError, BridgeToolError } from "../../src/bridge/errors.js";
+import {
+  BridgeHttpError,
+  BridgeJsonRpcError,
+  BridgeTimeoutError,
+  BridgeToolError,
+} from "../../src/bridge/errors.js";
 import { type MockGoogleMcp, startMockGoogleMcp } from "../helpers/mock-google-mcp.js";
 
 describe("GoogleMcpClient", () => {
@@ -143,5 +148,78 @@ describe("BridgeClientPool", () => {
     await pool.callTool("acct", mock.url, "echo", {});
     await pool.closeAll();
     await expect(pool.callTool("acct", mock.url, "echo", {})).resolves.toBeDefined();
+  });
+
+  it("does not retry a second 401", async () => {
+    mock = await startMockGoogleMcp({
+      expectedToken: "never-issued",
+      tools: [{ name: "echo", handler: () => ({ content: [{ type: "text", text: "ok" }] }) }],
+    });
+
+    const tokens: boolean[] = [];
+    pool = new BridgeClientPool({
+      timeoutMs: 2_000,
+      getAccessToken: async (_account, options) => {
+        tokens.push(options?.forceRefresh === true);
+        return options?.forceRefresh === true ? "still-wrong" : "wrong";
+      },
+    });
+
+    const failure = await pool
+      .callTool("acct", mock.url, "echo", {})
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(BridgeHttpError);
+    expect((failure as BridgeHttpError).status).toBe(401);
+    expect(tokens).toEqual([false, true]);
+    expect(mock.connects()).toBe(2);
+  });
+
+  it("propagates a failed refresh instead of retrying with a stale token", async () => {
+    mock = await startMockGoogleMcp({
+      expectedToken: "fresh",
+      tools: [{ name: "echo", handler: () => ({ content: [{ type: "text", text: "ok" }] }) }],
+    });
+
+    pool = new BridgeClientPool({
+      timeoutMs: 2_000,
+      getAccessToken: async (_account, options) => {
+        if (options?.forceRefresh === true) throw new Error("refresh token revoked");
+        return "stale";
+      },
+    });
+
+    await expect(pool.callTool("acct", mock.url, "echo", {})).rejects.toThrow(/revoked/);
+    expect(mock.connects()).toBe(1);
+  });
+
+  it("shares one connection between concurrent calls on the same key", async () => {
+    mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "echo",
+          handler: (args) => ({ content: [{ type: "text", text: String(args.v) }] }),
+        },
+      ],
+    });
+
+    pool = new BridgeClientPool({ timeoutMs: 2_000, getAccessToken: async () => "token" });
+    await Promise.all([
+      pool.callTool("acct", mock.url, "echo", { v: "one" }),
+      pool.callTool("acct", mock.url, "echo", { v: "two" }),
+    ]);
+
+    expect(mock.connects()).toBe(1);
+    expect(mock.calls).toHaveLength(2);
+  });
+
+  it("surfaces a JSON-RPC error as BridgeJsonRpcError", async () => {
+    mock = await startMockGoogleMcp({
+      forceJsonRpcError: { code: -32602, message: "invalid params" },
+    });
+
+    pool = new BridgeClientPool({ timeoutMs: 2_000, getAccessToken: async () => "token" });
+    await expect(pool.callTool("acct", mock.url, "echo", {})).rejects.toBeInstanceOf(
+      BridgeJsonRpcError,
+    );
   });
 });

@@ -51,12 +51,10 @@ async function bridge(
 }
 
 describe("calendar read adapters", () => {
-  it("exposes exactly the four story tools", () => {
+  it("exposes the two compatible story tools", () => {
     expect(CalendarReadAdapters.map((entry) => entry.localName)).toEqual([
       "google_calendar_list_calendars",
-      "google_calendar_list_events",
       "google_calendar_get_event",
-      "google_calendar_free_busy",
     ]);
     expect(new Set(CalendarReadAdapters.map((entry) => entry.domain))).toEqual(
       new Set(["calendar"]),
@@ -74,40 +72,6 @@ describe("calendar read adapters", () => {
     });
   });
 
-  it("maps list_events onto the measured startTime/endTime/fullText names", () => {
-    expect(
-      adapterFor("google_calendar_list_events").mapArgs({
-        account: "work",
-        timeMin: "2026-01-01T00:00:00Z",
-        timeMax: "2026-01-08T00:00:00Z",
-        maxResults: 10,
-        q: "standup",
-        calendarId: "team@example.com",
-        pageToken: "e2",
-      }),
-    ).toEqual({
-      startTime: "2026-01-01T00:00:00Z",
-      endTime: "2026-01-08T00:00:00Z",
-      pageSize: 10,
-      fullText: "standup",
-      calendarId: "team@example.com",
-      pageToken: "e2",
-    });
-  });
-
-  it("defaults list_events to the local 25-event page and drops an empty query", () => {
-    expect(adapterFor("google_calendar_list_events").mapArgs({ q: "" })).toEqual({ pageSize: 25 });
-  });
-
-  it("reshapes the event page to the local items shape", () => {
-    expect(
-      adapterFor("google_calendar_list_events").mapResult?.(
-        { events: [{ id: "e1" }], nextPageToken: "n" },
-        {},
-      ),
-    ).toEqual({ items: [{ id: "e1" }], nextPageToken: "n" });
-  });
-
   it("maps get_event one-to-one and omits an absent calendarId", () => {
     const { mapArgs } = adapterFor("google_calendar_get_event");
     expect(mapArgs({ eventId: "e1", calendarId: "c1", account: "work" })).toEqual({
@@ -115,37 +79,6 @@ describe("calendar read adapters", () => {
       calendarId: "c1",
     });
     expect(mapArgs({ eventId: "e1" })).toEqual({ eventId: "e1" });
-  });
-
-  it("maps free_busy items onto suggest_time attendeeEmails", () => {
-    expect(
-      adapterFor("google_calendar_free_busy").mapArgs({
-        timeMin: "2026-01-01T09:00:00Z",
-        timeMax: "2026-01-01T17:00:00Z",
-        items: ["a@example.com", "b@example.com"],
-        timeZone: "America/Los_Angeles",
-        account: "work",
-      }),
-    ).toEqual({
-      attendeeEmails: ["a@example.com", "b@example.com"],
-      startTime: "2026-01-01T09:00:00Z",
-      endTime: "2026-01-01T17:00:00Z",
-      timeZone: "America/Los_Angeles",
-    });
-  });
-
-  it("refuses free_busy without items instead of guessing the primary calendar", () => {
-    const { mapArgs } = adapterFor("google_calendar_free_busy");
-    expect(() =>
-      mapArgs({ timeMin: "2026-01-01T09:00:00Z", timeMax: "2026-01-01T17:00:00Z" }),
-    ).toThrow(/attendee emails/i);
-    expect(() =>
-      mapArgs({
-        timeMin: "2026-01-01T09:00:00Z",
-        timeMax: "2026-01-01T17:00:00Z",
-        items: [],
-      }),
-    ).toThrow(/attendee emails/i);
   });
 });
 
@@ -163,46 +96,6 @@ describe("calendar read end-to-end", () => {
     expect(mock?.calls[0]?.args).toEqual({ pageToken: "p1" });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       items: [{ id: "primary" }],
-      nextPageToken: "n",
-    });
-  });
-
-  it("bridges google_calendar_list_events through list_events", async () => {
-    const result = await bridge(
-      "google_calendar_list_events",
-      {
-        timeMin: "2026-01-01T00:00:00Z",
-        timeMax: "2026-01-08T00:00:00Z",
-        maxResults: 10,
-        q: "standup",
-        calendarId: "team@example.com",
-      },
-      [
-        {
-          name: "list_events",
-          inputSchema: {
-            calendarId: z.string().optional(),
-            startTime: z.string().optional(),
-            endTime: z.string().optional(),
-            pageSize: z.number().optional(),
-            pageToken: z.string().optional(),
-            fullText: z.string().optional(),
-          },
-          handler: () => jsonResult({ events: [{ id: "e1" }], nextPageToken: "n" }),
-        },
-      ],
-    );
-
-    expect(mock?.calls[0]?.name).toBe("list_events");
-    expect(mock?.calls[0]?.args).toEqual({
-      startTime: "2026-01-01T00:00:00Z",
-      endTime: "2026-01-08T00:00:00Z",
-      pageSize: 10,
-      fullText: "standup",
-      calendarId: "team@example.com",
-    });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      items: [{ id: "e1" }],
       nextPageToken: "n",
     });
   });
@@ -230,49 +123,6 @@ describe("calendar read end-to-end", () => {
       id: "e1",
       summary: "Standup",
       calendarId: "team@example.com",
-    });
-  });
-
-  it("bridges google_calendar_free_busy through suggest_time with attendeeEmails", async () => {
-    const result = await bridge(
-      "google_calendar_free_busy",
-      {
-        timeMin: "2026-01-01T09:00:00Z",
-        timeMax: "2026-01-01T17:00:00Z",
-        items: ["a@example.com"],
-        timeZone: "America/Los_Angeles",
-      },
-      [
-        {
-          name: "suggest_time",
-          inputSchema: {
-            attendeeEmails: z.array(z.string()),
-            startTime: z.string(),
-            endTime: z.string(),
-            timeZone: z.string().optional(),
-            durationMinutes: z.number().optional(),
-          },
-          handler: () =>
-            jsonResult({
-              timeSlots: [{ start: { dateTime: "2026-01-01T10:00:00-08:00" } }],
-              omittedAttendees: ["b@example.com"],
-            }),
-        },
-      ],
-    );
-
-    expect(mock?.calls[0]?.name).toBe("suggest_time");
-    expect(mock?.calls[0]?.args).toEqual({
-      attendeeEmails: ["a@example.com"],
-      startTime: "2026-01-01T09:00:00Z",
-      endTime: "2026-01-01T17:00:00Z",
-      timeZone: "America/Los_Angeles",
-    });
-    // The upstream suggestion payload is passed through as-is: it is not the
-    // REST tool's per-calendar busy map.
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      timeSlots: [{ start: { dateTime: "2026-01-01T10:00:00-08:00" } }],
-      omittedAttendees: ["b@example.com"],
     });
   });
 });
