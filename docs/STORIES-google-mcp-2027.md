@@ -51,7 +51,7 @@ Track status:
 | B. Baseline, spike & gate | STORY-02..04 | **Done** (**GO**, 2026-12-10) | Flagship + human |
 | C. Read-only bridge MVP | STORY-05..14 | **UNBLOCKED** (start at STORY-05) | Cheap / standard |
 | D. Elicitation, writes & ship | STORY-15..17 | Gated on Track C + live S-7 | Standard / flagship |
-| E. Open GitHub issues | STORY-18..21 | **UNBLOCKED** (#242, #241, #236, #247) | Cheap / standard |
+| E. Open GitHub issues | STORY-18..21 | **3 done**; STORY-21 open (#247) | Cheap / standard |
 
 ## Worker guardrails (read before every story)
 
@@ -811,6 +811,10 @@ Acceptance criteria:
 - Release live on npm `latest` before 2027-02-01.
 
 ## Track E — Open GitHub issues (unblocked, independent of Track C)
+
+Status 2026-12-11: `STORY-18`, `STORY-19`, and `STORY-20` are merged and
+released (`0.1.106`..`0.1.108`); `STORY-21` is the only issue still open. The
+stories below stay as written, so a re-run of one has the original spec.
 
 Every open issue in `singlebarrellabs/google-services-mcp` as of 2026-12-10
 (`singlebarrellabs/google-workspace-admin-mcp` has 0 open issues). Each story
