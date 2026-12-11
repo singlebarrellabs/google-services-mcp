@@ -25,8 +25,8 @@
 //                                intervals, and it drops attendees it cannot
 //                                read. Different question, different answer.
 //
-// Both stay available in `--mode rest`, where they are labelled as the
-// non-compliant path.
+// Both stay available in `--mode rest`; the README marks agent use of that path
+// as non-compliant from 2027-02-01.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 

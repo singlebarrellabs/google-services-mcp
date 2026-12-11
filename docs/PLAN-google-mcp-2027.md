@@ -189,8 +189,8 @@ Built as `STORY-05`..`STORY-14` on one branch: a Streamable HTTP client, an
 8-domain endpoint registry, adapters for the 28 read-only tools, and a dispatch
 gate that registers nothing without an adapter. `--mode rest` is unchanged.
 
-Live surface at build time: 27 tools on the default `v1self` variant (22 reads
-plus 5 `account_*`), 29 on `v1` (Contacts is v1 only). `docs/TOOLS.md` carries
+Live surface at build time: 27 tools on the default `v1self` variant (22 forwarded reads
+plus 5 local `account_*`), 28 on `v1` (Contacts is v1 only). `docs/TOOLS.md` carries
 the per-tool status table.
 
 Implementation corrected the mapping in seven places. Tasks `list_task_lists`
@@ -211,7 +211,7 @@ normalized back to the local field names.
 - **B-5.** Done. `src/bridge/errors.ts` maps 401/403/429/timeout/JSON-RPC and
   redacts bearer tokens.
 - **B-6.** Done. `--mode google-mcp`, default `rest`.
-- **B-7.** Done. 709 tests, all offline, including a separate-process stdio
+- **B-7.** Done. 707 tests, all offline, including a separate-process stdio
   smoke test.
 - **B-8.** Documented in the README: per-product project quota, 5,000/day.
 - **B-9.** Documented: writes, attachments, sharing, permanent delete, Forms,

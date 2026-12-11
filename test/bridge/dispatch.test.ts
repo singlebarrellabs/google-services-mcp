@@ -125,14 +125,14 @@ describe("google-mcp dispatch", () => {
     await v1.client.close();
   });
 
-  it("registers 24 read-only bridged tools plus 5 account tools on v1", async () => {
+  it("registers 23 read-only bridged tools plus 5 account tools on v1", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1" });
     await client.close();
-    expect(names).toHaveLength(29);
-    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(24);
+    expect(names).toHaveLength(28);
+    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(23);
   });
 
-  it("drops the two Contacts tools on v1self, leaving 27", async () => {
+  it("drops the Contacts tool on v1self, leaving 27", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1self" });
     await client.close();
     expect(names).toHaveLength(27);

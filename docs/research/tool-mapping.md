@@ -243,6 +243,8 @@ question, so the tool is not bridged at all and stays `--mode rest` only.
 - **`google_contacts_get`** looks up a resource name; `search_contacts` has no
   ID lookup, so the best mapping is a text search that usually matches
   nothing.
+- **`google_contacts_list`** reads 100 by default; `search_contacts` caps at 30
+  and returns no continuation token, so the page would be silently short.
 
 Further, in five places the table names the tool but not the parameter mapping,
 which is where the work actually was: `id` -> `messageId`/`threadId`/`draftId`,

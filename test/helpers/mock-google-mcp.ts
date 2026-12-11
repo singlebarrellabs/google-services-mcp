@@ -126,7 +126,11 @@ export async function startMockGoogleMcp(
       }
 
       if (options.forceJsonRpcError !== undefined && body?.method === "tools/call") {
-        writeJson(res, 200, { jsonrpc: "2.0", id: 1, error: options.forceJsonRpcError });
+        writeJson(res, 200, {
+          jsonrpc: "2.0",
+          id: body?.id ?? 1,
+          error: options.forceJsonRpcError,
+        });
         return;
       }
 

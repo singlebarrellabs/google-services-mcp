@@ -124,10 +124,12 @@ export interface BridgeClientPoolOptions {
 interface PoolEntry {
   client: GoogleMcpClient;
   token: string;
+  inFlight: number;
+  closeWhenIdle: boolean;
 }
 
 interface PendingEntry {
-  promise: Promise<GoogleMcpClient>;
+  promise: Promise<PoolEntry>;
   token: string;
 }
 
@@ -144,10 +146,6 @@ export class BridgeClientPool {
 
   constructor(private readonly options: BridgeClientPoolOptions) {}
 
-  async listTools(accountName: string, url: string): Promise<Tool[]> {
-    return this.withClient(accountName, url, (client) => client.listTools());
-  }
-
   async callTool(
     accountName: string,
     url: string,
@@ -158,12 +156,22 @@ export class BridgeClientPool {
   }
 
   async closeAll(): Promise<void> {
-    // Let in-flight connections finish first; otherwise a pending connect can
-    // install an entry after the map was cleared and leak the socket.
-    await Promise.all(
-      [...this.pending.values()].map((entry) => entry.promise.catch(() => undefined)),
-    );
-    await Promise.all([...this.entries.keys()].map((key) => this.drop(key)));
+    // Two passes: a connect that was pending during the first pass can install
+    // an entry after the maps were read. Shutdown forces the close even when a
+    // call is still using the client.
+    for (let pass = 0; pass < 3; pass += 1) {
+      await Promise.all(
+        [...this.pending.values()].map((entry) => entry.promise.catch(() => undefined)),
+      );
+      const keys = [...this.entries.keys()];
+      if (keys.length === 0 && this.pending.size === 0) return;
+      for (const key of keys) {
+        const entry = this.entries.get(key);
+        if (entry === undefined) continue;
+        this.entries.delete(key);
+        await entry.client.close();
+      }
+    }
   }
 
   private async withClient<T>(
@@ -174,20 +182,39 @@ export class BridgeClientPool {
     const token = await this.options.getAccessToken(accountName);
     const key = `${accountName}::${url}`;
     try {
-      return await fn(await this.clientFor(key, url, token));
+      return await this.use(key, await this.entryFor(key, url, token), fn);
     } catch (error) {
       if (!isAuthFailure(error)) throw error;
       // One retry only: a second 401 after a forced refresh is a real problem
       // (wrong client, revoked grant) and belongs to the caller.
       await this.drop(key);
       const fresh = await this.options.getAccessToken(accountName, { forceRefresh: true });
-      return fn(await this.clientFor(key, url, fresh));
+      return this.use(key, await this.entryFor(key, url, fresh), fn);
     }
   }
 
-  private async clientFor(key: string, url: string, token: string): Promise<GoogleMcpClient> {
+  /** Run one call and close a retired client once its last call finishes. */
+  private async use<T>(
+    key: string,
+    entry: PoolEntry,
+    fn: (client: GoogleMcpClient) => Promise<T>,
+  ): Promise<T> {
+    entry.inFlight += 1;
+    try {
+      return await fn(entry.client);
+    } finally {
+      entry.inFlight -= 1;
+      if (entry.inFlight === 0 && entry.closeWhenIdle) {
+        this.entries.delete(key);
+        await entry.client.close();
+      }
+    }
+  }
+
+  private async entryFor(key: string, url: string, token: string): Promise<PoolEntry> {
     const existing = this.entries.get(key);
-    if (existing !== undefined && existing.token === token) return existing.client;
+    if (existing !== undefined && existing.token === token && !existing.closeWhenIdle)
+      return existing;
     if (existing !== undefined) await this.drop(key);
 
     const inFlight = this.pending.get(key);
@@ -197,7 +224,7 @@ export class BridgeClientPool {
       // start again, so a caller never receives a client carrying the previous
       // token.
       await inFlight.promise.catch(() => undefined);
-      return this.clientFor(key, url, token);
+      return this.entryFor(key, url, token);
     }
 
     const created = (async () => {
@@ -207,8 +234,9 @@ export class BridgeClientPool {
         timeoutMs: this.options.timeoutMs,
       });
       await client.connect();
-      this.entries.set(key, { client, token });
-      return client;
+      const entry: PoolEntry = { client, token, inFlight: 0, closeWhenIdle: false };
+      this.entries.set(key, entry);
+      return entry;
     })();
     this.pending.set(key, { promise: created, token });
     try {
@@ -220,7 +248,14 @@ export class BridgeClientPool {
 
   private async drop(key: string): Promise<void> {
     const entry = this.entries.get(key);
+    if (entry === undefined) return;
     this.entries.delete(key);
-    if (entry !== undefined) await entry.client.close();
+    // Concurrent calls still hold this client; close it when the last one
+    // returns rather than pulling the transport out from under them.
+    if (entry.inFlight > 0) {
+      entry.closeWhenIdle = true;
+      return;
+    }
+    await entry.client.close();
   }
 }

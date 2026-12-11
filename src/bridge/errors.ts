@@ -8,13 +8,11 @@ import type { BridgeDomain } from "./endpoints.js";
 /** An HTTP status the endpoint answered with, before any MCP decoding. */
 export class BridgeHttpError extends Error {
   readonly status: number;
-  readonly body: string | undefined;
 
-  constructor(status: number, message?: string, body?: string) {
+  constructor(status: number, message?: string) {
     super(message ?? `Google MCP answered HTTP ${status}`);
     this.name = "BridgeHttpError";
     this.status = status;
-    this.body = body;
   }
 }
 
@@ -77,16 +75,13 @@ function serviceName(domain: BridgeDomain): string {
 
 function looksLikeTimeout(error: unknown): boolean {
   if (error instanceof BridgeTimeoutError) return true;
-  // A tool result that mentions a timeout is still a tool result.
-  if (error instanceof BridgeToolError) return false;
+  // A tool result or a JSON-RPC error that mentions a timeout is still not a
+  // transport timeout.
+  if (error instanceof BridgeToolError || error instanceof BridgeJsonRpcError) return false;
   if (!(error instanceof Error)) return false;
   if (error.name === "TimeoutError" || error.name === "AbortError") return true;
   const code = (error as NodeJS.ErrnoException).code;
-  return (
-    code === "ETIMEDOUT" ||
-    code === "UND_ERR_CONNECT_TIMEOUT" ||
-    /timed out|timeout/i.test(error.message)
-  );
+  return code === "ETIMEDOUT" || code === "UND_ERR_CONNECT_TIMEOUT";
 }
 
 /**

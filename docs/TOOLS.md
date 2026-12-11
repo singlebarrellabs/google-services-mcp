@@ -33,7 +33,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-24 bridged, 52 planned-write, 53 rest-only, 5 local.
+23 bridged, 52 planned-write, 54 rest-only, 5 local.
 
 | Tool | Status |
 | --- | --- |
@@ -51,7 +51,6 @@ equivalently. Each tool has one status:
 | `google_drive_list_permissions` | bridged-read |
 | `google_drive_download` | bridged-read |
 | `google_drive_export` | bridged-read |
-| `google_contacts_list` | bridged-read |
 | `google_contacts_search` | bridged-read |
 | `google_tasks_list_lists` | bridged-read |
 | `google_tasks_list` | bridged-read |
@@ -131,6 +130,7 @@ equivalently. Each tool has one status:
 | `google_drive_restore` | rest-only |
 | `google_drive_share` | rest-only |
 | `google_drive_delete_permission` | rest-only |
+| `google_contacts_list` | rest-only |
 | `google_contacts_create` | rest-only |
 | `google_contacts_update` | rest-only |
 | `google_contacts_get` | rest-only |
@@ -183,7 +183,9 @@ Every tool that lists many items returns one page in a fixed shape:
 `nextPageToken` is present only when another page exists. Pass it back as
 `pageToken` to fetch that page; when it is absent you have everything. Nothing
 is truncated silently: a full page always comes with the token for the next
-one.
+one. In `--mode google-mcp` a page size above what the upstream tool accepts is
+clamped only where a continuation token still lets the caller fetch the rest;
+where Google returns no token, the tool is not bridged.
 
 ## Local file I/O
 

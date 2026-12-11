@@ -21,7 +21,6 @@ function byLocalName(adapters: BridgedToolAdapter[], localName: string): Bridged
 const tasksListLists = byLocalName(TasksReadAdapters, "google_tasks_list_lists");
 const tasksList = byLocalName(TasksReadAdapters, "google_tasks_list");
 const contactsSearch = byLocalName(ContactsReadAdapters, "google_contacts_search");
-const contactsList = byLocalName(ContactsReadAdapters, "google_contacts_list");
 
 describe("Tasks read adapters", () => {
   it("exports the two read-only Tasks tools bound to their upstream names", () => {
@@ -54,25 +53,21 @@ describe("Tasks read adapters", () => {
 });
 
 describe("Contacts read adapters", () => {
-  it("exports the two compatible Contacts tools, both bound to search_contacts", () => {
+  it("exports the one compatible Contacts tool, bound to search_contacts", () => {
     expect(ContactsReadAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_contacts_search", "search_contacts"],
-      ["google_contacts_list", "search_contacts"],
     ]);
     expect(
       ContactsReadAdapters.every((entry) => entry.readOnly && entry.domain === "contacts"),
     ).toBe(true);
   });
 
-  it("maps a search query straight through and drops the local account", () => {
-    expect(contactsSearch.mapArgs({ query: "ada", account: "work" })).toEqual({ query: "ada" });
-  });
-
-  it("maps list pageSize within the upstream cap and rejects what would truncate", () => {
-    expect(contactsList.mapArgs({ pageSize: 7, account: "work" })).toEqual({ maxResults: 7 });
-    expect(contactsList.mapArgs({})).toEqual({ maxResults: 30 });
-    expect(() => contactsList.mapArgs({ pageSize: 100 })).toThrow(/pageSize|30/);
-    expect(() => contactsList.mapArgs({ pageToken: "p1" })).toThrow(/pageToken/);
+  it("keeps the local page size by asking for 25 results explicitly", () => {
+    expect(contactsSearch.mapArgs({ query: "ada", account: "work" })).toEqual({
+      query: "ada",
+      maxResults: 25,
+    });
+    expect(contactsSearch.mapArgs({ query: "" })).toEqual({ maxResults: 25 });
   });
 });
 
@@ -202,36 +197,9 @@ describe("bridged Tasks and Contacts calls", () => {
     const result = await call(contactsSearch, { account: "work", query: "ada" });
 
     expect(started.calls[0]?.name).toBe("search_contacts");
-    expect(started.calls[0]?.args).toEqual({ query: "ada" });
+    expect(started.calls[0]?.args).toEqual({ query: "ada", maxResults: 25 });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       results: [{ name: "Ada Lovelace", email: "ada@example.com" }],
-    });
-  });
-
-  it("calls search_contacts with capped maxResults for google_contacts_list", async () => {
-    const started = await start([
-      {
-        name: "search_contacts",
-        inputSchema: { query: z.string().optional(), maxResults: z.number().optional() },
-        handler: () => ({
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify({
-                results: [{ name: "Grace Hopper", email: "grace@example.com" }],
-              }),
-            },
-          ],
-        }),
-      },
-    ]);
-
-    const result = await call(contactsList, { account: "work", pageSize: 7 });
-
-    expect(started.calls[0]?.name).toBe("search_contacts");
-    expect(started.calls[0]?.args).toEqual({ maxResults: 7 });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      results: [{ name: "Grace Hopper", email: "grace@example.com" }],
     });
   });
 });

@@ -72,8 +72,8 @@ What that means for this server:
   published quotas. Over 99% of active developers sit inside these limits.
 - **Agent use over REST is not the compliant path from 2027-02-01.** An AI
   agent obtaining Workspace data is expected to go through a Google MCP. `--mode
-  google-mcp` is that path: 27 tools on the default variant, forwarded to
-  Google's endpoints. Direct REST calls are limited to Standard tier
+  google-mcp` is that path: 22 read tools forwarded to Google's endpoints on
+  the default variant, plus the 5 local account tools. Direct REST calls are limited to Standard tier
   regardless of the tier you choose, so Scaled does not buy headroom for
   `--mode rest`.
 - **Gmail send is covered on Google's side.** The live `gmailmcp` endpoint
@@ -245,8 +245,8 @@ What registers in this mode:
 
 | Variant | Tools | Contents |
 | --- | --- | --- |
-| `v1self` (default) | 27 | 22 read tools + 5 `account_*` tools |
-| `v1` | 29 | adds the 2 Contacts tools |
+| `v1self` (default) | 27 | 22 forwarded read tools + 5 local `account_*` tools |
+| `v1` | 28 | adds the Contacts search tool |
 
 `--mcp-variant v1self` leaves out Google's approval-gated tools, so no host
 elicitation is needed. Contacts is v1 only: `people.googleapis.com` has no

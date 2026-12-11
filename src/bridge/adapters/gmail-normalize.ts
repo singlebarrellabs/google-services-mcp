@@ -88,7 +88,6 @@ export function normalizeGmailThread(raw: unknown): Record<string, unknown> {
   return {
     id: str(thread.id) ?? "",
     snippet: first?.snippet,
-    historyId: first?.historyId,
     messages,
   };
 }
