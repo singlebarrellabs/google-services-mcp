@@ -184,8 +184,11 @@ Every tool that lists many items returns one page in a fixed shape:
 `pageToken` to fetch that page; when it is absent you have everything. Nothing
 is truncated silently: a full page always comes with the token for the next
 one. In `--mode google-mcp` a page size above what the upstream tool accepts is
-clamped only where a continuation token still lets the caller fetch the rest;
-where Google returns no token, the tool is not bridged.
+refused with an error naming the cap, never silently clamped; where Google
+returns no continuation token and the cap is below the local default, the tool
+is not bridged at all. `google_tasks_list_lists` is the exception in the other
+direction: it returns every list in one response and reports `hasMoreItems`,
+which the local tool surfaces as-is.
 
 ## Local file I/O
 

@@ -100,10 +100,14 @@ describe("gmail read adapters", () => {
     expect(mapArgs({ id: "t1" })).toEqual({ threadId: "t1", messageFormat: "FULL_CONTENT" });
   });
 
-  it("maps drafts_list to list_drafts with the same page cap", () => {
-    expect(
+  it("refuses a page above the measured 50 cap instead of clamping it", () => {
+    expect(() =>
       adapterFor("google_gmail_drafts_list").mapArgs({ maxResults: 100, pageToken: "d" }),
+    ).toThrow(/50/);
+    expect(
+      adapterFor("google_gmail_drafts_list").mapArgs({ maxResults: 50, pageToken: "d" }),
     ).toEqual({ pageSize: 50, pageToken: "d" });
+    expect(adapterFor("google_gmail_threads_list").mapArgs({})).toEqual({ pageSize: 25 });
   });
 
   it("maps drafts_get id to draftId", () => {

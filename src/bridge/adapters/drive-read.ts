@@ -109,31 +109,46 @@ interface DownloadBytes {
   binary: boolean;
 }
 
-function decodeDownload(raw: unknown, asText = false): DownloadBytes {
+function decodeDownload(raw: unknown): DownloadBytes {
   const { text } = downloadPayload(raw);
-  // An export that asked for a text type is text, even when the first four
-  // characters happen to look like base64.
-  if (asText) return { bytes: Buffer.from(text, "utf8"), binary: false };
   const dataUri = /^data:[^,]*;base64,/.exec(text);
   const body = (dataUri === null ? text : text.slice(dataUri[0].length)).replace(/\s+/g, "");
   if (body.length > 0 && body.length % 4 === 0 && BASE64.test(body)) {
     return { bytes: Buffer.from(body, "base64"), binary: true };
   }
-  // The upstream is documented as base64. If it ever answers with text, keep
-  // the text intact instead of writing a mangled binary blob.
+  // The upstream is documented as base64. If it ever answers with plain text,
+  // keep the text intact instead of writing a mangled binary blob.
   return { bytes: Buffer.from(text, "utf8"), binary: false };
 }
 
-/** `download_file_content` returns base64 text; write or return it as the local tool does. */
+/**
+ * A MIME type whose bytes are meant to be read as text. Matched exactly rather
+ * than by substring: `openxmlformats` contains "xml", and a DOCX is not text.
+ */
 function isTextMimeType(value: unknown): boolean {
   if (typeof value !== "string") return false;
-  return /^text\//i.test(value) || /json|csv|xml|javascript/i.test(value);
+  const mime = value.split(";")[0]?.trim().toLowerCase() ?? "";
+  return (
+    mime.startsWith("text/") ||
+    mime === "application/json" ||
+    mime === "application/xml" ||
+    mime === "application/javascript" ||
+    mime === "application/x-yaml" ||
+    mime === "application/yaml" ||
+    mime === "application/csv"
+  );
 }
 
 async function downloadResult(raw: unknown, args: Record<string, unknown>): Promise<unknown> {
-  const payload = decodeDownload(raw, isTextMimeType(args.mimeType));
+  // `download_file_content` base64-encodes every payload, including a text
+  // export. Decode first; only the returned representation depends on the MIME
+  // type.
+  const payload = decodeDownload(raw);
   if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
     return saveTo(args.saveToPath, payload.bytes);
+  }
+  if (isTextMimeType(args.mimeType) && payload.binary) {
+    return { data: payload.bytes.toString("utf8"), binary: false };
   }
   return {
     data: payload.binary ? payload.bytes.toString("base64") : payload.bytes.toString("utf8"),

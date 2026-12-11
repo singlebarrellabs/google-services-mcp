@@ -182,15 +182,26 @@ export class BridgeClientPool {
     const token = await this.options.getAccessToken(accountName);
     const key = `${accountName}::${url}`;
     try {
-      return await this.use(key, await this.entryFor(key, url, token), fn);
+      return await this.use(key, await this.acquire(key, url, token), fn);
     } catch (error) {
       if (!isAuthFailure(error)) throw error;
       // One retry only: a second 401 after a forced refresh is a real problem
       // (wrong client, revoked grant) and belongs to the caller.
       await this.drop(key);
       const fresh = await this.options.getAccessToken(accountName, { forceRefresh: true });
-      return this.use(key, await this.entryFor(key, url, fresh), fn);
+      return this.use(key, await this.acquire(key, url, fresh), fn);
     }
+  }
+
+  /**
+   * Take a reference while the entry is still in hand. Incrementing later
+   * would leave a window where another call's 401 drop could retire the client
+   * this call is about to use.
+   */
+  private async acquire(key: string, url: string, token: string): Promise<PoolEntry> {
+    const entry = await this.entryFor(key, url, token);
+    entry.inFlight += 1;
+    return entry;
   }
 
   /** Run one call and close a retired client once its last call finishes. */
@@ -199,16 +210,20 @@ export class BridgeClientPool {
     entry: PoolEntry,
     fn: (client: GoogleMcpClient) => Promise<T>,
   ): Promise<T> {
-    entry.inFlight += 1;
     try {
       return await fn(entry.client);
     } finally {
-      entry.inFlight -= 1;
-      if (entry.inFlight === 0 && entry.closeWhenIdle) {
-        this.entries.delete(key);
-        await entry.client.close();
-      }
+      await this.release(key, entry);
     }
+  }
+
+  private async release(key: string, entry: PoolEntry): Promise<void> {
+    entry.inFlight -= 1;
+    if (entry.inFlight > 0 || !entry.closeWhenIdle) return;
+    // Only remove this entry: a newer client may have replaced it under the
+    // same key while this call was running.
+    if (this.entries.get(key) === entry) this.entries.delete(key);
+    await entry.client.close();
   }
 
   private async entryFor(key: string, url: string, token: string): Promise<PoolEntry> {

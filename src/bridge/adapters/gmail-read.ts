@@ -12,10 +12,10 @@
 //   list_labels      (no properties)
 //   list_filters     pageSize, pageToken
 //
-// Two measured limits shape the mapping: `search_threads` and `list_drafts`
+// One measured limit shapes the mapping: `search_threads` and `list_drafts`
 // accept at most 50 per page, while the local tools allow up to 100
-// `maxResults`, so the value is clamped rather than sent and rejected
-// upstream. List results are reshaped to the local page contract
+// `maxResults`. A larger request is refused rather than clamped; pageToken is
+// forwarded, so the caller can still page through. List results are reshaped to the local page contract
 // `{ items, nextPageToken }`. Single-item reads are passed through the
 // normalizer in `gmail-normalize.ts`, which restores the local field names.
 //
@@ -48,7 +48,13 @@ function isRecord(value: unknown): value is Args {
 
 function pageSizeFrom(maxResults: unknown): number {
   if (typeof maxResults !== "number" || !Number.isFinite(maxResults)) return DEFAULT_PAGE_SIZE;
-  return Math.min(MAX_PAGE_SIZE, Math.max(1, Math.trunc(maxResults)));
+  const requested = Math.max(1, Math.trunc(maxResults));
+  if (requested > MAX_PAGE_SIZE) {
+    throw new Error(
+      `Google's Gmail MCP returns at most ${MAX_PAGE_SIZE} per page; maxResults ${requested} would be reduced silently. Pass ${MAX_PAGE_SIZE} or less and page with pageToken.`,
+    );
+  }
+  return requested;
 }
 
 /** `google_gmail_list` and `google_gmail_threads_list` share this shape. */

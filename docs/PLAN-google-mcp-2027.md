@@ -186,7 +186,7 @@ gmail,calendar`, exit code 1 with a typo. Default behavior unchanged.
 ## Phase 5 — Bridge, read-only first (done 2026-12-11)
 
 Built as `STORY-05`..`STORY-14` on one branch: a Streamable HTTP client, an
-8-domain endpoint registry, adapters for the 28 read-only tools, and a dispatch
+8-domain endpoint registry, adapters for the 23 read-only tools, and a dispatch
 gate that registers nothing without an adapter. `--mode rest` is unchanged.
 
 Live surface at build time: 27 tools on the default `v1self` variant (22 forwarded reads
@@ -211,7 +211,7 @@ normalized back to the local field names.
 - **B-5.** Done. `src/bridge/errors.ts` maps 401/403/429/timeout/JSON-RPC and
   redacts bearer tokens.
 - **B-6.** Done. `--mode google-mcp`, default `rest`.
-- **B-7.** Done. 707 tests, all offline, including a separate-process stdio
+- **B-7.** Done. 709 tests, all offline, including a separate-process stdio
   smoke test.
 - **B-8.** Documented in the README: per-product project quota, 5,000/day.
 - **B-9.** Documented: writes, attachments, sharing, permanent delete, Forms,

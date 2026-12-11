@@ -323,6 +323,26 @@ describe("Drive read adapters", () => {
     });
   });
 
+  it("decodes a text export instead of returning base64", async () => {
+    const result = await call("google_drive_export", {
+      fileId: "f1",
+      mimeType: "text/plain",
+    });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({ data: "hello", binary: false });
+  });
+
+  it("decodes an Office export as binary, not as text", async () => {
+    const target = join(tmpRoot, "export", "report.docx");
+    const result = await call("google_drive_export", {
+      fileId: "f1",
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      saveToPath: target,
+    });
+
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({ savedTo: target });
+    expect(await readFile(target, "utf8")).toBe("hello");
+  });
+
   it("returns exported bytes inline when saveToPath is absent", async () => {
     const result = await call("google_drive_export", {
       fileId: "f1",
