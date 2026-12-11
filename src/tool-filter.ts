@@ -2,7 +2,7 @@
  * Service filtering for the tool registry.
  *
  * Hosts that load every tool definition into every request pay for the whole
- * 134-tool surface. `--services gmail,calendar` registers a subset, chosen by
+ * 133-tool surface. `--services gmail,calendar` registers a subset, chosen by
  * the `google_<domain>_<action>` naming convention.
  */
 

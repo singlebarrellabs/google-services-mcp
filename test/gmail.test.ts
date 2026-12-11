@@ -62,7 +62,6 @@ import {
   createGmailDraft,
   createGmailFilter,
   createGmailLabel,
-  createSendAs,
   deleteGmailDraft,
   deleteGmailFilter,
   deleteGmailLabel,
@@ -1920,25 +1919,9 @@ describe("sendAs", () => {
     expect(result[0].sendAsEmail).toBe("bob@example.com");
   });
 
-  it("creates a send-as alias", async () => {
-    mockSettings.sendAs.create.mockResolvedValue({
-      data: { sendAsEmail: "a@example.com", displayName: "Work" },
-    });
-    const result = await createSendAs(client, {
-      sendAsEmail: "a@example.com",
-      displayName: "Work",
-      isDefault: true,
-    });
-    expect(mockSettings.sendAs.create).toHaveBeenCalledWith({
-      userId: "me",
-      requestBody: {
-        sendAsEmail: "a@example.com",
-        displayName: "Work",
-        isDefault: true,
-      },
-    });
-    expect(result.displayName).toBe("Work");
-  });
+  // sendAs.create is deliberately not implemented: Gmail allows it only for
+  // service-account clients with domain-wide delegation, which this server's
+  // user-OAuth flow cannot satisfy. See Issue #241.
 });
 
 describe("filters", () => {

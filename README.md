@@ -43,7 +43,7 @@ email, then create a Calendar event from it, or attach a Drive file to a draft.
   only way to switch accounts inside a single request.
 - **OAuth 2.0** — one-time browser authorization; tokens are stored locally and refreshed automatically
 
-> **134 tools** across 11 services, all prefixed `google_`. Full reference:
+> **133 tools** across 11 services, all prefixed `google_`. Full reference:
 > [docs/TOOLS.md](docs/TOOLS.md).
 
 ## Requirements
@@ -197,14 +197,14 @@ In `opencode.json` (or your global config):
 ### Trimming the tool surface
 
 Every tool definition is sent to the client on connect, and most hosts repeat
-them in every request. With 134 tools that is real context. Register only the
+them in every request. With 133 tools that is real context. Register only the
 families you use:
 
 ```bash
 npx -y google-services-mcp serve --services gmail,calendar
 ```
 
-That registers 41 tools instead of 134. Names are the `google_<domain>_`
+That registers 40 tools instead of 133. Names are the `google_<domain>_`
 prefixes: `account`, `calendar`, `contacts`, `docs`, `drive`, `forms`, `gmail`,
 `sheets`, `slides`, `tasks`, `youtube`. An unknown name is an error, not a
 silent no-op. Omit the flag and nothing changes.

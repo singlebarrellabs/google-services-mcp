@@ -2,7 +2,7 @@
 
 Draft for Phase 5 (B-3). Written 2026-11-27, before any bridge code.
 
-Sources: local tool registry (`src/tools/index.ts`, 134 tools) and live
+Sources: local tool registry (`src/tools/index.ts`, 133 tools) and live
 `tools/list` output from the ten Google endpoints (91 tools), enumerated the
 same day. See `google-mcp-spike.md` for the raw surface.
 
@@ -19,7 +19,7 @@ Legend:
 
 | Domain | Local | Direct | Composite | Partial | None |
 | --- | --- | --- | --- | --- | --- |
-| Gmail | 29 | 18 | 1 | 1 | 9 |
+| Gmail | 28 | 18 | 1 | 1 | 8 |
 | Drive | 15 | 8 | 3 | 1 | 3 |
 | Calendar | 12 | 7 | 2 | 0 | 3 |
 | Sheets | 13 | 5 | 5 | 1 | 2 |
@@ -30,12 +30,12 @@ Legend:
 | YouTube | 15 | 0 | 0 | 0 | 15 |
 | Forms | 10 | 0 | 0 | 0 | 10 |
 | account | 5 | 0 | 0 | 0 | 5 |
-| **total** | **134** | **48** | **29** | **3** | **54** |
+| **total** | **133** | **48** | **29** | **3** | **53** |
 
 Bridge-servable: **80 tools** (48 direct + 29 composite + 3 partial).
-Not servable: **54** (YouTube 15, Forms 10, account 5, plus 24 Workspace gaps).
+Not servable: **53** (YouTube 15, Forms 10, account 5, plus 23 Workspace gaps).
 
-## Gmail — 29 local, 30 available
+## Gmail — 28 local, 30 available
 
 | Local | Google | Kind |
 | --- | --- | --- |
@@ -64,7 +64,6 @@ Not servable: **54** (YouTube 15, Forms 10, account 5, plus 24 Workspace gaps).
 | `google_gmail_filters_delete` | — | none |
 | `google_gmail_list_attachments` | — | none |
 | `google_gmail_get_attachment` | — | none |
-| `google_gmail_sendas_create` | — | none |
 | `google_gmail_sendas_list` | — | none |
 | `google_gmail_vacation_get` | — | none |
 | `google_gmail_vacation_update` | — | none |
@@ -199,7 +198,7 @@ must loop, so it is composite, not direct.
 
 ## Consequences for Phase 5
 
-1. **The bridge is worth more than the plan assumed: 80 of 134 tools.** The
+1. **The bridge is worth more than the plan assumed: 80 of 133 tools.** The
    earlier estimate of 36 came from counting Google's *documented* tool names,
    which undercounted composite coverage badly.
 2. **Read-only first covers 39 Google tools, not 80 local tools.** Several local

@@ -1317,12 +1317,6 @@ export interface SendAsInfo {
   isPrimary?: boolean;
 }
 
-export interface CreateSendAsOptions {
-  sendAsEmail: string;
-  displayName?: string;
-  isDefault?: boolean;
-}
-
 export interface GmailFilterInfo {
   id?: string;
   criteria?: Record<string, unknown>;
@@ -1371,23 +1365,6 @@ export async function listSendAs(client: Auth.OAuth2Client): Promise<SendAsInfo[
     isDefault: s.isDefault as boolean | undefined,
     isPrimary: s.isPrimary as boolean | undefined,
   }));
-}
-
-/** Create a send-as alias. */
-export async function createSendAs(
-  client: Auth.OAuth2Client,
-  opts: CreateSendAsOptions,
-): Promise<SendAsInfo> {
-  const gmail = google.gmail({ version: "v1", auth: client });
-  const res = await gmail.users.settings.sendAs.create({
-    userId: "me",
-    requestBody: {
-      sendAsEmail: opts.sendAsEmail,
-      displayName: opts.displayName,
-      isDefault: opts.isDefault,
-    },
-  });
-  return res.data as SendAsInfo;
 }
 
 /** List Gmail filters. */

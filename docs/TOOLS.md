@@ -380,16 +380,6 @@ Update the vacation responder.
 
 List Gmail send-as aliases. No args beyond `account`.
 
-### `google_gmail_sendas_create`
-
-Create a Gmail send-as alias (subject to domain/verification rules).
-
-| arg | type | notes |
-| --- | --- | --- |
-| `sendAsEmail` | string | required. |
-| `displayName` | string | optional. |
-| `isDefault` | boolean | optional. |
-
 ### `google_gmail_filters_list`
 
 List Gmail filters (auto-archive/apply rules). No args beyond `account`.

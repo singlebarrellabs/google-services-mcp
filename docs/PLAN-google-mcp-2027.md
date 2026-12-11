@@ -26,7 +26,7 @@ Two facts drive every decision below.
    endpoint. `tools/list` is the authority, and it is open without
    credentials, so enumeration is cheap. Never plan from a static page.
 
-Scope surfaces (134 tools): Gmail 29, Drive 15, Calendar 12, Sheets 13, Slides
+Scope surfaces (133 tools): Gmail 28, Drive 15, Calendar 12, Sheets 13, Slides
 11, Forms 10, Tasks 9, Docs 9, Contacts 6, account 5, YouTube 15.
 
 ## Decisions already taken
