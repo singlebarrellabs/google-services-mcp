@@ -77,7 +77,6 @@ import {
   createGmailDraft,
   createGmailFilter,
   createGmailLabel,
-  createSendAs,
   deleteGmailDraft,
   deleteGmailFilter,
   deleteGmailLabel,
@@ -1020,23 +1019,9 @@ export function registerTools(server: ToolRegistrar, services?: ReadonlySet<Serv
     async ({ account }) => withClient(account, (client) => listSendAs(client)),
   );
 
-  tool(
-    "google_gmail_sendas_create",
-    {
-      title: "Create send-as alias",
-      description: "Create a Gmail send-as alias (subject to domain/verification rules).",
-      inputSchema: {
-        sendAsEmail: z.string().describe("Email address for the alias."),
-        displayName: z.string().optional(),
-        isDefault: z.boolean().optional(),
-        account: z.string().optional().describe("Account nickname to use."),
-      },
-    },
-    async ({ sendAsEmail, displayName, isDefault, account }) =>
-      withClient(account, (client) =>
-        createSendAs(client, { sendAsEmail, displayName, isDefault }),
-      ),
-  );
+  // sendAs.create is not registered: Gmail only allows it for service-account
+  // clients with domain-wide delegation, which this user-OAuth server is not.
+  // sendAs.list works with gmail.modify and stays available.
 
   tool(
     "google_gmail_filters_list",

@@ -126,7 +126,7 @@ describe("server tool registration", () => {
     expect(names).toContain("google_gmail_vacation_get");
     expect(names).toContain("google_gmail_vacation_update");
     expect(names).toContain("google_gmail_sendas_list");
-    expect(names).toContain("google_gmail_sendas_create");
+    expect(names).not.toContain("google_gmail_sendas_create");
     expect(names).toContain("google_gmail_filters_list");
     expect(names).toContain("google_gmail_filters_create");
     expect(names).toContain("google_gmail_filters_delete");
@@ -220,7 +220,7 @@ describe("server tool registration", () => {
     expect(names).toContain("google_forms_rename");
     expect(names).toContain("google_forms_delete");
     expect(names).toContain("google_forms_export_responses");
-    expect(names.length).toBe(134);
+    expect(names.length).toBe(133);
   });
 });
 

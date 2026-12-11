@@ -49,11 +49,11 @@ Every count matches `docs/PLAN-google-mcp-2027.md` with zero drift:
 
 | Domain | Count | Domain | Count |
 | --- | --- | --- | --- |
-| `gmail` | 29 | `tasks` | 9 |
+| `gmail` | 28 | `tasks` | 9 |
 | `drive` | 15 | `docs` | 9 |
 | `youtube` | 15 | `contacts` | 6 |
 | `sheets` | 13 | `account` | 5 |
-| `calendar` | 12 | **total** | **134** |
+| `calendar` | 12 | **total** | **133** |
 | `slides` | 11 | `forms` | 10 |
 
 Default OAuth scopes (`DEFAULT_SCOPES` in `src/auth/config.ts`, 13 scopes):
