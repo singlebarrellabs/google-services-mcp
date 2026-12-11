@@ -79,6 +79,7 @@ import {
   listGmailThreads,
   listSendAs,
   modifyGmailMessage,
+  plainTextToHtml,
   replyGmail,
   sendGmail,
   sendGmailDraft,
@@ -107,6 +108,24 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   rmSync(tmpDir, { recursive: true, force: true });
+});
+
+describe("plainTextToHtml", () => {
+  it("escapes markup and entities instead of emitting them", () => {
+    const html = plainTextToHtml('a < b & c > d "quoted" it\'s');
+    expect(html).toContain("a &lt; b &amp; c &gt; d &quot;quoted&quot; it&#39;s");
+    expect(html).not.toContain("<b>");
+  });
+
+  it("maps blank lines to paragraphs and single newlines to breaks", () => {
+    expect(plainTextToHtml("one\ntwo\n\nthree")).toBe(
+      '<div style="white-space:pre-wrap"><p>one<br>two</p><p>three</p></div>',
+    );
+  });
+
+  it("handles a body with no newlines", () => {
+    expect(plainTextToHtml("solo")).toBe('<div style="white-space:pre-wrap"><p>solo</p></div>');
+  });
 });
 
 describe("sendGmail", () => {
@@ -144,6 +163,41 @@ describe("sendGmail", () => {
     expect(raw).toContain("Bcc: d@example.com");
     expect(raw).toContain("Content-Type: text/html");
     expect(raw).toContain("<b>Bold</b>");
+  });
+
+  it("defaults to html and converts a plain body without escaping it raw", async () => {
+    mockMessages.send.mockResolvedValue({ data: { id: "m4" } });
+    await sendGmail(client, {
+      to: "bob@example.com",
+      subject: "S",
+      body: "Line one\nline two\n\nSecond <b>paragraph</b> & more",
+    });
+    const raw = decodeRaw(mockMessages.send.mock.calls[0][0].requestBody.raw);
+    expect(raw).toContain("Content-Type: text/html");
+    expect(raw).not.toContain("Content-Type: text/plain");
+    // Quoted-printable soft breaks split long lines; join before asserting.
+    const body = raw.replace(/=\r\n/g, "");
+    // Escaped, not interpreted as markup.
+    expect(body).toContain("&lt;b&gt;paragraph&lt;/b&gt;");
+    expect(body).toContain("&amp; more");
+    // Blank line became a paragraph break; single newline a <br>.
+    expect(body).toContain("<p>Line one<br>line two</p>");
+    // The `=` in the style attribute is quoted-printable escaped as =3D.
+    expect(body).toContain("white-space:pre-wrap");
+  });
+
+  it("keeps bodyType text as an explicit opt-out", async () => {
+    mockMessages.send.mockResolvedValue({ data: { id: "m5" } });
+    await sendGmail(client, {
+      to: "bob@example.com",
+      subject: "S",
+      body: "Plain < text",
+      bodyType: "text",
+    });
+    const raw = decodeRaw(mockMessages.send.mock.calls[0][0].requestBody.raw);
+    expect(raw).toContain("Content-Type: text/plain");
+    expect(raw).toContain("Plain < text");
+    expect(raw).not.toContain("&lt;");
   });
 
   it("emits From override and Reply-To headers", async () => {
@@ -1540,6 +1594,7 @@ describe("gmail attachments", () => {
       to: "bob@example.com",
       subject: "With attachment",
       body: "See attached",
+      bodyType: "text",
       attachments: [{ path: filePath }],
     });
 
@@ -1637,6 +1692,7 @@ describe("gmail attachments", () => {
       to: "bob@example.com",
       subject: "Plain",
       body: "Body",
+      bodyType: "text",
     });
 
     const raw = decodeRaw(mockMessages.send.mock.calls[0][0].requestBody.raw);
@@ -1654,6 +1710,7 @@ describe("gmail attachments", () => {
       to: "bob@example.com",
       subject: "S",
       body: "Thanks,\nAda",
+      bodyType: "text",
       attachments: [{ path: filePath }],
     });
 
@@ -1725,6 +1782,7 @@ describe("gmail attachments", () => {
       to: "bob@example.com",
       subject: "S",
       body: "B",
+      bodyType: "text",
       attachments: [
         { path: filePath, mimeType: "text/plain\r\nBcc: evil@example.com\r\nX-Evil: 1" },
       ],
@@ -1759,6 +1817,7 @@ describe("gmail attachments", () => {
       to: "bob@example.com",
       subject: "QP",
       body: "token=41&next=x",
+      bodyType: "text",
     });
     const raw = decodeRaw(mockMessages.send.mock.calls[0][0].requestBody.raw);
     expect(raw).toContain("token=3D41&next=3Dx");
@@ -1772,6 +1831,7 @@ describe("gmail attachments", () => {
       to: "bob@example.com",
       subject: "QP",
       body,
+      bodyType: "text",
     });
     const raw = decodeRaw(mockMessages.send.mock.calls[0][0].requestBody.raw);
     // Em-dash U+2014 is E2 80 94 in UTF-8 → valid =XX pairs, never =2014.

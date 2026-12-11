@@ -306,7 +306,13 @@ export function registerTools(server: ToolRegistrar, services?: ReadonlySet<Serv
           .union([z.string(), z.array(z.string())])
           .optional()
           .describe("BCC recipient(s)."),
-        bodyType: z.enum(["text", "html"]).optional().describe("Body format (default text)."),
+        bodyType: z
+          .enum(["text", "html"])
+          .optional()
+          .describe(
+            "Body format: html (default) or text. Plain text is HTML-escaped and " +
+              "converted (blank line = paragraph, newline = <br>) unless this is 'text'.",
+          ),
         attachments: z
           .array(
             z.object({
@@ -484,7 +490,13 @@ export function registerTools(server: ToolRegistrar, services?: ReadonlySet<Serv
         threadId: z.string().describe("Thread ID of the conversation."),
         messageId: z.string().describe("ID of the message being replied to."),
         body: z.string().describe("Reply body."),
-        bodyType: z.enum(["text", "html"]).optional().describe("Body format (default text)."),
+        bodyType: z
+          .enum(["text", "html"])
+          .optional()
+          .describe(
+            "Body format: html (default) or text. Plain text is HTML-escaped and " +
+              "converted (blank line = paragraph, newline = <br>) unless this is 'text'.",
+          ),
         attachments: z
           .array(
             z.object({
@@ -667,7 +679,13 @@ export function registerTools(server: ToolRegistrar, services?: ReadonlySet<Serv
           .union([z.string(), z.array(z.string())])
           .optional()
           .describe("BCC recipient(s)."),
-        bodyType: z.enum(["text", "html"]).optional().describe("Body format (default text)."),
+        bodyType: z
+          .enum(["text", "html"])
+          .optional()
+          .describe(
+            "Body format: html (default) or text. Plain text is HTML-escaped and " +
+              "converted (blank line = paragraph, newline = <br>) unless this is 'text'.",
+          ),
         attachments: z
           .array(
             z.object({
@@ -755,7 +773,13 @@ export function registerTools(server: ToolRegistrar, services?: ReadonlySet<Serv
           .union([z.string(), z.array(z.string())])
           .optional()
           .describe("BCC recipient(s)."),
-        bodyType: z.enum(["text", "html"]).optional().describe("Body format (default text)."),
+        bodyType: z
+          .enum(["text", "html"])
+          .optional()
+          .describe(
+            "Body format: html (default) or text. Plain text is HTML-escaped and " +
+              "converted (blank line = paragraph, newline = <br>) unless this is 'text'.",
+          ),
         attachments: z
           .array(
             z.object({
