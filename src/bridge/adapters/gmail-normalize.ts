@@ -6,6 +6,8 @@
 // `raw`, `htmlBody`) are dropped rather than leaked: a caller that needs them
 // is asking for something the REST tool never returned either.
 
+import { requiredArrayAt } from "./wire-shape.js";
+
 type Args = Record<string, unknown>;
 
 function isRecord(value: unknown): value is Args {
@@ -83,7 +85,9 @@ export function normalizeGmailMessage(raw: unknown): Record<string, unknown> {
 /** `get_thread` returns `{ id, messageCount, messages }`; the local tool returns thread + messages. */
 export function normalizeGmailThread(raw: unknown): Record<string, unknown> {
   const thread = isRecord(raw) ? raw : {};
-  const messages = arr(thread.messages).map((message) => normalizeGmailMessage(message));
+  const messages = requiredArrayAt(raw, "messages", "get_thread").map((message) =>
+    normalizeGmailMessage(message),
+  );
   const first = messages[0];
   return {
     id: str(thread.id) ?? "",

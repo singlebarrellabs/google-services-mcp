@@ -59,6 +59,10 @@ describe("normalizeGmailMessage", () => {
 });
 
 describe("normalizeGmailThread", () => {
+  it("fails when Google renames the messages array instead of returning an empty thread", () => {
+    expect(() => normalizeGmailThread({ id: "t1", messageList: [] })).toThrow(/messages/);
+  });
+
   it("normalizes every message and lifts the thread snippet", () => {
     const thread = normalizeGmailThread({
       id: "t1",

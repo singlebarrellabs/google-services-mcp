@@ -25,3 +25,15 @@ export function arrayAt(raw: unknown, key: string, tool: string): unknown[] {
     `Google's ${tool} response has a non-array "${key}" field. The upstream shape changed; use --mode rest until the adapter is updated.`,
   );
 }
+
+/**
+ * For an array that cannot legitimately be empty or absent: a thread always has
+ * messages, so a missing key there is a shape change, not an empty result.
+ */
+export function requiredArrayAt(raw: unknown, key: string, tool: string): unknown[] {
+  const value = recordFrom(raw)[key];
+  if (Array.isArray(value)) return value;
+  throw new Error(
+    `Google's ${tool} response has no "${key}" array. The upstream shape changed; use --mode rest until the adapter is updated.`,
+  );
+}

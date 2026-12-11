@@ -281,20 +281,13 @@ Track C (`STORY-05` through `STORY-14`) is **UNBLOCKED**.
 Called each list tool with the `personal` account and read the top-level keys.
 This is what the adapters rely on:
 
-| Endpoint | Tool | Keys |
-| --- | --- | --- |
-| calendarmcp | `list_calendars` | `calendars` |
-| tasksmcp | `list_task_lists` | `taskLists`, `hasMoreItems` |
-| tasksmcp | `list_tasks` | `tasks`, `nextPageToken` |
-| gmailmcp | `list_filters` | `filters`, `nextPageToken` |
-| gmailmcp | `search_threads` | `threads`, `resultCountEstimate` |
-| people | `search_contacts` | `results` of `{ name, email }` |
-| gmailmcp | `list_labels` | `labels` |
-| gmailmcp | `list_drafts` | `drafts`, `nextPageToken` (empty account returned `{}`) |
-| gmailmcp | `get_thread` | `id`, `messages`, `messageCount`, `viewUrl` |
-| drivemcp | `list_recent_files` | `files`, `nextPageToken` |
-| drivemcp | `get_file_permissions` | `permissions` |
-
-`list_drafts` on an account with no drafts returned an empty object, which
-confirms that Google omits an empty repeated field. `arrayAt` therefore treats
-a missing key as an empty result and only fails on a present non-array.
+- `drivemcp` `search_files`: `files`, `nextPageToken`.
+- `drivemcp` `get_file_metadata`: `id`, `title`, `mimeType`, `fileSize`,
+  `parentId`, `viewUrl`, timestamps.
+- `drivemcp` `download_file_content`: `id`, `title`, `mimeType`, `content`.
+- `gmailmcp` `get_thread`: `id`, `messages`, `messageCount`, `viewUrl`.
+  Message keys include `sender`, `toRecipients`, `plaintextBody`, `htmlBody`.
+- `sheetsmcp` `get_values`: `range`, `values`.
+- `sheetsmcp` `get_spreadsheet`: `content`.
+- `docsmcp` `read_doc`: `content`.
+- `slidesmcp` `read_presentation`: `content`.

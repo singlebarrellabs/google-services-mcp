@@ -263,6 +263,11 @@ export class BridgeClientPool {
     }
 
     const created = (async () => {
+      if (this.closed) {
+        throw new Error(
+          "The bridge connection pool is closed; start a new process to serve again.",
+        );
+      }
       const client = new GoogleMcpClient({
         url,
         accessToken: token,
