@@ -62,6 +62,7 @@ shell rc files and SSH keys.
 | `google_youtube_upload` | yes | — |
 | `google_drive_download` | — | yes |
 | `google_gmail_get_attachment` | — | yes |
+| `google_gmail_message_to_pdf` | — | yes |
 | `google_drive_export` | — | yes |
 
 ## Account management
@@ -265,6 +266,38 @@ data is an error rather than an empty download.
 | `size` | number | optional. From `list_attachments`; narrows the filename match. |
 | `saveToPath` | string | optional. Local path inside the save root to write the raw bytes to. |
 | `maxBytes` | number | optional, default 6291456. Caps raw and framed size; ignored when saving. |
+
+### `google_gmail_message_to_pdf`
+
+Write a message to a PDF as text, for a receipt or invoice that exists only in
+the message body. The document carries a header block (From, To, Subject, Date,
+Message ID), the body text, and a footer stating that it is a rendition rather
+than the original.
+
+A message that already carries a PDF attachment is refused, because that file
+is the sender's document; `google_gmail_get_attachment` retrieves it. `force`
+overrides the refusal. The check looks at the whole part tree for a part typed
+`application/pdf` or named `.pdf`, so an inline part with no attachment id is
+caught too.
+
+The message's own HTML is never fetched or executed. An HTML-only body is
+reduced to text by removing script, style, iframe, object and embed contents,
+turning block boundaries into line breaks, and decoding entities; remote images
+are not loaded. Bodies over 2 MB are refused rather than scanned. The built-in
+fonts cover Windows-1252 (Western European) characters, so any other character
+is written as `?` and counted in `replacedCharacters` rather than dropped
+silently.
+
+The file is written to a sibling temp path and renamed over the target, so a
+failure cannot leave a truncated PDF under that name. An existing file is left
+alone unless `overwrite` is set.
+
+| arg | type | notes |
+| --- | --- | --- |
+| `id` | string | required. Message ID. |
+| `saveToPath` | string | required. Local path inside the save root for the PDF. |
+| `overwrite` | boolean | optional, default false. Replace an existing file. |
+| `force` | boolean | optional, default false. Render despite a PDF attachment. |
 
 ### `google_gmail_drafts_create`
 

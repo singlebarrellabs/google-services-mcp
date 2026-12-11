@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import type { Auth, gmail_v1 } from "googleapis";
 import { google } from "googleapis";
+import { renderMessagePdf, stripHtml } from "../util/email-pdf.js";
 import type { ListPage } from "../util/pagination.js";
 import { resolveSavePath } from "../util/save-path.js";
 import { downloadDriveFile, getDriveFile } from "./drive.js";
@@ -1117,6 +1119,190 @@ export async function getGmailAttachment(
   const frame = inlineFrameBytes(candidate);
   if (frame > maxBytes) throw overFrameCapError(filename, frame, bytes.length, maxBytes);
   return candidate;
+}
+
+/** HTML bodies above this size are refused rather than scanned by stripper regexes. */
+export const MAX_PDF_HTML_BYTES = 2 * 1024 * 1024;
+
+export interface GmailMessagePdfOptions {
+  id: string;
+  /** Local path for the PDF. Resolved against the save root like every saveToPath. */
+  saveToPath: string;
+  /** Replace a file already at that path. Default false. */
+  overwrite?: boolean;
+  /** Render even when the message already carries a PDF attachment. Default false. */
+  force?: boolean;
+}
+
+export interface GmailMessagePdfResult {
+  savedTo: string;
+  bytes: number;
+  /** Which body part the rendition came from. */
+  source: "text/plain" | "text/html";
+  /** Characters the built-in PDF fonts cannot draw; written as "?" instead. */
+  replacedCharacters: number;
+}
+
+/** A PDF the sender already attached, found anywhere in the part tree. */
+interface PdfPart {
+  filename: string;
+  partId?: string;
+}
+
+/**
+ * Find a PDF part by MIME type or by a `.pdf` filename. `collectAttachments`
+ * only lists parts with an attachment id, and Gmail leaves small parts inline
+ * with `body.data` only, so the tree is walked directly. Either signal is
+ * enough: a sender's file renamed to `application/octet-stream` is still the
+ * document to file, and a part typed `application/pdf` is a PDF whatever it is
+ * called.
+ */
+function findPdfPart(payload: gmail_v1.Schema$MessagePart | null | undefined): PdfPart | undefined {
+  if (!payload) return undefined;
+  const filename = payload.filename ?? "";
+  const looksPdf =
+    payload.mimeType?.toLowerCase() === "application/pdf" || /\.pdf$/i.test(filename);
+  const hasContent = Boolean(payload.body?.attachmentId || payload.body?.data);
+  if (looksPdf && hasContent) {
+    return {
+      filename: filename === "" ? "(unnamed)" : filename,
+      partId: payload.partId ?? undefined,
+    };
+  }
+  for (const part of payload.parts ?? []) {
+    const found = findPdfPart(part);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Best body for a rendition, keeping the MIME type so an HTML part can be
+ * stripped rather than written out as markup. Attachments are skipped: a
+ * receipt's `.txt` sibling is not the body.
+ */
+function extractBodyForPdf(
+  payload: gmail_v1.Schema$MessagePart | null | undefined,
+): { source: "text/plain" | "text/html"; text: string } | undefined {
+  if (!payload) return undefined;
+  const mimeType = payload.mimeType;
+  if (payload.body?.data && (mimeType === "text/plain" || mimeType === "text/html")) {
+    return {
+      source: mimeType,
+      text: Buffer.from(payload.body.data, "base64url").toString("utf8"),
+    };
+  }
+  if (!Array.isArray(payload.parts)) return undefined;
+  const candidates = payload.parts.filter((p: gmail_v1.Schema$MessagePart) => !isAttachmentPart(p));
+  const preferred = findBodyPart(candidates, "text/plain") ?? findBodyPart(candidates, "text/html");
+  if (
+    preferred?.body?.data &&
+    (preferred.mimeType === "text/plain" || preferred.mimeType === "text/html")
+  ) {
+    return {
+      source: preferred.mimeType,
+      text: Buffer.from(preferred.body.data, "base64url").toString("utf8"),
+    };
+  }
+  for (const part of candidates) {
+    const found = extractBodyForPdf(part);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+async function statOrNull(path: string): Promise<Stats | null> {
+  try {
+    return await stat(path);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write a message to a PDF as plain text. Refuses when the sender already
+ * attached a PDF, unless force is set: that file is the sender's document and
+ * a rendition is a fallback. The write goes to a sibling temp file and is
+ * renamed over the target, so a failure cannot leave a half-written PDF under
+ * the final name.
+ */
+export async function gmailMessageToPdf(
+  client: Auth.OAuth2Client,
+  opts: GmailMessagePdfOptions,
+): Promise<GmailMessagePdfResult> {
+  const target = await resolveSavePath(opts.saveToPath);
+  const gmail = google.gmail({ version: "v1", auth: client });
+  const message = (await gmail.users.messages.get({ userId: "me", id: opts.id, format: "full" }))
+    .data;
+  const pdfPart = findPdfPart(message.payload);
+  if (pdfPart !== undefined && opts.force !== true) {
+    throw new Error(
+      `Message ${opts.id} already carries the sender's PDF "${pdfPart.filename}"` +
+        (pdfPart.partId === undefined ? "" : ` (part ${labelPart(pdfPart.partId)})`) +
+        ". Download it with google_gmail_get_attachment so the sender's document is what gets filed. " +
+        "Pass force: true to write a text rendition instead.",
+    );
+  }
+  const extracted = extractBodyForPdf(message.payload);
+  if (extracted === undefined) {
+    throw new Error(
+      `Message ${opts.id} has no text/plain or text/html part, only attachments or non-text parts, ` +
+        "so there is no text to render. Nothing was written.",
+    );
+  }
+  const bytes = Buffer.byteLength(extracted.text, "utf8");
+  if (extracted.source === "text/html" && bytes > MAX_PDF_HTML_BYTES) {
+    throw new Error(
+      `Message ${opts.id} has a ${bytes}-byte HTML body, over the ${MAX_PDF_HTML_BYTES}-byte limit for a rendition. ` +
+        "Read the body with google_gmail_get, or download the sender's own file with " +
+        "google_gmail_get_attachment. Nothing was written.",
+    );
+  }
+  const body = extracted.source === "text/html" ? stripHtml(extracted.text) : extracted.text;
+  if (body.trim() === "") {
+    throw new Error(
+      `Message ${opts.id} produced no text: its ${extracted.source} part is ` +
+        (extracted.source === "text/html" ? "empty once markup is removed" : "empty") +
+        ". Nothing was written.",
+    );
+  }
+  const headers = parseHeaders(message.payload?.headers);
+  const { buffer, replacedCharacters } = await renderMessagePdf({
+    from: headers.from ?? "",
+    to: headers.to ?? "",
+    subject: headers.subject ?? "",
+    date: headers.date ?? "",
+    // Fall back to the API's id: a message without a Message-ID header still
+    // needs a footer that names something a reader can look up.
+    messageId: headers.messageId ?? opts.id,
+    body,
+  });
+  const existing = await statOrNull(target);
+  if (existing?.isDirectory() === true) {
+    throw new Error(`"${target}" is a directory. Pass a file path.`);
+  }
+  if (existing !== null && opts.overwrite !== true) {
+    throw new Error(`"${target}" already exists. Pass overwrite: true to replace it.`);
+  }
+  await mkdir(dirname(target), { recursive: true });
+  // Write beside the target and rename over it, so a failure mid-write cannot
+  // leave a truncated PDF under the final name. rename() replacing a file that
+  // appeared after the check above is accepted: the caller is the only writer
+  // of a path it just named.
+  const tempPath = `${dirname(target)}/${basename(target)}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    await writeFile(tempPath, buffer, { flag: "wx" });
+    await rename(tempPath, target);
+  } catch (error) {
+    await rm(tempPath, { force: true });
+    throw error;
+  }
+  return {
+    savedTo: target,
+    bytes: buffer.length,
+    source: extracted.source,
+    replacedCharacters,
+  };
 }
 
 // ---- Drafts ---------------------------------------------------------------

@@ -86,6 +86,7 @@ import {
   getGmailMessage,
   getGmailThread,
   getVacationSettings,
+  gmailMessageToPdf,
   listGmailAttachments,
   listGmailDrafts,
   listGmailFilters,
@@ -659,6 +660,36 @@ export function registerTools(server: ToolRegistrar, services?: ReadonlySet<Serv
           saveToPath,
           maxBytes,
         }),
+      ),
+  );
+
+  tool(
+    "google_gmail_message_to_pdf",
+    {
+      title: "Render an email as PDF",
+      description:
+        "Write a message to a PDF as text: a header block (From, To, Subject, Date, Message ID), the body text, and a footer stating it is a rendition rather than the original. Use it when a receipt exists only in the message body and a file is required. Refuses when the message already carries a PDF attachment, since that file is the sender's document; pass force to write a rendition anyway. The message's own HTML is never fetched or executed: no browser, no remote images, no scripts, styles or iframes. HTML is reduced to text and the built-in fonts cover Windows-1252 (Western European) characters, so any other character is written as \"?\" and counted in replacedCharacters.",
+      inputSchema: {
+        id: z.string().describe("Message ID."),
+        saveToPath: z
+          .string()
+          .describe(
+            "Local path for the PDF. Must be inside the save root: GOOGLE_MCP_SAVE_ROOT, default ~/Downloads.",
+          ),
+        overwrite: z
+          .boolean()
+          .optional()
+          .describe("Replace a file already at saveToPath. Default false."),
+        force: z
+          .boolean()
+          .optional()
+          .describe("Render even when the message has a PDF attachment. Default false."),
+        account: z.string().optional().describe("Account nickname to use."),
+      },
+    },
+    async ({ id, saveToPath, overwrite, force, account }) =>
+      withClient(account, (client) =>
+        gmailMessageToPdf(client, { id, saveToPath, overwrite, force }),
       ),
   );
 

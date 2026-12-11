@@ -56,11 +56,13 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "googleapis": "^191.0.0",
+    "pdfkit": "^0.21.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@types/node": "^24.19.4",
+    "@types/pdfkit": "^0.17.7",
     "markdownlint-cli2": "^0.24.2",
     "nock": "^15.0.7",
     "tsx": "^4.23.15",
