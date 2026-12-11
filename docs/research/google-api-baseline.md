@@ -56,9 +56,10 @@ Every count matches `docs/PLAN-google-mcp-2027.md` with zero drift:
 | `calendar` | 12 | **total** | **134** |
 | `slides` | 11 | `forms` | 10 |
 
-Default OAuth scopes (`DEFAULT_SCOPES` in `src/auth/config.ts`, 12 scopes):
+Default OAuth scopes (`DEFAULT_SCOPES` in `src/auth/config.ts`, 13 scopes):
 
 - `https://www.googleapis.com/auth/gmail.modify`
+- `https://www.googleapis.com/auth/gmail.settings.basic`
 - `https://www.googleapis.com/auth/calendar`
 - `https://www.googleapis.com/auth/drive`
 - `https://www.googleapis.com/auth/contacts`
