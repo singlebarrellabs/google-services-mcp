@@ -14,6 +14,10 @@
 //     pageToken?: string,
 //   }
 //
+// Output keys measured 2026-12-11 with the `personal` account:
+//   list_task_lists -> taskLists, hasMoreItems
+//   list_tasks      -> tasks, nextPageToken
+//
 // `google_tasks_list` predates this shape: it takes `tasklistId` directly where
 // the upstream nests it under `filter`, and it takes `dueBefore`/`dueAfter`
 // where the upstream `timeFilter` covers scheduled or completed time, never

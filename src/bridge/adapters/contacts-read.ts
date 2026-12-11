@@ -7,6 +7,8 @@
 // https://people.googleapis.com/mcp/v1:
 //
 //   search_contacts: { query?: string, maxResults?: integer }
+//   result items:   { name, email }
+//
 //     `maxResults` defaults to 10 and caps at 30. There is no resource-name
 //     input and no `pageToken`, and a result carries only `name` and `email`.
 //

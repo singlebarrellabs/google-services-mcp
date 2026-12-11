@@ -275,3 +275,20 @@ Track C (`STORY-05` through `STORY-14`) is **UNBLOCKED**.
 - `S-5`: Test `claude mcp add` once Claude Code is installed.
 - `S-7`: Run one live approval-gated `/mcp/v1` call in a host before starting
   `STORY-15` (elicitation relay for write tools).
+
+## Output keys, measured 2026-12-11
+
+Called each list tool with the `personal` account and read the top-level keys.
+This is what the adapters rely on:
+
+| Endpoint | Tool | Keys |
+| --- | --- | --- |
+| calendarmcp | `list_calendars` | `calendars` |
+| tasksmcp | `list_task_lists` | `taskLists`, `hasMoreItems` |
+| tasksmcp | `list_tasks` | `tasks`, `nextPageToken` |
+| gmailmcp | `list_filters` | `filters`, `nextPageToken` |
+| gmailmcp | `search_threads` | `threads`, `resultCountEstimate` |
+| people | `search_contacts` | `results` of `{ name, email }` |
+
+No empty response was observed, so "Google omits an empty repeated field" stays
+an assumption; `arrayAt` treats a missing key as an empty result on that basis.

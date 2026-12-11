@@ -126,6 +126,17 @@ describe("gmail read adapters", () => {
     });
   });
 
+  it("treats an omitted array key as an empty page and a non-array as a shape change", () => {
+    expect(
+      adapterFor("google_gmail_threads_list").mapResult?.({ resultCountEstimate: 0 }, {}),
+    ).toEqual({
+      items: [],
+    });
+    expect(() =>
+      adapterFor("google_gmail_threads_list").mapResult?.({ threads: "nope" }, {}),
+    ).toThrow(/non-array/);
+  });
+
   it("reshapes thread and draft pages to the local items shape", () => {
     expect(
       adapterFor("google_gmail_threads_list").mapResult?.(

@@ -10,6 +10,9 @@
 //   suggest_time    attendeeEmails, startTime, endTime, timeZone,
 //                   durationMinutes, preferences
 //
+// Output keys measured 2026-12-11 with the `personal` account:
+//   list_calendars -> calendars
+//
 // Two local tools are deliberately not bridged:
 //
 //   google_calendar_list_events  the local tool forces `singleEvents`, so a

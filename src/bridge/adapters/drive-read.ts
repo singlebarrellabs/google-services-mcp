@@ -145,7 +145,9 @@ function isTextMimeType(value: unknown): boolean {
 const PDF_MAGIC = Buffer.from("%PDF-", "latin1");
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
-const ALLOWED_CONTROLS = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1b]);
+const ALLOWED_CONTROLS = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1a, 0x1b]);
+// Bytes Windows-1252 leaves undefined; a text file rarely contains them.
+const UNDEFINED_CP1252 = new Set([0x81, 0x8d, 0x8f, 0x90, 0x9d]);
 
 /** BOM-less UTF-16 shows a zero byte in every other position for ASCII text. */
 function bomlessUtf16(bytes: Buffer): "utf-16le" | "utf-16be" | null {
@@ -200,6 +202,8 @@ function decodeText(bytes: Buffer): string | null {
   for (const byte of body) {
     if (byte < 0x20 && !ALLOWED_CONTROLS.has(byte)) return null;
   }
+
+  if (body.some((byte) => UNDEFINED_CP1252.has(byte))) return null;
 
   const utf8 = decodeWith(body, "utf-8");
   if (utf8 !== null) return utf8;

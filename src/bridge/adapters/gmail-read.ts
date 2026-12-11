@@ -12,6 +12,12 @@
 //   list_labels      (no properties)
 //   list_filters     pageSize, pageToken
 //
+// Output keys measured the same day with the `personal` account:
+//   search_threads -> threads, resultCountEstimate, nextPageToken
+//   list_filters   -> filters, nextPageToken
+//   list_labels    -> labels
+//   list_drafts    -> drafts, nextPageToken
+//
 // One measured limit shapes the mapping: `search_threads` and `list_drafts`
 // accept at most 50 per page, while the local tools allow up to 100
 // `maxResults`. A larger request is refused rather than clamped; pageToken is
