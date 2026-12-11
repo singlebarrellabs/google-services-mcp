@@ -1,0 +1,225 @@
+// Read-only Drive adapters.
+//
+// Measured against the live unauthenticated `tools/list` on 2026-12-11
+// (`https://drivemcp.googleapis.com/mcp/v1`, 18 tools). Parameter names below
+// are the upstream ones, not the local tool's:
+//
+//   search_files          query, pageSize, pageToken, orderBy, snippetVerbosity,
+//                         excludeContentSnippets, includeRichMetadata,
+//                         includeExternalityState
+//   list_recent_files     pageSize, pageToken, orderBy, snippetVerbosity,
+//                         excludeContentSnippets, includeExternalityState
+//   get_file_metadata     fileId, excludeContentSnippets, includeRichMetadata,
+//                         includeExternalityState, snippetVerbosity
+//   get_file_permissions  fileId
+//   download_file_content fileId, exportMimeType, revisionId
+//                         (text payload is base64; no outputSchema declared)
+//   read_file_content     fileId, includeComments
+//                         (output: { fileContent, title, viewUrl, ... })
+//
+// Upstream file objects use `title`, `fileSize`, `viewUrl` and a single
+// `parentId`; the local REST shape uses `name`, `size`, `webViewLink` and a
+// `parents` array. mapResult translates so callers see one shape in both modes.
+
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { resolveSavePath } from "../../util/save-path.js";
+import type { BridgedToolAdapter } from "../adapter.js";
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/** Drop absent optional arguments; Google rejects explicit nulls. */
+function compact(values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+function toLocalFile(raw: unknown): Record<string, unknown> {
+  const file = asRecord(raw) ?? {};
+  const parentId = typeof file.parentId === "string" ? file.parentId : undefined;
+  return compact({
+    id: file.id,
+    name: file.title ?? file.name,
+    mimeType: file.mimeType,
+    size: file.fileSize ?? file.size,
+    createdTime: file.createdTime,
+    modifiedTime: file.modifiedTime,
+    webViewLink: file.viewUrl ?? file.webViewLink,
+    parents: parentId !== undefined ? [parentId] : file.parents,
+    trashed: file.trashed,
+  });
+}
+
+/** get_file_metadata declares the File object at the top level; accept a wrapper too. */
+function filePayload(raw: unknown): unknown {
+  const record = asRecord(raw);
+  return record !== undefined && record.file !== undefined ? record.file : raw;
+}
+
+function filesFrom(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  const files = asRecord(raw)?.files;
+  return Array.isArray(files) ? files : [];
+}
+
+function permissionsFrom(raw: unknown): Record<string, unknown>[] {
+  const list = Array.isArray(raw) ? raw : asRecord(raw)?.permissions;
+  if (!Array.isArray(list)) return [];
+  return list.map((entry) => {
+    const permission = asRecord(entry) ?? {};
+    return compact({
+      id: permission.id,
+      type: permission.type,
+      role: permission.role,
+      emailAddress: permission.emailAddress,
+      domain: permission.domain,
+      allowFileDiscovery: permission.allowFileDiscovery,
+    });
+  });
+}
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * `download_file_content` declares a base64-encoded text payload. Accept the
+ * plain string the tool describes as well as the object/`image` shapes an MCP
+ * server commonly wraps it in, so a schema drift cannot corrupt the bytes.
+ */
+function downloadPayload(raw: unknown): { text: string } {
+  if (typeof raw === "string") return { text: raw };
+  const record = asRecord(raw);
+  if (record !== undefined) {
+    for (const key of ["data", "content", "base64"]) {
+      const value = record[key];
+      if (typeof value === "string") return { text: value };
+    }
+  }
+  throw new Error("download_file_content returned no usable payload");
+}
+
+interface DownloadBytes {
+  bytes: Buffer;
+  binary: boolean;
+}
+
+function decodeDownload(raw: unknown): DownloadBytes {
+  const { text } = downloadPayload(raw);
+  const dataUri = /^data:[^,]*;base64,/.exec(text);
+  const body = (dataUri === null ? text : text.slice(dataUri[0].length)).replace(/\s+/g, "");
+  if (body.length > 0 && body.length % 4 === 0 && BASE64.test(body)) {
+    return { bytes: Buffer.from(body, "base64"), binary: true };
+  }
+  // The upstream is documented as base64. If it ever answers with text, keep
+  // the text intact instead of writing a mangled binary blob.
+  return { bytes: Buffer.from(text, "utf8"), binary: false };
+}
+
+/** `read_file_content` is the natural-language reader, not an exporter. */
+function exportText(raw: unknown): string {
+  if (typeof raw === "string") return raw;
+  const record = asRecord(raw);
+  if (record !== undefined) {
+    for (const key of ["fileContent", "content"]) {
+      const value = record[key];
+      if (typeof value === "string") return value;
+    }
+  }
+  throw new Error("read_file_content returned no fileContent text");
+}
+
+async function saveTo(
+  saveToPath: string,
+  bytes: string | Uint8Array,
+): Promise<{ savedTo: string }> {
+  const target = await resolveSavePath(saveToPath);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, bytes);
+  return { savedTo: target };
+}
+
+export const DriveReadAdapters: BridgedToolAdapter[] = [
+  {
+    localName: "google_drive_list",
+    domain: "drive",
+    // `search_files` requires a query; `list_recent_files` is the recent-files
+    // listing the local tool promises when no query is given.
+    googleTool: (args) =>
+      typeof args.query === "string" && args.query.length > 0
+        ? "search_files"
+        : "list_recent_files",
+    readOnly: true,
+    mapArgs: (args) =>
+      compact({
+        query: typeof args.query === "string" && args.query.length > 0 ? args.query : undefined,
+        pageSize: args.pageSize,
+        pageToken: args.pageToken,
+      }),
+    mapResult: (raw) => {
+      const record = asRecord(raw) ?? {};
+      return compact({
+        items: filesFrom(raw).map(toLocalFile),
+        nextPageToken: record.nextPageToken,
+      });
+    },
+  },
+  {
+    localName: "google_drive_get",
+    domain: "drive",
+    googleTool: "get_file_metadata",
+    readOnly: true,
+    mapArgs: (args) => compact({ fileId: args.fileId }),
+    mapResult: (raw) => toLocalFile(filePayload(raw)),
+  },
+  {
+    localName: "google_drive_download",
+    domain: "drive",
+    googleTool: "download_file_content",
+    readOnly: true,
+    // Upstream also accepts exportMimeType/revisionId; the local tool exposes
+    // neither, so they are never sent.
+    mapArgs: (args) => compact({ fileId: args.fileId }),
+    mapResult: async (raw, args) => {
+      const payload = decodeDownload(raw);
+      if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
+        return saveTo(args.saveToPath, payload.bytes);
+      }
+      return {
+        data: payload.binary ? payload.bytes.toString("base64") : payload.bytes.toString("utf8"),
+        binary: payload.binary,
+      };
+    },
+  },
+  {
+    localName: "google_drive_list_permissions",
+    domain: "drive",
+    googleTool: "get_file_permissions",
+    readOnly: true,
+    mapArgs: (args) => compact({ fileId: args.fileId }),
+    mapResult: (raw) => permissionsFrom(raw),
+  },
+  {
+    localName: "google_drive_export",
+    domain: "drive",
+    // Mapping-table correction: `read_file_content` takes no target MIME type
+    // and returns a natural-language representation, not exported bytes. The
+    // local `mimeType` argument has no upstream counterpart here (only
+    // `download_file_content` accepts `exportMimeType`), so it is dropped.
+    googleTool: "read_file_content",
+    readOnly: true,
+    mapArgs: (args) => compact({ fileId: args.fileId }),
+    mapResult: async (raw, args) => {
+      const content = exportText(raw);
+      if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
+        return saveTo(args.saveToPath, content);
+      }
+      return { data: content, binary: false };
+    },
+  },
+];
