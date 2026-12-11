@@ -359,8 +359,19 @@ npx -y google-services-mcp --help              # show help
 - Scopes requested: Gmail modify and settings, Calendar, Drive, Contacts, Tasks,
   Sheets, Docs, Slides, YouTube, Forms, plus `userinfo.email` for account
   display.
-- If a client secret is ever exposed, rotate it in the Google Cloud Console
-  (Credentials → your OAuth client → rotate secret).
+- If a client secret is ever exposed, rotate it as soon as that is known. See
+  [Rotating the OAuth client secret](#rotating-the-oauth-client-secret) below.
+
+### Rotating the OAuth client secret
+
+1. In **APIs & Services → Credentials**, reset the client's secret and copy the
+   new value.
+2. Update `GOOGLE_MCP_CLIENT_SECRET`, or `clientSecret` in
+   `~/.google-services-mcp/config.json`.
+3. Restart the MCP client.
+
+If an account fails to refresh afterwards, `npx -y google-services-mcp add
+<name>` re-authorizes it.
 
 ## Troubleshooting
 
