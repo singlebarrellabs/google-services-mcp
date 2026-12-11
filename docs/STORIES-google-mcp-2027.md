@@ -51,7 +51,7 @@ Track status:
 | B. Baseline, spike & gate | STORY-02..04 | **Done** (**GO**, 2026-12-10) | Flagship + human |
 | C. Read-only bridge MVP | STORY-05..14 | **UNBLOCKED** (start at STORY-05) | Cheap / standard |
 | D. Elicitation, writes & ship | STORY-15..17 | Gated on Track C + live S-7 | Standard / flagship |
-| E. Open GitHub issues | STORY-18..21 | **3 done** (#242, #241, #236); STORY-21 open (#247) | Cheap / standard |
+| E. Open GitHub issues | STORY-18..21 | **3 done**; STORY-21 open (#247) | Cheap / standard |
 
 ## Worker guardrails (read before every story)
 
