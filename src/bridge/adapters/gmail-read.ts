@@ -1,0 +1,151 @@
+// Read-only Gmail adapters.
+//
+// Upstream surface measured 2026-12-11 by POSTing an unauthenticated
+// `tools/list` to https://gmailmcp.googleapis.com/mcp/v1. The input property
+// names this file depends on:
+//
+//   search_threads   query, pageSize, pageToken, view, includeTrash
+//   get_message      messageId, messageFormat
+//   get_thread       threadId, messageFormat
+//   list_drafts      pageSize, pageToken, query, view
+//   get_draft        draftId, messageFormat
+//   list_labels      (no properties)
+//   list_filters     pageSize, pageToken
+//
+// Two measured limits shape the mapping: `search_threads` and `list_drafts`
+// accept at most 50 per page, while the local tools allow up to 100
+// `maxResults`, so the value is clamped rather than sent and rejected
+// upstream. List results are reshaped to the local page contract
+// `{ items, nextPageToken }`. Single-item reads are passed through: Google's
+// detail fields (`sender`, `toRecipients`, `plaintextBody`) are richer than,
+// and named differently from, the REST adapter's parsed ones, and inventing a
+// lossy translation would hide that difference. Labels are unwrapped to the
+// bare array the local tool returns. Filters keep Google's
+// `{ filters, nextPageToken }` object instead: the local schema has no
+// `pageToken` argument, and dropping the token would hide truncation.
+
+import type { BridgedToolAdapter } from "../adapter.js";
+
+const DEFAULT_PAGE_SIZE = 25;
+/** Measured cap in the `search_threads` and `list_drafts` descriptions. */
+const MAX_PAGE_SIZE = 50;
+
+type Args = Record<string, unknown>;
+
+function isRecord(value: unknown): value is Args {
+  return value !== null && typeof value === "object";
+}
+
+function pageSizeFrom(maxResults: unknown): number {
+  if (typeof maxResults !== "number" || !Number.isFinite(maxResults)) return DEFAULT_PAGE_SIZE;
+  return Math.min(MAX_PAGE_SIZE, Math.max(1, Math.trunc(maxResults)));
+}
+
+/** `google_gmail_list` and `google_gmail_threads_list` share this shape. */
+function threadListArgs(args: Args): Args {
+  const mapped: Args = { pageSize: pageSizeFrom(args.maxResults) };
+  if (typeof args.query === "string" && args.query.length > 0) mapped.query = args.query;
+  if (typeof args.pageToken === "string") mapped.pageToken = args.pageToken;
+  return mapped;
+}
+
+function draftListArgs(args: Args): Args {
+  const mapped: Args = { pageSize: pageSizeFrom(args.maxResults) };
+  if (typeof args.pageToken === "string") mapped.pageToken = args.pageToken;
+  return mapped;
+}
+
+/**
+ * Local `format` names map onto the measured `messageFormat` enum. The local
+ * tool documents `full` as the default, so an omitted format asks for every
+ * body field instead of inheriting Google's `PLAIN_TEXT` default.
+ */
+function threadFormat(value: unknown): string {
+  switch (value) {
+    case "metadata":
+      return "METADATA_ONLY";
+    case "minimal":
+      return "MINIMAL";
+    default:
+      return "FULL_CONTENT";
+  }
+}
+
+/** Reshape an upstream page onto the local `{ items, nextPageToken }` shape. */
+function listPage(raw: unknown, itemsKey: string): Args {
+  const source = isRecord(raw) ? raw : {};
+  const page: Args = { items: Array.isArray(source[itemsKey]) ? source[itemsKey] : [] };
+  if (typeof source.nextPageToken === "string") page.nextPageToken = source.nextPageToken;
+  return page;
+}
+
+/** The local tool returns a bare label array; upstream wraps it in `labels`. */
+function labelList(raw: unknown): unknown {
+  if (isRecord(raw) && Array.isArray(raw.labels)) return raw.labels;
+  return raw;
+}
+
+export const GmailReadAdapters: BridgedToolAdapter[] = [
+  {
+    localName: "google_gmail_list",
+    domain: "gmail",
+    googleTool: "search_threads",
+    readOnly: true,
+    mapArgs: threadListArgs,
+    mapResult: (raw) => listPage(raw, "threads"),
+  },
+  {
+    localName: "google_gmail_get",
+    domain: "gmail",
+    googleTool: "get_message",
+    readOnly: true,
+    mapArgs: (args) => ({ messageId: args.id }),
+  },
+  {
+    localName: "google_gmail_threads_list",
+    domain: "gmail",
+    googleTool: "search_threads",
+    readOnly: true,
+    mapArgs: threadListArgs,
+    mapResult: (raw) => listPage(raw, "threads"),
+  },
+  {
+    localName: "google_gmail_threads_get",
+    domain: "gmail",
+    googleTool: "get_thread",
+    readOnly: true,
+    mapArgs: (args) => ({ threadId: args.id, messageFormat: threadFormat(args.format) }),
+  },
+  {
+    localName: "google_gmail_drafts_list",
+    domain: "gmail",
+    googleTool: "list_drafts",
+    readOnly: true,
+    mapArgs: draftListArgs,
+    mapResult: (raw) => listPage(raw, "drafts"),
+  },
+  {
+    localName: "google_gmail_drafts_get",
+    domain: "gmail",
+    googleTool: "get_draft",
+    readOnly: true,
+    mapArgs: (args) => ({ draftId: args.id }),
+  },
+  {
+    localName: "google_gmail_labels_list",
+    domain: "gmail",
+    googleTool: "list_labels",
+    readOnly: true,
+    mapArgs: () => ({}),
+    mapResult: labelList,
+  },
+  {
+    localName: "google_gmail_filters_list",
+    domain: "gmail",
+    googleTool: "list_filters",
+    readOnly: true,
+    // The local tool takes no page size; ask for the measured maximum so the
+    // fewest filters are hidden behind the upstream default of 20.
+    mapArgs: () => ({ pageSize: MAX_PAGE_SIZE }),
+  },
+];
