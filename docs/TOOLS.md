@@ -856,10 +856,12 @@ Revoke a permission from a file by permission ID. Args: `fileId` (required),
 
 ### `google_drive_download`
 
-Download a file's raw bytes (non-Google-native files). Text content returns
-decoded text; binary returns base64. Pass `saveToPath` to write bytes to a
-local file instead (returns `{ savedTo }`). The path must be inside the save
-root (`GOOGLE_MCP_SAVE_ROOT`, default `~/Downloads`).
+Download a file's raw bytes (non-Google-native files). Text that decodes
+unambiguously (UTF-8, or UTF-16 with a BOM or a zero-byte pattern) is returned
+as text; anything else, including dense Windows-1252, returns base64. Pass
+`saveToPath` to write bytes to a local file instead (returns `{ savedTo }`).
+The path must be inside the save root (`GOOGLE_MCP_SAVE_ROOT`, default
+`~/Downloads`).
 
 | arg | type | notes |
 | --- | --- | --- |
