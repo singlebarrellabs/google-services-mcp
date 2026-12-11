@@ -23,6 +23,7 @@
 // would be silently short.
 
 import type { BridgedToolAdapter } from "../adapter.js";
+import { arrayAt } from "./wire-shape.js";
 
 /** The local search reads 25 by default; upstream defaults to 10. */
 const SEARCH_PAGE_SIZE = 25;
@@ -44,18 +45,17 @@ export const ContactsReadAdapters: BridgedToolAdapter[] = [
         ? { maxResults: SEARCH_PAGE_SIZE }
         : { query, maxResults: SEARCH_PAGE_SIZE };
     },
-    mapResult: (raw) => {
-      const record = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-      const results = Array.isArray(record.results) ? record.results : [];
-      return results.map((entry) => {
-        const person = entry !== null && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
+    mapResult: (raw) =>
+      // Upstream returns only a name and one email. Do not invent a
+      // resourceName or an empty phones list: say what Google said.
+      arrayAt(raw, "results", "search_contacts").map((entry) => {
+        const person =
+          entry !== null && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
         const email = typeof person.email === "string" ? person.email : undefined;
         return {
           name: typeof person.name === "string" ? person.name : undefined,
           emails: email === undefined ? [] : [email],
-          phones: [],
         };
-      });
-    },
+      }),
   },
 ];

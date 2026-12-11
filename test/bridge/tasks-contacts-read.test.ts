@@ -198,7 +198,7 @@ describe("bridged Tasks and Contacts calls", () => {
     expect(started.calls[0]?.name).toBe("search_contacts");
     expect(started.calls[0]?.args).toEqual({ query: "ada", maxResults: 25 });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
-      { name: "Ada Lovelace", emails: ["ada@example.com"], phones: [] },
+      { name: "Ada Lovelace", emails: ["ada@example.com"] },
     ]);
   });
 });

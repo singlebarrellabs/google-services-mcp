@@ -35,6 +35,7 @@ import {
   normalizeGmailMessage,
   normalizeGmailThread,
 } from "./gmail-normalize.js";
+import { arrayAt, recordFrom } from "./wire-shape.js";
 
 const DEFAULT_PAGE_SIZE = 25;
 /** Measured cap in the `search_threads` and `list_drafts` descriptions. */
@@ -88,17 +89,16 @@ function threadFormat(value: unknown): string {
 }
 
 /** Reshape an upstream page onto the local `{ items, nextPageToken }` shape. */
-function listPage(raw: unknown, itemsKey: string): Args {
-  const source = isRecord(raw) ? raw : {};
-  const page: Args = { items: Array.isArray(source[itemsKey]) ? source[itemsKey] : [] };
+function listPage(raw: unknown, itemsKey: string, tool: string): Args {
+  const source = recordFrom(raw);
+  const page: Args = { items: arrayAt(raw, itemsKey, tool) };
   if (typeof source.nextPageToken === "string") page.nextPageToken = source.nextPageToken;
   return page;
 }
 
 /** The local tool returns a bare label array; upstream wraps it in `labels`. */
 function labelList(raw: unknown): unknown {
-  if (isRecord(raw) && Array.isArray(raw.labels)) return raw.labels;
-  return raw;
+  return arrayAt(raw, "labels", "list_labels");
 }
 
 export const GmailReadAdapters: BridgedToolAdapter[] = [
@@ -116,7 +116,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     googleTool: "search_threads",
     readOnly: true,
     mapArgs: threadListArgs,
-    mapResult: (raw) => listPage(raw, "threads"),
+    mapResult: (raw) => listPage(raw, "threads", "search_threads"),
   },
   {
     localName: "google_gmail_threads_get",
@@ -132,7 +132,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     googleTool: "list_drafts",
     readOnly: true,
     mapArgs: draftListArgs,
-    mapResult: (raw) => listPage(raw, "drafts"),
+    mapResult: (raw) => listPage(raw, "drafts", "list_drafts"),
   },
   {
     localName: "google_gmail_drafts_get",
@@ -166,8 +166,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
           `Google returned more than ${MAX_PAGE_SIZE} filters; google_gmail_filters_list has no pageToken argument. Use --mode rest or the Gmail UI to see the rest.`,
         );
       }
-      if (isRecord(raw) && Array.isArray(raw.filters)) return raw.filters;
-      return raw;
+      return arrayAt(raw, "filters", "list_filters");
     },
   },
 ];

@@ -183,9 +183,11 @@ Every tool that lists many items returns one page in a fixed shape:
 `nextPageToken` is present only when another page exists. Pass it back as
 `pageToken` to fetch that page; when it is absent you have everything.
 
-A few list tools return a bare array instead, matching their REST shape and
-having no pagination: Gmail labels and filters, and Contacts search. Contacts
-search is capped at 25 results, the same cap the REST tool has.
+A few list tools return a bare array instead and have no pagination: Gmail
+labels and filters, Contacts search, and Drive file permissions. Contacts
+search is capped at 25 results, the same cap the REST tool has, and carries
+only the name and one email that Google reports — no `resourceName` or
+`phones`, because the endpoint exposes neither.
 
 In `--mode google-mcp`, a page size above what the upstream tool accepts is
 refused with an error naming the cap, never silently clamped. Where Google

@@ -217,6 +217,41 @@ describe("Drive read adapters", () => {
     });
   });
 
+  it("detects text across the whole buffer, not the first 8 KiB", async () => {
+    const text = "é".repeat(5000);
+    const encoded = Buffer.from(text, "utf8").toString("base64");
+    expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+      data: text,
+      binary: false,
+    });
+  });
+
+  it("decodes UTF-16 text with a byte-order mark", async () => {
+    const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("hello", "utf16le")]);
+    const encoded = bytes.toString("base64");
+    expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+      data: "hello",
+      binary: false,
+    });
+  });
+
+  it("treats a PDF without a MIME type as binary even when its header is ASCII", async () => {
+    const encoded = Buffer.from("%PDF-1.7\n1 0 obj\n").toString("base64");
+    expect(await adapter("google_drive_download").mapResult?.(encoded, {})).toEqual({
+      data: encoded,
+      binary: true,
+    });
+  });
+
+  it("refuses a permissions page it cannot continue", async () => {
+    expect(() =>
+      adapter("google_drive_list_permissions").mapResult?.(
+        { permissions: [], nextPageToken: "p" },
+        {},
+      ),
+    ).toThrow(/nextPageToken|pageToken/);
+  });
+
   it("keeps a binary download as base64", async () => {
     // 0x00 0x01 0x02 cannot be text.
     expect(await adapter("google_drive_download").mapResult?.("AAEC", {})).toEqual({

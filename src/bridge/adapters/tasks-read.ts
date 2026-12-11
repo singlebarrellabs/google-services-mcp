@@ -21,6 +21,7 @@
 // dropping a filter the caller asked for.
 
 import type { BridgedToolAdapter } from "../adapter.js";
+import { arrayAt, recordFrom } from "./wire-shape.js";
 
 function optionalString(args: Record<string, unknown>, key: string): string | undefined {
   const value = args[key];
@@ -42,13 +43,13 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
       return {};
     },
     mapResult: (raw) => {
-      const record = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+      const record = recordFrom(raw);
       if (record.hasMoreItems === true) {
         throw new Error(
           "Google reports more task lists than one response carries and offers no page token, so google_tasks_list_lists would be incomplete. Use --mode rest to read them all.",
         );
       }
-      return { items: Array.isArray(record.taskLists) ? record.taskLists : [] };
+      return { items: arrayAt(raw, "taskLists", "list_task_lists") };
     },
   },
   {
@@ -73,9 +74,8 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
       return mapped;
     },
     mapResult: (raw) => {
-      const record = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-      const items = Array.isArray(record.tasks) ? record.tasks : [];
-      const page: Record<string, unknown> = { items };
+      const record = recordFrom(raw);
+      const page: Record<string, unknown> = { items: arrayAt(raw, "tasks", "list_tasks") };
       if (typeof record.nextPageToken === "string") page.nextPageToken = record.nextPageToken;
       return page;
     },

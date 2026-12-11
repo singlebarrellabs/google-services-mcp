@@ -29,12 +29,9 @@
 // as non-compliant from 2027-02-01.
 
 import type { BridgedToolAdapter } from "../adapter.js";
+import { arrayAt, recordFrom } from "./wire-shape.js";
 
 type Args = Record<string, unknown>;
-
-function isRecord(value: unknown): value is Args {
-  return value !== null && typeof value === "object";
-}
 
 function listCalendarsArgs(args: Args): Args {
   const mapped: Args = {};
@@ -50,8 +47,8 @@ function getEventArgs(args: Args): Args {
 
 /** Reshape an upstream page onto the local `{ items, nextPageToken }` shape. */
 function listPage(raw: unknown, itemsKey: string): Args {
-  const source = isRecord(raw) ? raw : {};
-  const page: Args = { items: Array.isArray(source[itemsKey]) ? source[itemsKey] : [] };
+  const source = recordFrom(raw);
+  const page: Args = { items: arrayAt(raw, itemsKey, "list_calendars") };
   if (typeof source.nextPageToken === "string") page.nextPageToken = source.nextPageToken;
   return page;
 }

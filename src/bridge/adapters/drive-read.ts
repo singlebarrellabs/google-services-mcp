@@ -25,6 +25,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { resolveSavePath } from "../../util/save-path.js";
 import type { BridgedToolAdapter } from "../adapter.js";
+import { arrayAt, recordFrom } from "./wire-shape.js";
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -64,14 +65,16 @@ function filePayload(raw: unknown): unknown {
 }
 
 function filesFrom(raw: unknown): unknown[] {
-  if (Array.isArray(raw)) return raw;
-  const files = asRecord(raw)?.files;
-  return Array.isArray(files) ? files : [];
+  return arrayAt(raw, "files", "search_files");
 }
 
 function permissionsFrom(raw: unknown): Record<string, unknown>[] {
-  const list = Array.isArray(raw) ? raw : asRecord(raw)?.permissions;
-  if (!Array.isArray(list)) return [];
+  if (typeof recordFrom(raw).nextPageToken === "string") {
+    throw new Error(
+      "Google returned more file permissions than one page; google_drive_list_permissions has no pageToken argument. Use --mode rest to see the rest.",
+    );
+  }
+  const list = arrayAt(raw, "permissions", "get_file_permissions");
   return list.map((entry) => {
     const permission = asRecord(entry) ?? {};
     return compact({
@@ -139,23 +142,44 @@ function isTextMimeType(value: unknown): boolean {
   );
 }
 
+const PDF_MAGIC = Buffer.from("%PDF-", "latin1");
+const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+
 /**
- * A download carries no MIME type, but the local tool promises decoded text for
- * text files. UTF-8 without NUL or control bytes is text; anything else stays
- * base64. A PDF or an Office archive fails this test within the first block.
+ * Decode a payload that carries no MIME type, or return null when the bytes
+ * are binary. The whole buffer is checked, not a sample: an 8 KiB cut through
+ * a multi-byte character would otherwise misclassify a valid text file.
  */
-function looksLikeText(bytes: Buffer): boolean {
-  if (bytes.length === 0) return true;
-  const sample = bytes.subarray(0, 8192);
-  if (sample.includes(0)) return false;
-  for (const byte of sample) {
-    if (byte < 9 || (byte > 13 && byte < 32)) return false;
+function decodeText(bytes: Buffer): string | null {
+  if (bytes.length === 0) return "";
+  if (bytes.subarray(0, 5).equals(PDF_MAGIC) || bytes.subarray(0, 4).equals(ZIP_MAGIC)) {
+    return null;
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    try {
+      return new TextDecoder("utf-16le", { fatal: true }).decode(bytes.subarray(2));
+    } catch {
+      return null;
+    }
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    try {
+      return new TextDecoder("utf-16be", { fatal: true }).decode(bytes.subarray(2));
+    } catch {
+      return null;
+    }
+  }
+  const start =
+    bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  const body = bytes.subarray(start);
+  if (body.includes(0)) return null;
+  for (const byte of body) {
+    if (byte < 9 || (byte > 13 && byte < 32)) return null;
   }
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(sample);
-    return true;
+    return new TextDecoder("utf-8", { fatal: true }).decode(body);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -167,10 +191,15 @@ async function downloadResult(raw: unknown, args: Record<string, unknown>): Prom
   if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
     return saveTo(args.saveToPath, payload.bytes);
   }
-  const textual =
-    typeof args.mimeType === "string" ? isTextMimeType(args.mimeType) : looksLikeText(payload.bytes);
-  if (payload.binary && textual) {
-    return { data: payload.bytes.toString("utf8"), binary: false };
+  if (payload.binary) {
+    if (typeof args.mimeType === "string") {
+      if (isTextMimeType(args.mimeType)) {
+        return { data: payload.bytes.toString("utf8"), binary: false };
+      }
+    } else {
+      const decoded = decodeText(payload.bytes);
+      if (decoded !== null) return { data: decoded, binary: false };
+    }
   }
   return {
     data: payload.binary ? payload.bytes.toString("base64") : payload.bytes.toString("utf8"),

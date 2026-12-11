@@ -160,7 +160,7 @@ export class BridgeClientPool {
     // Two passes: a connect that was pending during the first pass can install
     // an entry after the maps were read. Shutdown forces the close even when a
     // call is still using the client.
-    for (let pass = 0; pass < 3; pass += 1) {
+    for (let pass = 0; pass < 10; pass += 1) {
       await Promise.all(
         [...this.pending.values()].map((entry) => entry.promise.catch(() => undefined)),
       );
@@ -170,6 +170,7 @@ export class BridgeClientPool {
         const entry = this.entries.get(key);
         if (entry === undefined) continue;
         this.entries.delete(key);
+        entry.retired = true;
         await entry.client.close();
       }
     }
