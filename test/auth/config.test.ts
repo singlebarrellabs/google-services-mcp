@@ -88,6 +88,12 @@ describe("DEFAULT_SCOPES", () => {
     expect(all).toContain("/auth/youtube");
     expect(all).toContain("/auth/youtube.force-ssl");
   });
+
+  it("requests gmail.settings.basic so filters can be created and deleted", () => {
+    // filters.list accepts gmail.modify, but filters.create/delete require
+    // gmail.settings.basic; without it the write tools fail with 403.
+    expect(DEFAULT_SCOPES).toContain("https://www.googleapis.com/auth/gmail.settings.basic");
+  });
 });
 
 describe("loadConfig / saveConfig", () => {

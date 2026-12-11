@@ -323,6 +323,12 @@ A browser opens to the Google consent screen. After you approve, the account is
 stored in `~/.google-services-mcp/accounts/` and ready to use. Repeat with a
 different name (e.g. `work`) to connect more accounts.
 
+Re-run `add <name>` for an account you already have when a release adds a scope:
+the consent screen grants only what the new build asks for, and the stored token
+keeps its old scopes until you re-authorize. For example, accounts authorized
+before the Gmail settings scope was added must be re-added before
+`google_gmail_filters_create` or `google_gmail_filters_delete` will work.
+
 ## CLI reference
 
 ```bash
@@ -350,8 +356,9 @@ npx -y google-services-mcp --help              # show help
 - OAuth tokens are stored in `~/.google-services-mcp/accounts/<account-name>.json`
   with restrictive file permissions. Keep them private — never commit them.
 - The server never logs tokens or credentials.
-- Scopes requested: Gmail modify, Calendar, Drive, Contacts, Tasks, Sheets,
-  Docs, Slides, YouTube, Forms, plus `userinfo.email` for account display.
+- Scopes requested: Gmail modify and settings, Calendar, Drive, Contacts, Tasks,
+  Sheets, Docs, Slides, YouTube, Forms, plus `userinfo.email` for account
+  display.
 - If a client secret is ever exposed, rotate it in the Google Cloud Console
   (Credentials → your OAuth client → rotate secret).
 

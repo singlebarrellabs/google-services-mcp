@@ -54,7 +54,7 @@ Scope surfaces (134 tools): Gmail 29, Drive 15, Calendar 12, Sheets 13, Slides
 - **P0-2.** Done 2026-12-09: confirmed Standard tier (not Scaled) — `gmailmcp`,
   `calendarmcp`, and `drivemcp` all show `5,000` Requests per day quota.
 - **P0-3.** Done 2026-12-09: verified 134 tools across 11 domains in
-  `src/tools/index.ts` and 12 scopes in `src/auth/config.ts` (zero drift).
+  `src/tools/index.ts` and 13 scopes in `src/auth/config.ts` (zero drift).
 - **P0-4.** Done 2026-12-10: confirmed consumer `@gmail.com` and Workspace
   accounts both succeed at runtime against `gmailmcp.googleapis.com/mcp/v1`.
 

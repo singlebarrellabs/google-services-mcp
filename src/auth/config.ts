@@ -20,6 +20,9 @@ export const DEFAULT_REDIRECT_PORT = 8787;
 export const DEFAULT_SCOPES: string[] = [
   // Gmail: read, send, and modify (labels/trash) — not permanent delete
   "https://www.googleapis.com/auth/gmail.modify",
+  // Gmail settings: filters.create/delete require this; gmail.modify only
+  // covers filters.list, so the asymmetry hides the gap until a write runs
+  "https://www.googleapis.com/auth/gmail.settings.basic",
   // Calendar + Google Meet (conferenceData on events)
   "https://www.googleapis.com/auth/calendar",
   // Drive: full access to the user's Drive
