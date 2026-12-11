@@ -210,9 +210,17 @@ describe("Drive read adapters", () => {
     ).toEqual({ fileId: "f1" });
   });
 
-  it("decodes base64 download payloads inline", async () => {
+  it("decodes a base64 download and returns text when the bytes are text", async () => {
     expect(await adapter("google_drive_download").mapResult?.("aGVsbG8=", {})).toEqual({
-      data: "aGVsbG8=",
+      data: "hello",
+      binary: false,
+    });
+  });
+
+  it("keeps a binary download as base64", async () => {
+    // 0x00 0x01 0x02 cannot be text.
+    expect(await adapter("google_drive_download").mapResult?.("AAEC", {})).toEqual({
+      data: "AAEC",
       binary: true,
     });
   });
@@ -227,7 +235,7 @@ describe("Drive read adapters", () => {
   it("strips a data URI before decoding", async () => {
     expect(
       await adapter("google_drive_download").mapResult?.("data:text/plain;base64,aGVsbG8=", {}),
-    ).toEqual({ data: "aGVsbG8=", binary: true });
+    ).toEqual({ data: "hello", binary: false });
   });
 
   it("maps the local mimeType onto exportMimeType and drops saveToPath", () => {
@@ -241,11 +249,12 @@ describe("Drive read adapters", () => {
     ).toEqual({ fileId: "f1", exportMimeType: "application/pdf" });
   });
 
-  it("returns exported bytes inline as base64", async () => {
-    expect(await adapter("google_drive_export").mapResult?.("aGVsbG8=", {})).toEqual({
-      data: "aGVsbG8=",
-      binary: true,
-    });
+  it("keeps a binary export as base64", async () => {
+    expect(
+      await adapter("google_drive_export").mapResult?.("aGVsbG8=", {
+        mimeType: "application/pdf",
+      }),
+    ).toEqual({ data: "aGVsbG8=", binary: true });
   });
 
   it("calls search_files end to end with the local list arguments", async () => {

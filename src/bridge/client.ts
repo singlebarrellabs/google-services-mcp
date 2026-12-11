@@ -126,6 +126,7 @@ interface PoolEntry {
   token: string;
   inFlight: number;
   closeWhenIdle: boolean;
+  retired: boolean;
 }
 
 interface PendingEntry {
@@ -181,13 +182,16 @@ export class BridgeClientPool {
   ): Promise<T> {
     const token = await this.options.getAccessToken(accountName);
     const key = `${accountName}::${url}`;
+    let entry: PoolEntry | undefined;
     try {
-      return await this.use(key, await this.acquire(key, url, token), fn);
+      entry = await this.acquire(key, url, token);
+      return await this.use(key, entry, fn);
     } catch (error) {
       if (!isAuthFailure(error)) throw error;
+      // A connect-time 401 leaves no entry to retire.
+      if (entry !== undefined) await this.drop(key, entry);
       // One retry only: a second 401 after a forced refresh is a real problem
       // (wrong client, revoked grant) and belongs to the caller.
-      await this.drop(key);
       const fresh = await this.options.getAccessToken(accountName, { forceRefresh: true });
       return this.use(key, await this.acquire(key, url, fresh), fn);
     }
@@ -199,9 +203,15 @@ export class BridgeClientPool {
    * this call is about to use.
    */
   private async acquire(key: string, url: string, token: string): Promise<PoolEntry> {
-    const entry = await this.entryFor(key, url, token);
-    entry.inFlight += 1;
-    return entry;
+    for (;;) {
+      const entry = await this.entryFor(key, url, token);
+      entry.inFlight += 1;
+      // A concurrent 401 drop can retire the entry between the await above and
+      // this line. Taking the reference then checking it is what closes that
+      // window: a retired entry is released and the caller gets a fresh one.
+      if (!entry.retired) return entry;
+      await this.release(key, entry);
+    }
   }
 
   /** Run one call and close a retired client once its last call finishes. */
@@ -230,7 +240,7 @@ export class BridgeClientPool {
     const existing = this.entries.get(key);
     if (existing !== undefined && existing.token === token && !existing.closeWhenIdle)
       return existing;
-    if (existing !== undefined) await this.drop(key);
+    if (existing !== undefined) await this.drop(key, existing);
 
     const inFlight = this.pending.get(key);
     if (inFlight !== undefined) {
@@ -249,7 +259,7 @@ export class BridgeClientPool {
         timeoutMs: this.options.timeoutMs,
       });
       await client.connect();
-      const entry: PoolEntry = { client, token, inFlight: 0, closeWhenIdle: false };
+      const entry: PoolEntry = { client, token, inFlight: 0, closeWhenIdle: false, retired: false };
       this.entries.set(key, entry);
       return entry;
     })();
@@ -261,10 +271,12 @@ export class BridgeClientPool {
     }
   }
 
-  private async drop(key: string): Promise<void> {
+  /** Retire one entry. A newer client under the same key is left alone. */
+  private async drop(key: string, expected: PoolEntry): Promise<void> {
     const entry = this.entries.get(key);
-    if (entry === undefined) return;
+    if (entry !== expected) return;
     this.entries.delete(key);
+    entry.retired = true;
     // Concurrent calls still hold this client; close it when the last one
     // returns rather than pulling the transport out from under them.
     if (entry.inFlight > 0) {

@@ -139,15 +139,37 @@ function isTextMimeType(value: unknown): boolean {
   );
 }
 
+/**
+ * A download carries no MIME type, but the local tool promises decoded text for
+ * text files. UTF-8 without NUL or control bytes is text; anything else stays
+ * base64. A PDF or an Office archive fails this test within the first block.
+ */
+function looksLikeText(bytes: Buffer): boolean {
+  if (bytes.length === 0) return true;
+  const sample = bytes.subarray(0, 8192);
+  if (sample.includes(0)) return false;
+  for (const byte of sample) {
+    if (byte < 9 || (byte > 13 && byte < 32)) return false;
+  }
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(sample);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function downloadResult(raw: unknown, args: Record<string, unknown>): Promise<unknown> {
   // `download_file_content` base64-encodes every payload, including a text
-  // export. Decode first; only the returned representation depends on the MIME
-  // type.
+  // export. Decode first; only the returned representation depends on the
+  // MIME type, or on the bytes when a download has no MIME type.
   const payload = decodeDownload(raw);
   if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
     return saveTo(args.saveToPath, payload.bytes);
   }
-  if (isTextMimeType(args.mimeType) && payload.binary) {
+  const textual =
+    typeof args.mimeType === "string" ? isTextMimeType(args.mimeType) : looksLikeText(payload.bytes);
+  if (payload.binary && textual) {
     return { data: payload.bytes.toString("utf8"), binary: false };
   }
   return {

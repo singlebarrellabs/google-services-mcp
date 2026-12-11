@@ -131,8 +131,7 @@ describe("bridged Tasks and Contacts calls", () => {
     expect(started.calls[0]?.args).toEqual({});
     expect(started.calls[0]?.authHeader).toBe(`Bearer ${TOKEN}`);
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      taskLists: [{ id: "~default", title: "My Tasks" }],
-      hasMoreItems: false,
+      items: [{ id: "~default", title: "My Tasks" }],
     });
   });
 
@@ -171,7 +170,7 @@ describe("bridged Tasks and Contacts calls", () => {
       pageToken: "p1",
     });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      tasks: [{ id: "t1", title: "Ship it" }],
+      items: [{ id: "t1", title: "Ship it" }],
       nextPageToken: "p2",
     });
   });
@@ -198,8 +197,8 @@ describe("bridged Tasks and Contacts calls", () => {
 
     expect(started.calls[0]?.name).toBe("search_contacts");
     expect(started.calls[0]?.args).toEqual({ query: "ada", maxResults: 25 });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      results: [{ name: "Ada Lovelace", email: "ada@example.com" }],
-    });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
+      { name: "Ada Lovelace", emails: ["ada@example.com"], phones: [] },
+    ]);
   });
 });

@@ -269,15 +269,25 @@ describe("gmail read end-to-end", () => {
       {
         name: "list_filters",
         inputSchema: { pageSize: z.number().optional(), pageToken: z.string().optional() },
-        handler: () => jsonResult({ filters: [{ id: "f1" }], nextPageToken: "f2" }),
+        handler: () => jsonResult({ filters: [{ id: "f1" }] }),
       },
     ]);
 
     expect(mock?.calls[0]?.name).toBe("list_filters");
     expect(mock?.calls[0]?.args).toEqual({ pageSize: 50 });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      filters: [{ id: "f1" }],
-      nextPageToken: "f2",
-    });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([{ id: "f1" }]);
+  });
+
+  it("refuses a truncated filter page the local schema cannot continue", async () => {
+    const result = await bridge("google_gmail_filters_list", {}, [
+      {
+        name: "list_filters",
+        inputSchema: { pageSize: z.number().optional(), pageToken: z.string().optional() },
+        handler: () => jsonResult({ filters: [{ id: "f1" }], nextPageToken: "f2" }),
+      },
+    ]);
+
+    expect(result.content[0]?.text).toMatch(/^Error: /);
+    expect(result.content[0]?.text).toMatch(/pageToken/);
   });
 });

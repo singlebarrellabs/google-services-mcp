@@ -181,14 +181,18 @@ Every tool that lists many items returns one page in a fixed shape:
 ```
 
 `nextPageToken` is present only when another page exists. Pass it back as
-`pageToken` to fetch that page; when it is absent you have everything. Nothing
-is truncated silently: a full page always comes with the token for the next
-one. In `--mode google-mcp` a page size above what the upstream tool accepts is
-refused with an error naming the cap, never silently clamped; where Google
+`pageToken` to fetch that page; when it is absent you have everything.
+
+A few list tools return a bare array instead, matching their REST shape and
+having no pagination: Gmail labels and filters, and Contacts search. Contacts
+search is capped at 25 results, the same cap the REST tool has.
+
+In `--mode google-mcp`, a page size above what the upstream tool accepts is
+refused with an error naming the cap, never silently clamped. Where Google
 returns no continuation token and the cap is below the local default, the tool
-is not bridged at all. `google_tasks_list_lists` is the exception in the other
-direction: it returns every list in one response and reports `hasMoreItems`,
-which the local tool surfaces as-is.
+is not bridged at all. `google_tasks_list_lists` returns `{items}`: Google
+sends every list in one response with a `hasMoreItems` flag, and the tool
+errors if that flag is set rather than returning a short list.
 
 ## Local file I/O
 

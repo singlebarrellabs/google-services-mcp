@@ -156,7 +156,18 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     googleTool: "list_filters",
     readOnly: true,
     // The local tool takes no page size; ask for the measured maximum so the
-    // fewest filters are hidden behind the upstream default of 20.
+    // fewest filters are hidden behind the upstream default of 20. It also has
+    // no pageToken argument, so a truncated page is refused rather than
+    // returned with a token the caller cannot use.
     mapArgs: () => ({ pageSize: MAX_PAGE_SIZE }),
+    mapResult: (raw) => {
+      if (isRecord(raw) && typeof raw.nextPageToken === "string") {
+        throw new Error(
+          `Google returned more than ${MAX_PAGE_SIZE} filters; google_gmail_filters_list has no pageToken argument. Use --mode rest or the Gmail UI to see the rest.`,
+        );
+      }
+      if (isRecord(raw) && Array.isArray(raw.filters)) return raw.filters;
+      return raw;
+    },
   },
 ];

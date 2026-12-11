@@ -41,6 +41,15 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
       }
       return {};
     },
+    mapResult: (raw) => {
+      const record = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+      if (record.hasMoreItems === true) {
+        throw new Error(
+          "Google reports more task lists than one response carries and offers no page token, so google_tasks_list_lists would be incomplete. Use --mode rest to read them all.",
+        );
+      }
+      return { items: Array.isArray(record.taskLists) ? record.taskLists : [] };
+    },
   },
   {
     localName: "google_tasks_list",
@@ -62,6 +71,13 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
       const pageToken = optionalString(args, "pageToken");
       if (pageToken !== undefined) mapped.pageToken = pageToken;
       return mapped;
+    },
+    mapResult: (raw) => {
+      const record = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+      const items = Array.isArray(record.tasks) ? record.tasks : [];
+      const page: Record<string, unknown> = { items };
+      if (typeof record.nextPageToken === "string") page.nextPageToken = record.nextPageToken;
+      return page;
     },
   },
 ];
