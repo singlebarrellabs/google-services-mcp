@@ -53,6 +53,12 @@ Scope surfaces (133 tools): Gmail 28, Drive 15, Calendar 12, Sheets 13, Slides
   not deliver the single mode it is meant to become. Routing ships only when an
   adapter has passed a live value-level audit (item sets, order, ids, values),
   never a key-name check.
+- **D9.** Google's surface wins conflicts. When a new Google MCP tool covers a
+  function we serve only over REST, it becomes the preferred backend: add an
+  adapter, run the value-level audit, and route it in `auto`. REST remains only
+  for arguments or data the MCP tool cannot reproduce. A conflicting Google
+  tool replaces our backend, never our tool name, so the client surface stays
+  stable.
 
 ## Phase 0 — Baseline (done 2026-12-10)
 

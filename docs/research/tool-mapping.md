@@ -1,5 +1,9 @@
 # Tool mapping: this server → Google Workspace MCP
 
+Policy (D9): Google's surface wins conflicts. A Google MCP tool that covers a
+tool we serve over REST is adopted as that tool's backend once a value-level
+audit passes. Our tool name and arguments stay; only the backend changes.
+
 Draft for Phase 5 (B-3). Written 2026-11-27, before any bridge code.
 
 Sources: local tool registry (`src/tools/index.ts`, 133 tools) and live
