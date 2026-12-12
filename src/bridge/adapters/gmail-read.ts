@@ -106,7 +106,9 @@ function listPage(raw: unknown, itemsKey: string, tool: string): Args {
 /**
  * The local tool returns a bare array of `{id, name, type, ...}`; upstream
  * wraps it in `labels` and names the identifier `labelId` and the kind
- * `labelType`. Project back so a caller cannot tell which backend answered.
+ * `labelType`. Project back to the local names. The list itself is not
+ * equivalent: upstream omits the legacy `YELLOW_STAR` system label, which is
+ * why this adapter stays `partial`.
  */
 function labelList(raw: unknown): unknown {
   return arrayAt(raw, "labels", "list_labels").map((label) => {
@@ -173,7 +175,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "list_labels",
     readOnly: true,
-    parity: "exact",
+    parity: "partial",
     mapArgs: () => ({}),
     mapResult: labelList,
   },

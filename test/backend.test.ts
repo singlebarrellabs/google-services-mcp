@@ -53,6 +53,15 @@ describe("backendFor", () => {
     }
   });
 
+  it("routes exactly the three adapters that match REST today", () => {
+    const routed = names.filter((name) => backendFor(name, "auto", "v1self") === "google-mcp");
+    expect(routed.sort()).toEqual([
+      "google_drive_download",
+      "google_drive_get",
+      "google_drive_list_permissions",
+    ]);
+  });
+
   it("keeps a partial adapter on REST in auto mode but bridges it in google-mcp mode", () => {
     expect(backendFor("google_contacts_search", "auto", "v1")).toBe("rest");
     expect(backendFor("google_contacts_search", "google-mcp", "v1")).toBe("google-mcp");

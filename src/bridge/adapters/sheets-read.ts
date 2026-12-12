@@ -65,9 +65,8 @@ export const SheetsReadAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "get_values",
     readOnly: true,
-    parity: "exact",
+    parity: "partial",
     // get_values returns rows only; COLUMNS would need a transpose.
-    supportsArgs: (args) => args.majorDimension !== "COLUMNS",
     // `majorDimension` has no upstream counterpart. ROWS matches Google's
     // default; COLUMNS would be silently reduced, so it is refused.
     mapArgs: (args) => {

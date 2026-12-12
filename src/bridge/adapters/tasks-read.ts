@@ -38,9 +38,8 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
     domain: "tasks",
     googleTool: "list_task_lists",
     readOnly: true,
-    parity: "exact",
-    // list_task_lists takes no page token; auto serves that call from REST.
-    supportsArgs: (args) => typeof args.pageToken !== "string",
+    parity: "partial",
+
     mapArgs: (args) => {
       if (optionalString(args, "pageToken") !== undefined) {
         throw new Error(
@@ -69,14 +68,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
     domain: "tasks",
     googleTool: "list_tasks",
     readOnly: true,
-    parity: "exact",
-    // The upstream deadline filter windows a different field, and without a
-    // list id the upstream default list is unverified, so both stay on REST.
-    supportsArgs: (args) =>
-      typeof args.tasklistId === "string" &&
-      args.tasklistId.length > 0 &&
-      typeof args.dueBefore !== "string" &&
-      typeof args.dueAfter !== "string",
+    parity: "partial",
     mapArgs: (args) => {
       for (const key of ["dueBefore", "dueAfter"] as const) {
         if (optionalString(args, key) !== undefined) {
@@ -88,8 +80,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
 
       const mapped: Record<string, unknown> = {};
       const tasklistId = optionalString(args, "tasklistId");
-      // Google rejects "@default" here, so an unnamed call cannot be mirrored;
-      // supportsArgs keeps it on REST.
+      // Google rejects "@default" here, so only a named list can be sent.
       if (tasklistId !== undefined) mapped.filter = { taskListId: tasklistId };
       const pageToken = optionalString(args, "pageToken");
       if (pageToken !== undefined) mapped.pageToken = pageToken;

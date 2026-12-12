@@ -270,14 +270,17 @@ npx -y google-services-mcp serve --mode auto
 ```
 
 A call goes to Google MCP only when that cannot change the answer: the bridged
-result has the same keys as the REST one, or the same keys plus extras, and the
-arguments are ones the upstream tool honors. An argument it cannot honor takes
-the REST path, so a valid call keeps working. An upstream failure still comes
-back as an error and is never retried on REST.
+result matches the REST one (same keys, or same keys plus extras) and the call
+does not need a confirmation the client cannot render. An upstream failure
+still comes back as an error and is never retried on REST.
 
-Twelve of the 23 bridged reads meet that bar. The other eleven keep their REST
-handler in `auto` mode:
+Three of the 23 bridged reads meet that bar today: Drive get, download and
+permission listing. The other twenty keep their REST handler in `auto` mode:
 
+- `google_gmail_labels_list`: upstream omits the legacy `YELLOW_STAR` system
+  label.
+- `google_drive_list`: Google's recent-files listing returns a different set
+  from the Drive query the local tool runs.
 - Gmail message, draft and thread reads (`google_gmail_get`,
   `google_gmail_drafts_get`, `google_gmail_threads_get`,
   `google_gmail_threads_list`): Google omits the attachment `size`, the thread
@@ -286,18 +289,24 @@ handler in `auto` mode:
   page cap is 50 against the local 100.
 - `google_gmail_filters_list`: the upstream filter object does not carry the
   local `action` shape.
-- Calendar: listing returns no `isPrimary` or `accessRole`, and a single event
-  comes back in a different projection.
-- Contacts: search results carry no `resourceName` or phones.
-- `google_sheets_get` with a `range`: Google's tool returns sheet metadata only.
+- `google_calendar_list_calendars`: no `isPrimary` or `accessRole`.
+- `google_calendar_get_event`: a different projection.
+- `google_contacts_search`: no `resourceName` or phones.
+- `google_tasks_list`, `google_tasks_list_lists`: Google's list ids and the
+  REST ids differ (`~default` against an opaque id), so a chained id would read
+  the wrong list.
+- `google_docs_get`, `google_sheets_get`, `google_sheets_read`,
+  `google_slides_get`, `google_slides_get_page`, `google_drive_export`: Google
+  asks for form elicitation on many files, which this client cannot render yet.
 - `google_docs_read`: text is assembled differently, without the local line
   breaks.
 
-Routed today: Gmail labels, the five Drive reads, Docs get, Sheets read, both
-Slides reads, and both Tasks reads. `rest` stays the default for now, so an
-upgrade without a flag behaves exactly as before. `--mode google-mcp` remains
-the strict surface, where avoiding REST matters more than matching the REST
-payload.
+The elicitation-gated reads can also fail on the strict `google-mcp` surface
+for the same reason; `rest` serves them reliably until the relay lands.
+
+`rest` stays the default for now, so an upgrade without a flag behaves exactly
+as before. `--mode google-mcp` remains the strict surface, where avoiding REST
+matters more than matching the REST payload.
 
 Requirements:
 
