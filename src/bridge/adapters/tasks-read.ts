@@ -70,8 +70,12 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
     googleTool: "list_tasks",
     readOnly: true,
     parity: "exact",
-    // The upstream deadline filter windows a different field.
-    supportsArgs: (args) => typeof args.dueBefore !== "string" && typeof args.dueAfter !== "string",
+    // The upstream deadline filter windows a different field, and without a
+    // list id the upstream default list is unverified, so both stay on REST.
+    supportsArgs: (args) =>
+      typeof args.tasklistId === "string" &&
+      typeof args.dueBefore !== "string" &&
+      typeof args.dueAfter !== "string",
     mapArgs: (args) => {
       for (const key of ["dueBefore", "dueAfter"] as const) {
         if (optionalString(args, key) !== undefined) {
@@ -84,7 +88,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
       const mapped: Record<string, unknown> = {};
       const tasklistId = optionalString(args, "tasklistId");
       // Google rejects "@default" here, so an unnamed call cannot be mirrored;
-      // supportsArgs sends it to REST instead.
+      // supportsArgs keeps it on REST.
       if (tasklistId !== undefined) mapped.filter = { taskListId: tasklistId };
       const pageToken = optionalString(args, "pageToken");
       if (pageToken !== undefined) mapped.pageToken = pageToken;

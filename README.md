@@ -278,8 +278,10 @@ back as an error and is never retried on REST.
 Twelve of the 23 bridged reads meet that bar. The other eleven keep their REST
 handler in `auto` mode:
 
-- Gmail message and thread reads: Google omits the attachment `size`, the
-  thread `historyId`, and thread snippets.
+- Gmail message, draft and thread reads (`google_gmail_get`,
+  `google_gmail_drafts_get`, `google_gmail_threads_get`,
+  `google_gmail_threads_list`): Google omits the attachment `size`, the thread
+  `historyId`, and thread snippets.
 - `google_gmail_drafts_list`: the upstream item shape is unmeasured, and the
   page cap is 50 against the local 100.
 - `google_gmail_filters_list`: the upstream filter object does not carry the

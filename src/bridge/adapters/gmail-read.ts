@@ -156,8 +156,6 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     readOnly: true,
     // The upstream item shape was never measured with a non-empty mailbox.
     parity: "partial",
-    // Above 50 the adapter refuses rather than truncating, so auto uses REST.
-    supportsArgs: (args) => typeof args.maxResults !== "number" || args.maxResults <= MAX_PAGE_SIZE,
     mapArgs: draftListArgs,
     mapResult: (raw) => listPage(raw, "drafts", "list_drafts"),
   },
