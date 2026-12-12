@@ -263,26 +263,27 @@ bridged tool refuses an argument it cannot honor instead of dropping it.
 ### Routed mode (Google MCP where it fits, REST for the rest)
 
 `--mode auto` is the shape the server is moving to. Every tool stays
-registered, and each call goes to the backend that can serve it: a tool with a
-bridge adapter goes to Google's MCP endpoint, everything else — writes, and the
-reads Google answers differently — keeps its Workspace REST handler.
+registered, and each call goes to the backend that can serve it.
 
 ```bash
 npx -y google-services-mcp serve --mode auto
 ```
 
-Nothing switches silently. A tool with no adapter is served from REST, a tool
-with an adapter is served from Google MCP, and an adapter failure comes back as
-an error instead of being retried on REST.
+A call goes to Google MCP only when that cannot change the answer: the bridged
+result has the same keys as the REST one, or the same keys plus extras, and the
+arguments are ones the upstream tool honors. An argument it cannot honor takes
+the REST path, so a valid call keeps working. An upstream failure still comes
+back as an error and is never retried on REST.
 
-A tool moves to Google MCP only when the bridged result can stand in for the
-REST one: the same keys, or the same keys plus extras. Ten of the 23 bridged
-reads do not meet that bar yet and keep their REST handler in `auto` mode:
+Twelve of the 23 bridged reads meet that bar. The other eleven keep their REST
+handler in `auto` mode:
 
 - Gmail message and thread reads: Google omits the attachment `size`, the
   thread `historyId`, and thread snippets.
-- Gmail filters: the upstream filter object does not carry the local `action`
-  shape.
+- `google_gmail_drafts_list`: the upstream item shape is unmeasured, and the
+  page cap is 50 against the local 100.
+- `google_gmail_filters_list`: the upstream filter object does not carry the
+  local `action` shape.
 - Calendar: listing returns no `isPrimary` or `accessRole`, and a single event
   comes back in a different projection.
 - Contacts: search results carry no `resourceName` or phones.
@@ -290,12 +291,11 @@ reads do not meet that bar yet and keep their REST handler in `auto` mode:
 - `google_docs_read`: text is assembled differently, without the local line
   breaks.
 
-`--mode google-mcp` remains the strict surface, where avoiding REST matters
-more than matching the REST payload.
-
-`rest` remains the default for now, so an upgrade without a flag behaves
-exactly as before. `google-mcp` stays available as the strict surface for a
-host that must not touch REST at all.
+Routed today: Gmail labels, the five Drive reads, Docs get, Sheets read, both
+Slides reads, and both Tasks reads. `rest` stays the default for now, so an
+upgrade without a flag behaves exactly as before. `--mode google-mcp` remains
+the strict surface, where avoiding REST matters more than matching the REST
+payload.
 
 Requirements:
 

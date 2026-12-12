@@ -25,6 +25,12 @@ export interface BridgedToolAdapter {
    * this field, because its purpose is to avoid REST entirely.
    */
   parity: "exact" | "additive" | "partial";
+  /**
+   * False when this call uses an argument the upstream tool cannot honor. Auto
+   * mode then serves it from REST instead of failing; the strict `google-mcp`
+   * surface still calls the adapter, whose error message explains the gap.
+   */
+  supportsArgs?: (args: Record<string, unknown>) => boolean;
   mapArgs: (args: Record<string, unknown>) => Record<string, unknown>;
   mapResult?: (raw: unknown, args: Record<string, unknown>) => unknown | Promise<unknown>;
 }

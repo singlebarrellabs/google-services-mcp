@@ -218,6 +218,66 @@ describe("google-mcp dispatch", () => {
     }
   });
 
+  it("auto mode sends an unsupported argument to REST instead of failing", async () => {
+    mock = await startMockGoogleMcp({ expectedToken: "token", tools: [] });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });
+    registerBridgeAdapter(
+      adapter({
+        localName: "google_gmail_drafts_list",
+        googleTool: "list_drafts",
+        parity: "exact",
+        supportsArgs: (args) => typeof args.maxResults !== "number" || args.maxResults <= 50,
+      }),
+    );
+
+    mocks.getClient.mockRejectedValue(new Error("rest path reached"));
+    const { client } = await listRegistered({ mode: "auto", mcpVariant: "v1self" });
+    try {
+      const bridged = await client.callTool({
+        name: "google_gmail_drafts_list",
+        arguments: { maxResults: 10 },
+      });
+      expect((bridged.content as { type: string; text: string }[])[0]?.text).toContain("Error");
+
+      const refused = await client.callTool({
+        name: "google_gmail_drafts_list",
+        arguments: { maxResults: 100 },
+      });
+      const text = (refused.content as { type: string; text: string }[])[0]?.text ?? "";
+      expect(text).toContain("rest path reached");
+      expect(mock.calls).toHaveLength(1);
+    } finally {
+      mocks.getClient.mockReset();
+      await client.close();
+    }
+  });
+
+  it("never sends an unsupported argument to REST on the strict surface", async () => {
+    mock = await startMockGoogleMcp({ expectedToken: "token", tools: [] });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });
+    registerBridgeAdapter(
+      adapter({
+        localName: "google_gmail_drafts_list",
+        googleTool: "list_drafts",
+        parity: "exact",
+        supportsArgs: () => false,
+      }),
+    );
+
+    mocks.getClient.mockReset();
+    const { client } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1self" });
+    try {
+      const result = await client.callTool({
+        name: "google_gmail_drafts_list",
+        arguments: {},
+      });
+      expect((result.content as { type: string; text: string }[])[0]?.text).toContain("Error");
+      expect(mocks.getClient).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
+    }
+  });
+
   it("auto mode serves an adapterless tool from REST, not the bridge", async () => {
     mock = await startMockGoogleMcp({ expectedToken: "token", tools: [] });
     process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });

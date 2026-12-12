@@ -38,9 +38,10 @@ equivalently. Each tool has one status:
 In `auto` mode every tool stays registered and the status below also names the
 backend, with one rule on top: a `bridged-read` tool moves to Google MCP only
 when its bridged result matches the REST one, or adds keys without dropping
-them. Thirteen of the 23 meet that bar. The other ten (`google_gmail_get`,
-`google_gmail_threads_get`, `google_gmail_threads_list`,
-`google_gmail_drafts_get`, `google_gmail_filters_list`,
+them, and only for arguments the upstream tool honors. Twelve of the 23 meet
+that bar. The other eleven (`google_gmail_get`, `google_gmail_threads_get`,
+`google_gmail_threads_list`, `google_gmail_drafts_get`,
+`google_gmail_drafts_list`, `google_gmail_filters_list`,
 `google_calendar_list_calendars`, `google_calendar_get_event`,
 `google_contacts_search`, `google_sheets_get` with a `range`, and
 `google_docs_read`) keep their REST handler there, because the upstream tool

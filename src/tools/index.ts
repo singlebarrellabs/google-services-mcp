@@ -251,7 +251,10 @@ export function registerTools(
       return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
         name,
         definition,
-        (args: Record<string, unknown>) => executeBridgedTool(adapter, args ?? {}, bridgeDeps),
+        (args: Record<string, unknown>) =>
+          mode === "auto" && adapter.supportsArgs !== undefined && !adapter.supportsArgs(args ?? {})
+            ? (handler as (a: Record<string, unknown>) => unknown)(args ?? {})
+            : executeBridgedTool(adapter, args ?? {}, bridgeDeps),
       );
     }
 
