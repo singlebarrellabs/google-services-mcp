@@ -74,6 +74,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
     // list id the upstream default list is unverified, so both stay on REST.
     supportsArgs: (args) =>
       typeof args.tasklistId === "string" &&
+      args.tasklistId.length > 0 &&
       typeof args.dueBefore !== "string" &&
       typeof args.dueAfter !== "string",
     mapArgs: (args) => {

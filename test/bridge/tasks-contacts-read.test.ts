@@ -48,6 +48,7 @@ describe("Tasks read adapters", () => {
 
   it("leaves an unnamed or deadline-filtered call to REST in auto mode", () => {
     expect(tasksList.supportsArgs?.({ account: "work" })).toBe(false);
+    expect(tasksList.supportsArgs?.({ account: "work", tasklistId: "" })).toBe(false);
     expect(tasksList.supportsArgs?.({ account: "work", tasklistId: "list-1" })).toBe(true);
     expect(tasksList.supportsArgs?.({ tasklistId: "list-1", dueBefore: "2026-12-31" })).toBe(false);
   });
