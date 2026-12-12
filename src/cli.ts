@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { auditEndpoints, formatAudit } from "./audit.js";
 import { authManager } from "./auth/manager.js";
 
 export interface CliResult {
@@ -34,6 +35,7 @@ Usage:
   google-services-mcp remove <name>   Remove an account
   google-services-mcp set-default <name>  Set the default account
   google-services-mcp status          Show config, accounts and token health
+  google-services-mcp audit           Diff Google's live tools against the adapters
   google-services-mcp --version       Print version
   google-services-mcp --help          Show this help
 
@@ -109,6 +111,18 @@ export async function dispatchCommand(args: string[]): Promise<CliResult> {
       const removed = await authManager.removeAccount(name);
       if (!removed) return { exitCode: 1, output: `No account named "${name}" was found.\n` };
       return { exitCode: 0, output: `Removed account "${name}".\n` };
+    }
+    case "audit": {
+      try {
+        const report = await auditEndpoints();
+        const broken = report.endpoints.some((endpoint) => endpoint.missing.length > 0);
+        return { exitCode: broken ? 1 : 0, output: formatAudit(report) };
+      } catch (error) {
+        return {
+          exitCode: 1,
+          output: `Error: ${error instanceof Error ? error.message : String(error)}\n`,
+        };
+      }
     }
     case "set-default": {
       const name = rest[0];
