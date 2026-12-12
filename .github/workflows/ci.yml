@@ -43,8 +43,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     concurrency:
-      # head_ref only on pull_request: main pushes never cancel each other.
-      group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+      # The PR number is set only on pull_request events: main pushes never
+      # cancel each other. It is unique per PR, unlike head_ref, which two
+      # forks can share.
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
