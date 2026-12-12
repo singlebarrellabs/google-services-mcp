@@ -304,6 +304,10 @@ permission listing. The other twenty keep their REST handler in `auto` mode:
 The elicitation-gated reads can also fail on the strict `google-mcp` surface
 for the same reason; `rest` serves them reliably until the relay lands.
 
+When Google publishes an MCP tool that covers one of the REST-served reads, it
+becomes the preferred backend: the tool keeps its name, the backend moves, and
+the same audit decides when that happens.
+
 `rest` stays the default for now, so an upgrade without a flag behaves exactly
 as before. `--mode google-mcp` remains the strict surface, where avoiding REST
 matters more than matching the REST payload.

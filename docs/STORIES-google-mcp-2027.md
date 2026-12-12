@@ -825,6 +825,8 @@ Design spec:
   order, ids and values. CI cannot run it (live credentials), so it is a script
   run before an adapter's parity changes.
 - No fallback: an MCP failure returns that error and never retries on REST.
+- Conflicts resolve toward Google: when a new Google MCP tool covers a
+  REST-only tool, it is adopted as the backend once the audit passes (D9).
 - `docs/TOOLS.md` and README name the routed set and every partial reason.
 
 Acceptance criteria:
@@ -851,7 +853,8 @@ Steps:
 
 1. Re-run unauthenticated `tools/list` on all 10 Google MCP endpoints and diff
    against `docs/research/google-mcp-spike.md` and `src/bridge/adapters/*`
-   (mitigates risk K-7).
+   (mitigates risk K-7). Any new tool that overlaps a REST-only tool gets an
+   adapter and a value-level audit before this release (D9).
 2. Check Google Workspace release notes for: (a) any new MCP endpoints (Forms,
    Admin SDK), (b) tier changes, (c) changes to the 2027-02-01 deadline. Update
    "Last reviewed against Google Workspace API policy" date in both repos.
