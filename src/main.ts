@@ -50,7 +50,7 @@ async function main(): Promise<void> {
     }
 
     const bridgePool =
-      options.mode === "google-mcp"
+      options.mode !== "rest"
         ? new BridgeClientPool({
             getAccessToken: (name, tokenOptions) => authManager.getAccessToken(name, tokenOptions),
           })

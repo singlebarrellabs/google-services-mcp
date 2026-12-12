@@ -726,8 +726,9 @@ ships first).
 ### STORY-15: Elicitation relay for `/mcp/v1` approval-gated tools
 
 - **Tier:** Flagship / standard model
-- **Blocked by:** STORY-14 merged AND STORY-04 confirming `/mcp/v1` elicitation
-  works in at least one host
+- **Blocked by:** STORY-14 merged. A host that advertises elicitation is now
+  available: opencode 2.5.1 carries the `elicitation/create` schemas. The live
+  call below still has to confirm it end to end.
 - **Files to touch:**
   - Edit `src/bridge/client.ts`
   - Edit `src/server.ts` / `src/bridge/adapter.ts`
@@ -752,6 +753,8 @@ Acceptance criteria:
 
 - Mock server test triggers `elicitation/create` mid-tool-call; tests verify
   accept, decline, cancel, and unsupported-host fast-fail.
+- Live: one approval-gated read through opencode shows the prompt and returns
+  the decision the user made.
 - `npm run check` passes.
 
 ### STORY-16: Bridge write adapters (direct and `batchUpdate` composites)
@@ -782,6 +785,8 @@ Safety rules:
 - Never silently downgrade permanent-delete tools (`google_gmail_delete`,
   `google_drive_delete`) to `trash_*` unless explicitly opted in; leave them
   out of `google-mcp` mode (D4).
+- Declare `parity` for every write adapter and do not route it until the audit
+  passes. A write that changes the answer silently is worse than a read.
 - Re-run unauthenticated `tools/list` on every target endpoint before coding
   each batch.
 
@@ -791,49 +796,47 @@ Acceptance criteria:
 - `v1` registers elicitation-gated writes; `v1self` omits them explicitly.
 - `npm run check` passes.
 
-### STORY-22: Single mode with per-tool routing
+### STORY-22: Opt-in routed mode behind a parity gate
 
 - **Tier:** Flagship / standard model
-- **Blocked by:** STORY-14 merged (independent of STORY-15 and STORY-16)
+- **Blocked by:** STORY-14 merged. The routed set grows as STORY-15 and the
+  parity audit land; it does not wait for them to ship.
 - **Files to touch:**
-  - Edit `src/mode.ts`
-  - Edit `src/tools/index.ts` (registration gate becomes a routing table)
-  - Edit `src/server.ts` and `src/cli.ts` (`--mode` gains the new default)
-  - Create `test/tools/routing.test.ts`
-  - Update `docs/TOOLS.md` with the backend per tool
+  - Edit `src/mode.ts`, `src/backend.ts`, `src/tools/index.ts`
+  - Edit `src/bridge/adapters/*-read.ts` (the `parity` field)
+  - Create `test/backend.test.ts`
+  - Update `README.md` and `docs/TOOLS.md` with the routed set and reasons
 
-Goal: one server mode. Register the full tool surface and route each call by
-adapter presence: a tool with an adapter goes to Google MCP, every other tool
-goes to the existing googleapis client. Tool names and output shapes do not
-change, so a client sees the same surface it sees in `rest` today.
+Goal: one surface, opt-in at first. `--mode auto` registers all 134 tools and
+sends a call to Google MCP only when its adapter is proved to return the same
+answer as the REST tool. `rest` stays the default and `google-mcp` stays the
+strict surface.
 
 Design spec:
 
-- `--mode auto` becomes the default. `rest` and `google-mcp` stay as narrower
-  overrides until they can be removed.
-- The routing table is derived from the adapter registry, not from a second
-  hand-written list. A startup assertion fails if a registered tool appears in
-  both sets or in neither.
-- No fallback: if the Google MCP call fails, the tool returns that error and
-  never retries on REST. A silent fallback would move an agent call back onto
-  the surface it was routed away from.
-- The five reads Google answers differently stay on REST with their current
-  output: `google_gmail_list`, `google_calendar_list_events`,
-  `google_calendar_free_busy`, `google_contacts_get`, `google_contacts_list`.
-- Tool descriptions and `docs/TOOLS.md` name the backend, so a REST-served tool
-  is disclosed as non-compliant for agent use (D4).
+- Auto is a flag, not a default. The default flips only when the routed set is
+  agreed; a partial set does not deliver the single mode it is meant to become.
+- An adapter declares `parity`: `exact` (same keys and values), `additive`
+  (same plus extra keys), or `partial` (missing or renamed key, different ids,
+  a different item set or order, or a confirmation gate). Auto routes exact and
+  additive only.
+- Parity is established by a local audit, not by inspecting key names. The
+  audit compares real REST and MCP responses for the same call: item sets,
+  order, ids and values. CI cannot run it (live credentials), so it is a script
+  run before an adapter's parity changes.
+- No fallback: an MCP failure returns that error and never retries on REST.
+- `docs/TOOLS.md` and README name the routed set and every partial reason.
 
 Acceptance criteria:
 
-- 134 tools registered, the same count as `--mode rest`, each carrying a
-  backend label.
-- A unit test proves the routing table has no gap and no overlap, that an
-  adapterless tool dispatches to REST, and that an adapted tool dispatches to
-  the bridge.
-- A bridge failure surfaces as an error; a test asserts no REST call happens.
+- 134 tools in auto, same names and count as `rest`; the default stays `rest`.
+- A test pins the routed list, so a parity change is a deliberate edit that
+  also updates the docs.
+- A test proves a partial adapter takes REST, an exact or additive one takes the
+  bridge, and a bridge failure never reaches a REST handler.
 - `npm run check` passes.
-- Live smoke in one session: `google_gmail_labels_list` (Google MCP) and
-  `google_calendar_list_events` (REST) both succeed.
+- Live: one routed read and one REST-served read both return data in one
+  session.
 
 ### STORY-17: Pre-2027-02-01 policy re-check and bridge release
 
@@ -855,6 +858,8 @@ Steps:
 3. Open PR, verify CI green, smoke-test `@beta` via `npx -y
    google-services-mcp@beta serve --mode google-mcp`, obtain user merge
    approval, merge, and verify trusted-publishing release notes.
+4. Name the routed tools and the REST-served ones, with their reasons, in both
+   the release notes and `docs/TOOLS.md`.
 
 Acceptance criteria:
 

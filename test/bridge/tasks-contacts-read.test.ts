@@ -170,7 +170,7 @@ describe("bridged Tasks and Contacts calls", () => {
       pageToken: "p1",
     });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      items: [{ id: "t1", title: "Ship it" }],
+      items: [{ id: "t1", title: "Ship it", status: "needsAction" }],
       nextPageToken: "p2",
     });
   });

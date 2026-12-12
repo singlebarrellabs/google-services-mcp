@@ -25,7 +25,7 @@
 // dropping a filter the caller asked for.
 
 import type { BridgedToolAdapter } from "../adapter.js";
-import { arrayAt, recordFrom } from "./wire-shape.js";
+import { arrayAt, compact, recordFrom } from "./wire-shape.js";
 
 function optionalString(args: Record<string, unknown>, key: string): string | undefined {
   const value = args[key];
@@ -38,6 +38,8 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
     domain: "tasks",
     googleTool: "list_task_lists",
     readOnly: true,
+    parity: "partial",
+
     mapArgs: (args) => {
       if (optionalString(args, "pageToken") !== undefined) {
         throw new Error(
@@ -53,7 +55,12 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
           "Google reports more task lists than one response carries and offers no page token, so google_tasks_list_lists would be incomplete. Use --mode rest to read them all.",
         );
       }
-      return { items: arrayAt(raw, "taskLists", "list_task_lists") };
+      return {
+        items: arrayAt(raw, "taskLists", "list_task_lists").map((list) => {
+          const record = recordFrom(list);
+          return compact({ id: record.id, title: record.title });
+        }),
+      };
     },
   },
   {
@@ -61,6 +68,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
     domain: "tasks",
     googleTool: "list_tasks",
     readOnly: true,
+    parity: "partial",
     mapArgs: (args) => {
       for (const key of ["dueBefore", "dueAfter"] as const) {
         if (optionalString(args, key) !== undefined) {
@@ -72,6 +80,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
 
       const mapped: Record<string, unknown> = {};
       const tasklistId = optionalString(args, "tasklistId");
+      // Google rejects "@default" here, so only a named list can be sent.
       if (tasklistId !== undefined) mapped.filter = { taskListId: tasklistId };
       const pageToken = optionalString(args, "pageToken");
       if (pageToken !== undefined) mapped.pageToken = pageToken;
@@ -79,7 +88,23 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
     },
     mapResult: (raw) => {
       const record = recordFrom(raw);
-      const page: Record<string, unknown> = { items: arrayAt(raw, "tasks", "list_tasks") };
+      const page: Record<string, unknown> = {
+        items: arrayAt(raw, "tasks", "list_tasks").map((task) => {
+          const taskRecord = recordFrom(task);
+          return compact({
+            id: taskRecord.id,
+            title: taskRecord.title,
+            // The local tool reports status; upstream reports a boolean.
+            status: taskRecord.completed === true ? "completed" : "needsAction",
+            notes:
+              typeof taskRecord.description === "string" && taskRecord.description.length > 0
+                ? taskRecord.description
+                : undefined,
+            due: taskRecord.due,
+            parent: taskRecord.parent,
+          });
+        }),
+      };
       if (typeof record.nextPageToken === "string") page.nextPageToken = record.nextPageToken;
       return page;
     },

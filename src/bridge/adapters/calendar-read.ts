@@ -62,6 +62,7 @@ export const CalendarReadAdapters: BridgedToolAdapter[] = [
     domain: "calendar",
     googleTool: "list_calendars",
     readOnly: true,
+    parity: "partial",
     mapArgs: listCalendarsArgs,
     mapResult: (raw) => listPage(raw, "calendars"),
   },
@@ -70,6 +71,7 @@ export const CalendarReadAdapters: BridgedToolAdapter[] = [
     domain: "calendar",
     googleTool: "get_event",
     readOnly: true,
+    parity: "partial",
     mapArgs: getEventArgs,
   },
 ];

@@ -281,6 +281,7 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
         ? "search_files"
         : "list_recent_files",
     readOnly: true,
+    parity: "partial",
     mapArgs: (args) =>
       compact({
         query: typeof args.query === "string" && args.query.length > 0 ? args.query : undefined,
@@ -300,6 +301,7 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     domain: "drive",
     googleTool: "get_file_metadata",
     readOnly: true,
+    parity: "additive",
     mapArgs: (args) => compact({ fileId: args.fileId }),
     mapResult: (raw) => toLocalFile(filePayload(raw)),
   },
@@ -308,6 +310,7 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     domain: "drive",
     googleTool: "download_file_content",
     readOnly: true,
+    parity: "exact",
     // Upstream also accepts exportMimeType/revisionId; the local tool exposes
     // neither, so they are never sent.
     mapArgs: (args) => compact({ fileId: args.fileId }),
@@ -318,6 +321,7 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     domain: "drive",
     googleTool: "get_file_permissions",
     readOnly: true,
+    parity: "additive",
     mapArgs: (args) => compact({ fileId: args.fileId }),
     mapResult: (raw) => permissionsFrom(raw),
   },
@@ -330,6 +334,7 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     // honored rather than dropped.
     googleTool: "download_file_content",
     readOnly: true,
+    parity: "partial",
     mapArgs: (args) => compact({ fileId: args.fileId, exportMimeType: args.mimeType }),
     mapResult: downloadResult,
   },

@@ -15,7 +15,7 @@ import { createServer } from "../src/server.js";
 describe("mode constants", () => {
   it("keeps rest as the default mode", () => {
     expect(DEFAULT_MODE).toBe("rest");
-    expect([...VALID_MODES]).toEqual(["rest", "google-mcp"]);
+    expect([...VALID_MODES]).toEqual(["rest", "auto", "google-mcp"]);
   });
 
   it("defaults google-mcp to the decision-gate variant", () => {
@@ -27,6 +27,7 @@ describe("mode constants", () => {
 describe("parseMode", () => {
   it("accepts both modes", () => {
     expect(parseMode("rest")).toBe("rest");
+    expect(parseMode("auto")).toBe("auto");
     expect(parseMode("google-mcp")).toBe("google-mcp");
   });
 
@@ -37,7 +38,7 @@ describe("parseMode", () => {
 
   it("names the bad value and lists valid modes", () => {
     expect(() => parseMode("yaml")).toThrow("Unknown mode: yaml");
-    expect(() => parseMode("yaml")).toThrow("Valid modes: rest, google-mcp");
+    expect(() => parseMode("yaml")).toThrow("Valid modes: rest, auto, google-mcp");
   });
 });
 
@@ -79,6 +80,12 @@ describe("parseServeArgs", () => {
     expect(options.mcpVariant).toBe("v1self");
   });
 
+  it("applies the v1self default in auto mode", () => {
+    const options = parseServeArgs(["--mode", "auto"]);
+    expect(options.mode).toBe("auto");
+    expect(options.mcpVariant).toBe("v1self");
+  });
+
   it("parses --mode and --services in any order", () => {
     for (const args of [
       ["--mode", "google-mcp", "--services", "gmail,calendar"],
@@ -93,6 +100,7 @@ describe("parseServeArgs", () => {
 
   it("honours an explicit variant", () => {
     expect(parseServeArgs(["--mode", "google-mcp", "--mcp-variant", "v1"]).mcpVariant).toBe("v1");
+    expect(parseServeArgs(["--mode", "auto", "--mcp-variant", "v1"]).mcpVariant).toBe("v1");
   });
 
   it("parses flags in any order and ignores case", () => {
@@ -111,7 +119,7 @@ describe("parseServeArgs", () => {
 
   it("rejects --mcp-variant in REST mode and explains its scope", () => {
     expect(() => parseServeArgs(["--mcp-variant", "v1self"])).toThrow(
-      /only applies to --mode google-mcp/,
+      /only applies to --mode auto or --mode google-mcp/,
     );
     expect(() => parseServeArgs(["--mode", "rest", "--mcp-variant", "v1"])).toThrow(/rest/);
   });
@@ -136,7 +144,9 @@ describe("parseServeArgs", () => {
   });
 
   it("lists valid choices when a value is unknown", () => {
-    expect(() => parseServeArgs(["--mode", "rest2"])).toThrow("Valid modes: rest, google-mcp");
+    expect(() => parseServeArgs(["--mode", "rest2"])).toThrow(
+      "Valid modes: rest, auto, google-mcp",
+    );
     expect(() => parseServeArgs(["--mode", "google-mcp", "--mcp-variant", "v2"])).toThrow(
       "Valid MCP variants: v1, v1self",
     );

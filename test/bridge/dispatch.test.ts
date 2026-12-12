@@ -24,6 +24,7 @@ function adapter(overrides: Partial<BridgedToolAdapter> = {}): BridgedToolAdapte
     domain: "gmail",
     googleTool: "search_threads",
     readOnly: true,
+    parity: "exact",
     mapArgs: () => ({}),
     ...overrides,
   };
@@ -144,5 +145,104 @@ describe("google-mcp dispatch", () => {
     await client.close();
     expect(names).toHaveLength(134);
     expect(names).toContain("google_gmail_send");
+  });
+
+  it("auto mode registers 134 tools and sends adapted calls to Google", async () => {
+    mock = await startMockGoogleMcp({
+      expectedToken: "token",
+      tools: [
+        {
+          name: "list_labels",
+          handler: () => ({
+            content: [{ type: "text", text: JSON.stringify({ labels: [] }) }],
+          }),
+        },
+      ],
+    });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });
+    registerBridgeAdapter(
+      adapter({
+        localName: "google_gmail_labels_list",
+        googleTool: "list_labels",
+        parity: "exact",
+      }),
+    );
+
+    mocks.getClient.mockReset();
+    const { client, names } = await listRegistered({ mode: "auto", mcpVariant: "v1self" });
+    try {
+      expect(names).toHaveLength(134);
+      expect(names).toContain("google_gmail_send");
+
+      await client.callTool({ name: "google_gmail_labels_list", arguments: {} });
+      expect(mock.calls).toHaveLength(1);
+      expect(mocks.getClient).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("auto mode reports an adapted failure without retrying on REST", async () => {
+    mock = await startMockGoogleMcp({
+      expectedToken: "token",
+      tools: [
+        {
+          name: "list_labels",
+          handler: () => {
+            throw new Error("upstream unavailable");
+          },
+        },
+      ],
+    });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });
+    registerBridgeAdapter(
+      adapter({
+        localName: "google_gmail_labels_list",
+        googleTool: "list_labels",
+        parity: "exact",
+      }),
+    );
+
+    mocks.getClient.mockReset();
+    const { client } = await listRegistered({ mode: "auto", mcpVariant: "v1self" });
+    try {
+      const result = await client.callTool({
+        name: "google_gmail_labels_list",
+        arguments: {},
+      });
+      const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
+      expect(text).toContain("Error");
+      expect(mocks.getClient).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("auto mode serves an adapterless tool from REST, not the bridge", async () => {
+    mock = await startMockGoogleMcp({ expectedToken: "token", tools: [] });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });
+    registerBridgeAdapter(
+      adapter({
+        localName: "google_gmail_labels_list",
+        googleTool: "list_labels",
+        parity: "exact",
+      }),
+    );
+
+    mocks.getClient.mockRejectedValue(new Error("rest path reached"));
+    const { client } = await listRegistered({ mode: "auto", mcpVariant: "v1self" });
+    try {
+      const result = await client.callTool({
+        name: "google_calendar_list_events",
+        arguments: {},
+      });
+      const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
+      expect(text).toContain("rest path reached");
+      expect(mocks.getClient).toHaveBeenCalled();
+      expect(mock.calls).toHaveLength(0);
+    } finally {
+      mocks.getClient.mockReset();
+      await client.close();
+    }
   });
 });
