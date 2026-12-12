@@ -35,16 +35,21 @@ Scope surfaces (133 tools): Gmail 28, Drive 15, Calendar 12, Sheets 13, Slides
 - **D2.** No bridge until a hands-on spike proves the OAuth path works.
 - **D3.** If built, the bridge starts **read-only** (39 live read-only tools),
   then adds writes in a second pass. Not a 134-tool rewrite in one go.
-- **D4.** Tools with no Google MCP equivalent keep working on REST and are
-  documented as non-compliant for agent use: Gmail attachments, send-as,
+- **D4.** Tools with no Google MCP equivalent keep their REST implementation
+  and are documented as non-compliant for agent use: Gmail attachments, send-as,
   vacation, filter update/delete, label delete; Drive share, permission delete,
   export, untrash, permanent delete; Calendar create/update/delete calendar;
   Contacts create/update/delete; creating a document, spreadsheet or
-  presentation; Forms; YouTube. They are never silently "bridged".
+  presentation; Forms; YouTube. They are never silently "bridged", and a bridge
+  error never falls back to REST.
 - **D5.** YouTube is out of scope: not a Workspace API, outside the Addendum.
 - **D6.** Admin plane gets documentation only. No code while no Google MCP
   covers those surfaces.
 - **D7.** No pricing, packaging, or customer analysis. MIT, no revenue.
+- **D8.** The end state is one mode. Every tool is registered and routed by
+  adapter presence: an adapter means Google MCP, no adapter means REST. Until
+  the routing pass ships (`STORY-22`), the two modes stay separate and `rest`
+  stays the default, so today's behavior does not change.
 
 ## Phase 0 — Baseline (done 2026-12-10)
 
