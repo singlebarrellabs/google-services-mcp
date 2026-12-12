@@ -77,6 +77,7 @@ export const DocsReadAdapters: BridgedToolAdapter[] = [
     domain: "docs",
     googleTool: "read_doc",
     readOnly: true,
+    parity: "exact",
     mapArgs: (args) => compact({ documentId: args.documentId }),
     mapResult: (raw) => documentContent(raw),
   },
@@ -88,6 +89,7 @@ export const DocsReadAdapters: BridgedToolAdapter[] = [
     // instead of being returned by Google verbatim.
     googleTool: "read_doc",
     readOnly: true,
+    parity: "partial",
     mapArgs: (args) => compact({ documentId: args.documentId }),
     mapResult: (raw) => documentText(raw),
   },

@@ -13,11 +13,15 @@ import { parseServices } from "./tool-filter.js";
 
 export type { McpVariant };
 
-export const VALID_MODES = ["rest", "google-mcp"] as const;
+export const VALID_MODES = ["rest", "auto", "google-mcp"] as const;
 
 export type ServerMode = (typeof VALID_MODES)[number];
 
-/** Pre-bridge behavior; keeping it the default is a compatibility guarantee. */
+/**
+ * Pre-bridge behavior; keeping it the default is a compatibility guarantee.
+ * `auto` routes each tool by adapter parity and stays opt-in until a live run
+ * covers the routed set on a real account.
+ */
 export const DEFAULT_MODE: ServerMode = "rest";
 
 export const VALID_MCP_VARIANTS = ["v1", "v1self"] as const satisfies readonly McpVariant[];
@@ -100,12 +104,12 @@ export function parseServeArgs(args: readonly string[] = []): ServeArgs {
 
   if (mode === "rest" && flags.mcpVariant !== undefined) {
     throw new Error(
-      "--mcp-variant only applies to --mode google-mcp: it selects Google's MCP endpoint variant and does not change --mode rest behavior. Remove --mcp-variant or pass --mode google-mcp.",
+      "--mcp-variant only applies to --mode auto or --mode google-mcp: it selects Google's MCP endpoint variant and does not change --mode rest behavior. Remove --mcp-variant or pass --mode auto.",
     );
   }
 
   let mcpVariant: McpVariant | undefined;
-  if (mode === "google-mcp") {
+  if (mode !== "rest") {
     mcpVariant =
       flags.mcpVariant === undefined ? DEFAULT_MCP_VARIANT : parseMcpVariant(flags.mcpVariant);
   }

@@ -46,6 +46,7 @@ export const SheetsReadAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "get_spreadsheet",
     readOnly: true,
+    parity: "partial",
     // The local tool reads values as well as metadata when `range` is given.
     // Google's `get_spreadsheet` returns metadata only, so a range request
     // would look satisfied and return no cells: fail closed instead.
@@ -64,6 +65,7 @@ export const SheetsReadAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "get_values",
     readOnly: true,
+    parity: "exact",
     // `majorDimension` has no upstream counterpart. ROWS matches Google's
     // default; COLUMNS would be silently reduced, so it is refused.
     mapArgs: (args) => {

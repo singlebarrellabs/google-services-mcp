@@ -149,10 +149,30 @@ describe("gmail read adapters", () => {
     });
   });
 
-  it("returns labels as the local array, not the upstream wrapper", () => {
+  it("returns labels in the local field names, not the upstream ones", () => {
     expect(
-      adapterFor("google_gmail_labels_list").mapResult?.({ labels: [{ id: "INBOX" }] }, {}),
-    ).toEqual([{ id: "INBOX" }]);
+      adapterFor("google_gmail_labels_list").mapResult?.(
+        {
+          labels: [
+            {
+              labelId: "INBOX",
+              name: "INBOX",
+              labelType: "system",
+              messagesTotal: 12,
+              messageListVisibility: "hide",
+            },
+          ],
+        },
+        {},
+      ),
+    ).toEqual([
+      {
+        id: "INBOX",
+        name: "INBOX",
+        type: "system",
+        messageListVisibility: "hide",
+      },
+    ]);
   });
 });
 
@@ -266,7 +286,7 @@ describe("gmail read end-to-end", () => {
     const result = await bridge("google_gmail_labels_list", {}, [
       {
         name: "list_labels",
-        handler: () => jsonResult({ labels: [{ id: "INBOX", name: "INBOX" }] }),
+        handler: () => jsonResult({ labels: [{ labelId: "INBOX", name: "INBOX" }] }),
       },
     ]);
 

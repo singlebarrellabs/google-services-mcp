@@ -35,6 +35,18 @@ equivalently. Each tool has one status:
 
 23 bridged, 52 planned-write, 54 rest-only, 5 local.
 
+In `auto` mode every tool stays registered and the status below also names the
+backend, with one rule on top: a `bridged-read` tool moves to Google MCP only
+when its bridged result matches the REST one, or adds keys without dropping
+them. Thirteen of the 23 meet that bar. The other ten (`google_gmail_get`,
+`google_gmail_threads_get`, `google_gmail_threads_list`,
+`google_gmail_drafts_get`, `google_gmail_filters_list`,
+`google_calendar_list_calendars`, `google_calendar_get_event`,
+`google_contacts_search`, `google_sheets_get` with a `range`, and
+`google_docs_read`) keep their REST handler there, because the upstream tool
+omits a key, renames one, or cannot honor an argument. `planned-write` and
+`rest-only` tools also stay on REST, and `local` tools run in-process.
+
 | Tool | Status |
 | --- | --- |
 | `google_gmail_get` | bridged-read |

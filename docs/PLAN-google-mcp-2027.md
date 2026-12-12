@@ -47,9 +47,10 @@ Scope surfaces (133 tools): Gmail 28, Drive 15, Calendar 12, Sheets 13, Slides
   covers those surfaces.
 - **D7.** No pricing, packaging, or customer analysis. MIT, no revenue.
 - **D8.** The end state is one mode. Every tool is registered and routed by
-  adapter presence: an adapter means Google MCP, no adapter means REST. Until
-  the routing pass ships (`STORY-22`), the two modes stay separate and `rest`
-  stays the default, so today's behavior does not change.
+  adapter presence and output parity: an adapter whose result matches the REST
+  one means Google MCP, everything else means REST. Until the routing pass
+  ships (`STORY-22`), the two modes stay separate and `rest` stays the default,
+  so today's behavior does not change.
 
 ## Phase 0 — Baseline (done 2026-12-10)
 

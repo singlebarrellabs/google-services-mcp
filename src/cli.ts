@@ -39,9 +39,11 @@ Usage:
 
 Serve options:
   --services gmail,calendar           Register only the named tool families
-  --mode rest|google-mcp              Tool backend (default: rest)
+  --mode rest|auto|google-mcp         Tool backend (default: rest)
+                                      auto sends a tool to Google MCP when its
+                                      result matches REST, and keeps REST otherwise
   --mcp-variant v1|v1self             Google MCP endpoint variant for
-                                      --mode google-mcp (default: v1self)
+                                      --mode auto or google-mcp (default: v1self)
 `;
 
 /** Parse an optional `--timeout <seconds>` flag into milliseconds. */

@@ -260,6 +260,43 @@ free/busy intervals, and contact lookup by resource name. There is no silent
 REST fallback: a tool that is not bridged is absent from `tools/list`, and a
 bridged tool refuses an argument it cannot honor instead of dropping it.
 
+### Routed mode (Google MCP where it fits, REST for the rest)
+
+`--mode auto` is the shape the server is moving to. Every tool stays
+registered, and each call goes to the backend that can serve it: a tool with a
+bridge adapter goes to Google's MCP endpoint, everything else — writes, and the
+reads Google answers differently — keeps its Workspace REST handler.
+
+```bash
+npx -y google-services-mcp serve --mode auto
+```
+
+Nothing switches silently. A tool with no adapter is served from REST, a tool
+with an adapter is served from Google MCP, and an adapter failure comes back as
+an error instead of being retried on REST.
+
+A tool moves to Google MCP only when the bridged result can stand in for the
+REST one: the same keys, or the same keys plus extras. Ten of the 23 bridged
+reads do not meet that bar yet and keep their REST handler in `auto` mode:
+
+- Gmail message and thread reads: Google omits the attachment `size`, the
+  thread `historyId`, and thread snippets.
+- Gmail filters: the upstream filter object does not carry the local `action`
+  shape.
+- Calendar: listing returns no `isPrimary` or `accessRole`, and a single event
+  comes back in a different projection.
+- Contacts: search results carry no `resourceName` or phones.
+- `google_sheets_get` with a `range`: Google's tool returns sheet metadata only.
+- `google_docs_read`: text is assembled differently, without the local line
+  breaks.
+
+`--mode google-mcp` remains the strict surface, where avoiding REST matters
+more than matching the REST payload.
+
+`rest` remains the default for now, so an upgrade without a flag behaves
+exactly as before. `google-mcp` stays available as the strict surface for a
+host that must not touch REST at all.
+
 Requirements:
 
 - Enable each product's MCP API in your Cloud project (`gmailmcp`,

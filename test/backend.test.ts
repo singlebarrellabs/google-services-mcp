@@ -1,0 +1,95 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { backendFor, type ToolBackend } from "../src/backend.js";
+import { registerAllBridgeAdapters } from "../src/bridge/adapters/index.js";
+import {
+  getBridgedAdapter,
+  listBridgedToolNames,
+  resetBridgeRegistry,
+} from "../src/bridge/registry.js";
+import { registerTools } from "../src/tools/index.js";
+
+/** Records registrations without running a handler or opening a transport. */
+class RecordingServer {
+  readonly names: string[] = [];
+  readonly handlers = new Map<string, unknown>();
+
+  registerTool(name: string, _definition: unknown, handler: unknown): undefined {
+    this.names.push(name);
+    this.handlers.set(name, handler);
+    return undefined;
+  }
+}
+
+function restToolNames(): string[] {
+  const server = new RecordingServer();
+  registerTools(server as unknown as McpServer, { mode: "rest" });
+  return server.names;
+}
+
+beforeAll(() => {
+  resetBridgeRegistry();
+  registerAllBridgeAdapters();
+});
+
+describe("backendFor", () => {
+  const names = restToolNames();
+
+  it("keeps every tool on REST in rest mode", () => {
+    for (const name of names) {
+      expect(backendFor(name, "rest", "v1self"), name).toBe("rest");
+    }
+  });
+
+  it("routes exact and additive adapters to Google MCP in auto mode", () => {
+    const adapted = new Set(listBridgedToolNames());
+    for (const name of names) {
+      const adapter = getBridgedAdapter(name);
+      const expected: ToolBackend =
+        adapted.has(name) && adapter?.parity !== "partial" && !name.startsWith("google_contacts_")
+          ? "google-mcp"
+          : "rest";
+      expect(backendFor(name, "auto", "v1self"), name).toBe(expected);
+    }
+  });
+
+  it("keeps a partial adapter on REST in auto mode but bridges it in google-mcp mode", () => {
+    expect(backendFor("google_contacts_search", "auto", "v1")).toBe("rest");
+    expect(backendFor("google_contacts_search", "google-mcp", "v1")).toBe("google-mcp");
+    expect(backendFor("google_gmail_get", "auto", "v1self")).toBe("rest");
+    expect(backendFor("google_gmail_get", "google-mcp", "v1self")).toBe("google-mcp");
+  });
+
+  it("leaves nothing absent in auto mode", () => {
+    for (const name of names) {
+      expect(backendFor(name, "auto", "v1self"), name).not.toBe("absent");
+    }
+  });
+
+  it("keeps the strict surface absent without an adapter", () => {
+    expect(backendFor("google_gmail_send", "google-mcp", "v1self")).toBe("absent");
+    expect(backendFor("google_calendar_list_events", "google-mcp", "v1self")).toBe("absent");
+    expect(backendFor("google_gmail_labels_list", "google-mcp", "v1self")).toBe("google-mcp");
+    expect(backendFor("google_account_status", "google-mcp", "v1self")).toBe("rest");
+  });
+
+  it("marks the reads Google answers differently as REST in auto mode", () => {
+    for (const name of [
+      "google_gmail_list",
+      "google_calendar_list_events",
+      "google_calendar_free_busy",
+      "google_contacts_get",
+      "google_contacts_list",
+    ]) {
+      expect(backendFor(name, "auto", "v1self"), name).toBe("rest");
+    }
+  });
+});
+
+describe("registration", () => {
+  it("registers all 134 tools in auto mode", () => {
+    const auto = new RecordingServer();
+    registerTools(auto as unknown as McpServer, { mode: "auto" });
+    expect(auto.names).toHaveLength(134);
+  });
+});

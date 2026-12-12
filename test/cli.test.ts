@@ -35,7 +35,7 @@ describe("cli dispatch", () => {
 
   it("documents the serve mode flags", async () => {
     const result = await dispatchCommand(["--help"]);
-    expect(result.output).toContain("--mode rest|google-mcp");
+    expect(result.output).toContain("--mode rest|auto|google-mcp");
     expect(result.output).toContain("--mcp-variant v1|v1self");
   });
 

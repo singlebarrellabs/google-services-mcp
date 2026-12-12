@@ -15,6 +15,16 @@ export interface BridgedToolAdapter {
   /** Upstream tool name, or a function when the name depends on the arguments. */
   googleTool: string | ((args: Record<string, unknown>) => string);
   readOnly: true;
+  /**
+   * How closely the bridged result matches the REST one.
+   *
+   * `exact` returns the same keys, `additive` returns them plus extras, and
+   * `partial` cannot: a key is missing, renamed, or the arguments cannot be
+   * honored. `auto` mode routes only exact and additive adapters; a partial
+   * one keeps its REST handler there. The strict `google-mcp` surface ignores
+   * this field, because its purpose is to avoid REST entirely.
+   */
+  parity: "exact" | "additive" | "partial";
   mapArgs: (args: Record<string, unknown>) => Record<string, unknown>;
   mapResult?: (raw: unknown, args: Record<string, unknown>) => unknown | Promise<unknown>;
 }

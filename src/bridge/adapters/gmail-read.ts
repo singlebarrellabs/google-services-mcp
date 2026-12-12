@@ -42,7 +42,7 @@ import {
   normalizeGmailMessage,
   normalizeGmailThread,
 } from "./gmail-normalize.js";
-import { arrayAt, recordFrom } from "./wire-shape.js";
+import { arrayAt, compact, recordFrom } from "./wire-shape.js";
 
 const DEFAULT_PAGE_SIZE = 25;
 /** Measured cap in the `search_threads` and `list_drafts` descriptions. */
@@ -103,9 +103,22 @@ function listPage(raw: unknown, itemsKey: string, tool: string): Args {
   return page;
 }
 
-/** The local tool returns a bare label array; upstream wraps it in `labels`. */
+/**
+ * The local tool returns a bare array of `{id, name, type, ...}`; upstream
+ * wraps it in `labels` and names the identifier `labelId` and the kind
+ * `labelType`. Project back so a caller cannot tell which backend answered.
+ */
 function labelList(raw: unknown): unknown {
-  return arrayAt(raw, "labels", "list_labels");
+  return arrayAt(raw, "labels", "list_labels").map((label) => {
+    const record = recordFrom(label);
+    return compact({
+      id: record.labelId,
+      name: record.name,
+      type: record.labelType,
+      messageListVisibility: record.messageListVisibility,
+      labelListVisibility: record.labelListVisibility,
+    });
+  });
 }
 
 export const GmailReadAdapters: BridgedToolAdapter[] = [
@@ -114,6 +127,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "get_message",
     readOnly: true,
+    parity: "partial",
     mapArgs: (args) => ({ messageId: args.id }),
     mapResult: normalizeGmailMessage,
   },
@@ -122,6 +136,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "search_threads",
     readOnly: true,
+    parity: "partial",
     mapArgs: threadListArgs,
     mapResult: (raw) => listPage(raw, "threads", "search_threads"),
   },
@@ -130,6 +145,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "get_thread",
     readOnly: true,
+    parity: "partial",
     mapArgs: (args) => ({ threadId: args.id, messageFormat: threadFormat(args.format) }),
     mapResult: normalizeGmailThread,
   },
@@ -138,6 +154,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "list_drafts",
     readOnly: true,
+    parity: "exact",
     mapArgs: draftListArgs,
     mapResult: (raw) => listPage(raw, "drafts", "list_drafts"),
   },
@@ -146,6 +163,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "get_draft",
     readOnly: true,
+    parity: "partial",
     mapArgs: (args) => ({ draftId: args.id }),
     mapResult: normalizeGmailDraft,
   },
@@ -154,6 +172,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "list_labels",
     readOnly: true,
+    parity: "exact",
     mapArgs: () => ({}),
     mapResult: labelList,
   },
@@ -162,6 +181,7 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "list_filters",
     readOnly: true,
+    parity: "partial",
     // The local tool takes no page size; ask for the measured maximum so the
     // fewest filters are hidden behind the upstream default of 20. It also has
     // no pageToken argument, so a truncated page is refused rather than

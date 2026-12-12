@@ -37,3 +37,12 @@ export function requiredArrayAt(raw: unknown, key: string, tool: string): unknow
     `Google's ${tool} response has no "${key}" array. The upstream shape changed; use --mode rest until the adapter is updated.`,
   );
 }
+
+/** Copy the entries that are not undefined; the local tools omit empty fields. */
+export function compact(values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}

@@ -814,6 +814,9 @@ Design spec:
 - The routing table is derived from the adapter registry, not from a second
   hand-written list. A startup assertion fails if a registered tool appears in
   both sets or in neither.
+- An adapter declares its parity (`exact`, `additive`, `partial`). Auto routes
+  only exact and additive ones; a partial adapter keeps its REST handler there
+  and stays bridged on the strict `google-mcp` surface.
 - No fallback: if the Google MCP call fails, the tool returns that error and
   never retries on REST. A silent fallback would move an agent call back onto
   the surface it was routed away from.

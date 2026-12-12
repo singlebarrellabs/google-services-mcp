@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Auth } from "googleapis";
 import { z } from "zod";
 import { authManager } from "../auth/manager.js";
+import { backendFor } from "../backend.js";
 import { executeBridgedTool } from "../bridge/adapter.js";
 import { registerAllBridgeAdapters } from "../bridge/adapters/index.js";
 import { BridgeClientPool } from "../bridge/client.js";
@@ -194,7 +195,7 @@ export function registerTools(
   const mcpVariant = opts.mcpVariant ?? DEFAULT_MCP_VARIANT;
 
   const bridgeDeps =
-    mode === "google-mcp"
+    mode !== "rest"
       ? {
           pool:
             opts.bridgePool ??
@@ -216,10 +217,14 @@ export function registerTools(
    * Thin gate in front of the SDK registrar. With no `--services` filter every
    * tool registers exactly as before.
    *
-   * In `google-mcp` mode the gate is also the compliance boundary: a tool
-   * registers only when it has an adapter, or is a local `account_*` tool.
-   * Anything else — writes, and the read gaps Google does not expose — is
-   * absent rather than quietly served over REST.
+   * `auto` registers every tool and routes by adapter parity: an exact or
+   * additive adapter sends the call to Google MCP, anything else keeps its
+   * REST handler.
+   *
+   * `google-mcp` is the strict surface: a tool registers only when it has an
+   * adapter, or is a local `account_*` tool. Anything else — writes, and the
+   * read gaps Google does not expose — is absent rather than quietly served
+   * over REST.
    */
   const tool = ((name: string, definition: unknown, handler: unknown) => {
     if (!isToolEnabled(name, services)) return undefined;
@@ -232,10 +237,17 @@ export function registerTools(
           handler,
         );
       }
+      const backend = backendFor(name, mode, mcpVariant);
+      if (backend === "absent") return undefined;
+      if (backend === "rest") {
+        return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
+          name,
+          definition,
+          handler,
+        );
+      }
       const adapter = getBridgedAdapter(name);
       if (adapter === undefined) return undefined;
-      // people.googleapis.com has no /mcp/v1self, so Contacts is v1 only.
-      if (adapter.domain === "contacts" && mcpVariant === "v1self") return undefined;
       return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
         name,
         definition,

@@ -41,6 +41,7 @@ export const ContactsReadAdapters: BridgedToolAdapter[] = [
     domain: "contacts",
     googleTool: "search_contacts",
     readOnly: true,
+    parity: "partial",
     mapArgs: (args) => {
       const query = optionalString(args, "query");
       return query === undefined
