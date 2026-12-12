@@ -442,6 +442,7 @@ npx -y google-services-mcp list                # list connected accounts
 npx -y google-services-mcp remove <name>       # remove an account
 npx -y google-services-mcp set-default <name>  # set the default account
 npx -y google-services-mcp status              # show config and token health
+npx -y google-services-mcp audit               # diff Google's live tools against the adapters
 npx -y google-services-mcp --help              # show help
 ```
 
