@@ -58,7 +58,7 @@ Track status:
 | A. Ship disclosure + `--services` | STORY-01 | **Done** (`v0.1.104`, `v0.1.6`) | Cheap + human |
 | B. Baseline, spike & gate | STORY-02..04 | **Done** (**GO**, 2026-12-10) | Flagship + human |
 | C. Read-only bridge MVP | STORY-05..14 | **Done** (2026-12-11) | Cheap / standard |
-| D. Elicitation, writes & ship | STORY-15..17 | Gated on Track C + live S-7 | Standard / flagship |
+| D. Elicitation, writes, routing, ship | STORY-15..17, 22 | Gated | Standard / flagship |
 | E. Open GitHub issues | STORY-18..21 | **Done** (`v0.1.106`..`v0.1.110`) | Cheap / standard |
 
 ## Worker guardrails (read before every story)
@@ -718,7 +718,7 @@ Acceptance criteria:
 - Manual live smoke test (human or flagship) passes one read call against
   `gmailmcp` and `calendarmcp` using the user's real `personal` account.
 
-## Track D — Elicitation relay, write pass, and final release (second pass)
+## Track D — Elicitation relay, write pass, routing, and final release (second pass)
 
 Do not start Track D until Track C has been reviewed and merged (D3: read-only
 ships first).
@@ -790,6 +790,50 @@ Acceptance criteria:
 - Each batch passes unit + mock-server tests.
 - `v1` registers elicitation-gated writes; `v1self` omits them explicitly.
 - `npm run check` passes.
+
+### STORY-22: Single mode with per-tool routing
+
+- **Tier:** Flagship / standard model
+- **Blocked by:** STORY-14 merged (independent of STORY-15 and STORY-16)
+- **Files to touch:**
+  - Edit `src/mode.ts`
+  - Edit `src/tools/index.ts` (registration gate becomes a routing table)
+  - Edit `src/server.ts` and `src/cli.ts` (`--mode` gains the new default)
+  - Create `test/tools/routing.test.ts`
+  - Update `docs/TOOLS.md` with the backend per tool
+
+Goal: one server mode. Register the full tool surface and route each call by
+adapter presence: a tool with an adapter goes to Google MCP, every other tool
+goes to the existing googleapis client. Tool names and output shapes do not
+change, so a client sees the same surface it sees in `rest` today.
+
+Design spec:
+
+- `--mode auto` becomes the default. `rest` and `google-mcp` stay as narrower
+  overrides until they can be removed.
+- The routing table is derived from the adapter registry, not from a second
+  hand-written list. A startup assertion fails if a registered tool appears in
+  both sets or in neither.
+- No fallback: if the Google MCP call fails, the tool returns that error and
+  never retries on REST. A silent fallback would move an agent call back onto
+  the surface it was routed away from.
+- The five reads Google answers differently stay on REST with their current
+  output: `google_gmail_list`, `google_calendar_list_events`,
+  `google_calendar_free_busy`, `google_contacts_get`, `google_contacts_list`.
+- Tool descriptions and `docs/TOOLS.md` name the backend, so a REST-served tool
+  is disclosed as non-compliant for agent use (D4).
+
+Acceptance criteria:
+
+- 134 tools registered, the same count as `--mode rest`, each carrying a
+  backend label.
+- A unit test proves the routing table has no gap and no overlap, that an
+  adapterless tool dispatches to REST, and that an adapted tool dispatches to
+  the bridge.
+- A bridge failure surfaces as an error; a test asserts no REST call happens.
+- `npm run check` passes.
+- Live smoke in one session: `google_gmail_labels_list` (Google MCP) and
+  `google_calendar_list_events` (REST) both succeed.
 
 ### STORY-17: Pre-2027-02-01 policy re-check and bridge release
 
