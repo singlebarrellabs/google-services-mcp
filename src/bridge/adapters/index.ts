@@ -1,8 +1,9 @@
-// Registers every read-only adapter. Kept separate from `registry.ts` so the
-// registry stays dependency-free and tests can install their own adapters.
+// Registers every adapter the bridge ships. Kept separate from `registry.ts` so
+// the registry stays dependency-free and tests can install their own adapters.
 
 import { getBridgedAdapter, registerBridgeAdapter } from "../registry.js";
 import { CalendarReadAdapters } from "./calendar-read.js";
+import { CalendarWriteAdapters } from "./calendar-write.js";
 import { ContactsReadAdapters } from "./contacts-read.js";
 import { DocsReadAdapters } from "./docs-read.js";
 import { DriveReadAdapters } from "./drive-read.js";
@@ -15,6 +16,7 @@ import { TasksWriteAdapters } from "./tasks-write.js";
 
 const ALL = [
   ...CalendarReadAdapters,
+  ...CalendarWriteAdapters,
   ...ContactsReadAdapters,
   ...DocsReadAdapters,
   ...DriveReadAdapters,

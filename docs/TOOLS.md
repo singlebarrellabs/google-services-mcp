@@ -37,7 +37,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-38 bridged (23 read, 15 write), 36 planned-write, 55 rest-only, 5 local.
+43 bridged (23 read, 20 write), 31 planned-write, 55 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -99,11 +99,11 @@ in-process.
 | `google_gmail_untrash` | bridged-write |
 | `google_gmail_modify` | bridged-write |
 | `google_gmail_delete` | rest-only |
-| `google_calendar_create_event` | planned-write |
-| `google_calendar_create_meet` | planned-write |
-| `google_calendar_update_event` | planned-write |
-| `google_calendar_delete_event` | planned-write |
-| `google_calendar_respond` | planned-write |
+| `google_calendar_create_event` | bridged-write |
+| `google_calendar_create_meet` | bridged-write |
+| `google_calendar_update_event` | bridged-write |
+| `google_calendar_delete_event` | bridged-write |
+| `google_calendar_respond` | bridged-write |
 | `google_drive_upload` | planned-write |
 | `google_drive_update` | planned-write |
 | `google_drive_delete` | planned-write |
@@ -195,10 +195,16 @@ in-process.
 | `google_account_set_default` | local |
 | `google_account_status` | local |
 
-`google_tasks_delete`, `google_gmail_send`, `google_gmail_reply` and
-`google_gmail_drafts_send` exist only on `v1`; `v1self` omits them.
-`google_gmail_filters_create` exists on both variants and asks for confirmation
-either way. The bridge relays the form and retries with the answer.
+`google_tasks_delete`, `google_calendar_delete_event`, `google_gmail_send`,
+`google_gmail_reply` and `google_gmail_drafts_send` exist only on `v1`;
+`v1self` omits them. `google_gmail_filters_create` exists on both variants and
+asks for confirmation either way. The bridge relays the form and retries with
+the answer.
+
+The Calendar writes refuse an attendee replacement, a recurrence change, or an
+end-only update, because `update_event` has no field for them; delete and
+respond send no attendee notification by default, matching the local tools,
+while the upstream defaults would notify.
 
 `google_tasks_create` forwards a named task list. Update, complete and delete
 find the task by id alone, so a named task list is rejected rather than
