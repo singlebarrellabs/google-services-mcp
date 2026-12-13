@@ -53,7 +53,7 @@ them, and the call needs no confirmation the client cannot render. Three of the
 23 meet that bar: `google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
-different id, or asks for form elicitation. All fifteen bridged writes are
+different id, or asks for form elicitation. All nineteen bridged writes are
 partial today, so `auto` keeps them on REST until a value-level audit passes.
 `planned-write` and `rest-only` tools also stay on REST, and `local` tools run
 in-process.
@@ -202,9 +202,14 @@ asks for confirmation either way. The bridge relays the form and retries with
 the answer.
 
 The Calendar writes refuse an attendee replacement, a recurrence change, or an
-end-only update, because `update_event` has no field for them; delete and
-respond send no attendee notification by default, matching the local tools,
-while the upstream defaults would notify.
+end-only update, because `update_event` has no field for them. Every bridged
+Calendar write sends `notificationLevel: EXTERNAL_ONLY` when the caller does
+not choose one, which is the REST default; the upstream create and delete
+defaults are `ALL`.
+
+`google_calendar_respond` acts as the signed-in account. Unlike the local tool,
+it does not read the event first to confirm that the account is on the attendee
+list; Google applies its own rule, and an explicit `email` is refused.
 
 `google_calendar_create_meet` stays on REST. The upstream create tool can add a
 Meet link, but its result carries no conference data, so the local tool's

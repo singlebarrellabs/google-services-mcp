@@ -76,6 +76,7 @@ describe("Calendar write adapters", () => {
       endTime: "2026-12-26",
       allDay: true,
       useDefaultReminders: true,
+      notificationLevel: "EXTERNAL_ONLY",
       calendarId: "team@example.com",
     });
   });
@@ -124,7 +125,7 @@ describe("Calendar write adapters", () => {
   it("deletes without notifying attendees", () => {
     expect(remove.mapArgs({ eventId: "e1" })).toEqual({
       eventId: "e1",
-      notificationLevel: "NONE",
+      notificationLevel: "EXTERNAL_ONLY",
     });
     expect(remove.mapResult?.(undefined, { eventId: "e1" })).toEqual({
       status: "deleted",
@@ -136,7 +137,7 @@ describe("Calendar write adapters", () => {
     expect(respond.mapArgs({ eventId: "e1", responseStatus: "accepted" })).toEqual({
       eventId: "e1",
       responseStatus: "accepted",
-      notificationLevel: "NONE",
+      notificationLevel: "EXTERNAL_ONLY",
     });
     expect(
       respond.mapArgs({ eventId: "e1", responseStatus: "declined", sendUpdates: "all" }),
@@ -168,7 +169,6 @@ describe("Calendar write adapters", () => {
         startTime: "2026-12-14T10:00:00-07:00",
         endTime: "2026-12-14T10:30:00-07:00",
         timeZone: "America/Denver",
-        meetUrl: "https://meet.google.com/abc",
         overrideReminders: [{ method: "popup", minutes: 10 }],
       }),
     ).toEqual({
@@ -176,7 +176,6 @@ describe("Calendar write adapters", () => {
       summary: "Standup",
       start: { dateTime: "2026-12-14T10:00:00-07:00", timeZone: "America/Denver" },
       end: { dateTime: "2026-12-14T10:30:00-07:00", timeZone: "America/Denver" },
-      hangoutLink: "https://meet.google.com/abc",
       reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 10 }] },
     });
   });

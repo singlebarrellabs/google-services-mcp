@@ -21,7 +21,17 @@
 //   respond_to_event: eventId, calendarId, responseStatus, responseComment,
 //                  notificationLevel
 //
-// delete_event is approval-gated and absent from /mcp/v1self.
+//   notificationLevel: NONE | EXTERNAL_ONLY | ALL; create defaults to ALL,
+//   update to NONE for room-only changes and ALL otherwise.
+//   availability: AVAILABILITY_BUSY | AVAILABILITY_FREE.
+//
+// The REST methods the local tools call omit `sendUpdates`, and Google's
+// reference documents its default as `externalOnly` for insert, update and
+// delete (checked 2026-12-13). The adapters send that value when the caller
+// does not choose one.
+//
+// `/mcp/v1self` was listed on 2026-12-13 and has eight tools: delete_event is
+// absent. It is approval-gated on `v1` and marked v1Only.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom } from "./wire-shape.js";
@@ -96,9 +106,12 @@ function createArgs(args: Args): Args {
   if (args.timeZone !== undefined) mapped.timeZone = args.timeZone;
   if (args.colorId !== undefined) mapped.colorId = args.colorId;
   if (recurrence !== undefined && recurrence.length > 0) mapped.recurrenceData = recurrence;
-  if (typeof args.sendUpdates === "string" && NOTIFICATION[args.sendUpdates] !== undefined) {
-    mapped.notificationLevel = NOTIFICATION[args.sendUpdates];
-  }
+  // Match the REST default: the local request omits sendUpdates, which Google
+  // documents as externalOnly. The upstream create default is ALL.
+  mapped.notificationLevel =
+    typeof args.sendUpdates === "string" && NOTIFICATION[args.sendUpdates] !== undefined
+      ? NOTIFICATION[args.sendUpdates]
+      : "EXTERNAL_ONLY";
   if (args.transparency === "opaque" || args.transparency === "transparent") {
     mapped.availability = AVAILABILITY[args.transparency];
   }
@@ -123,8 +136,14 @@ function updateArgs(args: Args): Args {
   const end = stringArg(args, "end");
   if (end !== undefined && start === undefined) {
     throw new Error(
-      "Google's update_event documents duration preservation only when start is given alone. " +
-        "Pass both start and end, or use --mode rest.",
+      "Google's update_event documents duration preservation only when start is given alone, " +
+        "and an end-only change is not documented. Pass both start and end, or use --mode rest.",
+    );
+  }
+  if (start !== undefined && end === undefined && DATE_ONLY.test(start)) {
+    throw new Error(
+      "An all-day update needs both start and end dates, as the local tool does. " +
+        "Pass both, or use --mode rest.",
     );
   }
   const mapped: Args = { eventId: args.eventId };
@@ -143,9 +162,12 @@ function updateArgs(args: Args): Args {
   if (args.timeZone !== undefined) mapped.timeZone = args.timeZone;
   if (args.colorId !== undefined) mapped.colorId = args.colorId;
   Object.assign(mapped, reminderArgs(args));
-  if (typeof args.sendUpdates === "string" && NOTIFICATION[args.sendUpdates] !== undefined) {
-    mapped.notificationLevel = NOTIFICATION[args.sendUpdates];
-  }
+  // Same default as create: the local request omits sendUpdates, which Google
+  // documents as externalOnly.
+  mapped.notificationLevel =
+    typeof args.sendUpdates === "string" && NOTIFICATION[args.sendUpdates] !== undefined
+      ? NOTIFICATION[args.sendUpdates]
+      : "EXTERNAL_ONLY";
   if (args.transparency === "opaque" || args.transparency === "transparent") {
     mapped.availability = AVAILABILITY[args.transparency];
   }
@@ -163,12 +185,12 @@ function respondArgs(args: Args): Args {
   const mapped: Args = {
     eventId: args.eventId,
     responseStatus: args.responseStatus,
-    // The local tool sends no notification unless asked; upstream defaults to
-    // EXTERNAL_ONLY, so say none explicitly.
+    // Match the REST default: the local request omits sendUpdates, which
+    // Google documents as externalOnly.
     notificationLevel:
       typeof args.sendUpdates === "string" && NOTIFICATION[args.sendUpdates] !== undefined
         ? NOTIFICATION[args.sendUpdates]
-        : "NONE",
+        : "EXTERNAL_ONLY",
   };
   if (args.calendarId !== undefined) mapped.calendarId = args.calendarId;
   return mapped;
@@ -213,7 +235,7 @@ function eventSummary(raw: unknown): Args {
     location: event.location,
     start: event.start ?? eventRange(event.startTime, timeZone),
     end: event.end ?? eventRange(event.endTime, timeZone),
-    hangoutLink: event.hangoutLink ?? event.meetUrl ?? videoLink(event),
+    hangoutLink: event.hangoutLink ?? videoLink(event),
     htmlLink: event.htmlLink,
     attendees: event.attendees,
     recurrence: event.recurrence ?? event.recurrenceData,
@@ -254,8 +276,9 @@ export const CalendarWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args) => ({
       eventId: args.eventId,
-      // The local tool sends no attendee notification; upstream defaults to ALL.
-      notificationLevel: "NONE",
+      // The local request omits sendUpdates, which Google documents as
+      // externalOnly; upstream delete defaults to ALL.
+      notificationLevel: "EXTERNAL_ONLY",
       ...(args.calendarId !== undefined ? { calendarId: args.calendarId } : {}),
     }),
     mapResult: (_raw, args) => ({ status: "deleted", eventId: args.eventId }),
