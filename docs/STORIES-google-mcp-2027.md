@@ -1,7 +1,7 @@
 # Execution Stories: Google Workspace MCP Migration (2026–2027)
 
 Status: active backlog (Track C done 2026-12-11; Track D elicitation relay
-landed 2026-12-12, Tasks, Gmail and Calendar write batches landed). Updated: 2026-12-13.
+landed 2026-12-12, Tasks and the Gmail, Calendar and Drive write batches landed). Updated: 2026-12-13.
 Parent plan: `docs/PLAN-google-mcp-2027.md`.
 Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`,
 `docs/research/google-api-baseline.md`.
@@ -839,7 +839,7 @@ trash/untrash, and label modify. Permanent delete stays REST. The batch added
 `v1Only` as the static variant rule because filter creation prompts on
 `v1self` too, so approval cannot decide registration. Calendar reads and writes
 landed on 2026-12-13; create_meet stays on REST because the create result
-carries no Meet link. Drive and the
+carries no Meet link. Drive reads and writes landed the same day. The
 Sheets/Docs/Slides batch remain.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
