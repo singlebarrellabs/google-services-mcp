@@ -54,30 +54,73 @@ describe("mappedToolNames", () => {
     expect(names).toContain("list_recent_files");
   });
 
-  it("leaves an approval-gated tool out of the v1self mapping", () => {
+  it("leaves a v1-only tool out of the v1self mapping", () => {
     expect(mappedToolNames("tasks", "v1")).toContain("delete_task");
     expect(mappedToolNames("tasks", "v1self")).not.toContain("delete_task");
+  });
+
+  it("keeps a gated tool that v1self serves, against a fixed oracle", () => {
+    // Hard-coded from the measured /mcp/v1self surface, not derived from the
+    // registry, so a wrong v1Only mark cannot make this pass.
+    const self = mappedToolNames("gmail", "v1self");
+    const v1 = mappedToolNames("gmail", "v1");
+    expect(v1).toContain("send_message");
+    expect(v1).toContain("reply");
+    expect(self).not.toContain("send_message");
+    expect(self).not.toContain("reply");
+    expect(self).toContain("create_filter");
   });
 });
 
 describe("auditEndpoints", () => {
   it("reports new and missing tools per endpoint", async () => {
-    const upstream = [
-      "list_labels",
-      "search_threads",
-      "get_message",
-      "get_thread",
-      "list_drafts",
+    // Literal oracle, not mappedToolNames: the fixtures must not be able to
+    // agree with a broken mapping.
+    const v1Upstream = [
+      "create_draft",
       "get_draft",
+      "list_drafts",
+      "send_message",
+      "update_draft",
+      "create_filter",
       "list_filters",
+      "get_message",
+      "create_label",
+      "list_labels",
+      "update_label",
+      "update_message_labels",
+      "reply",
+      "get_thread",
+      "search_threads",
+      "trash_message",
+      "untrash_message",
       "list_labels_v2",
+    ];
+    const selfUpstream = [
+      "create_draft",
+      "get_draft",
+      "list_drafts",
+      "update_draft",
+      "create_filter",
+      "list_filters",
+      "get_message",
+      "create_label",
+      "list_labels",
+      "update_label",
+      "update_message_labels",
+      "get_thread",
+      "search_threads",
+      "trash_message",
+      "untrash_message",
+      "list_labels_v2",
+      "extra",
     ];
     const report = await auditEndpoints({
       domains: ["gmail"],
       fetchImpl: (async (url: string) =>
         url === GMAIL_V1
-          ? readOnlyResponse(upstream, [...upstream])
-          : readOnlyResponse([...upstream, "extra"], [...upstream, "extra"])) as typeof fetch,
+          ? readOnlyResponse(v1Upstream, v1Upstream)
+          : readOnlyResponse(selfUpstream, selfUpstream)) as typeof fetch,
     });
 
     const v1 = report.endpoints.find((entry) => entry.variant === "v1");

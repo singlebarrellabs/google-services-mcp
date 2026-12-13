@@ -38,7 +38,9 @@ Every tool on `/mcp/v1` carries annotations: `readOnlyHint`, `destructiveHint`,
 
 ### What `/mcp/v1self` drops
 
-Exactly the approval-gated tools:
+Measured 2026-12-11, exactly the approval-gated tools known at that time. A
+later live check found `create_filter` asks for confirmation but is served on
+`v1self`, so approval and variant are separate rules.
 
 - gmail: `send_message`, `reply`, `forward`, `apply_sensitive_thread_label`,
   `apply_sensitive_message_label`
@@ -198,8 +200,11 @@ Verified `/mcp/v1self` on Gmail, Calendar, and Drive:
 - `drivemcp.googleapis.com/mcp/v1self`: `search_files` HTTP 200 ok.
 - `people.googleapis.com/mcp/v1self`: 404 (no `v1self` endpoint, measured S-0).
 
-`/mcp/v1` and `/mcp/v1self` accept the same bearer token; the difference is
-strictly the omitted approval-gated tools (and the absence of `people/v1self`).
+`/mcp/v1` and `/mcp/v1self` accept the same bearer token; on 2026-12-10 the
+difference was the omitted approval-gated tools (and the absence of
+`people/v1self`). Measured live on 2026-12-12: `create_filter` asks for
+confirmation and is still served on `v1self`, so variant omission and approval
+are separate rules.
 
 ## S-6 — cross-endpoint token reuse, measured 2026-12-10
 
