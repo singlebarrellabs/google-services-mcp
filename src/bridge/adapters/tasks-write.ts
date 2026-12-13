@@ -30,6 +30,16 @@ function optionalString(args: Record<string, unknown>, key: string): string | un
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+/**
+ * A supplied string, including an empty one, or undefined when absent. The
+ * local update clears a field with `""`, so an empty value is forwarded rather
+ * than dropped.
+ */
+function providedString(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key];
+  return typeof value === "string" ? value : undefined;
+}
+
 function isDefaultList(id: string | undefined): boolean {
   // The REST tools default to "@default"; Google's MCP documents "~default".
   return id === undefined || id === "@default" || id === "~default";
@@ -117,8 +127,8 @@ export const TasksWriteAdapters: BridgedToolAdapter[] = [
             "or --mode rest to set status.",
         );
       }
-      const title = optionalString(args, "title");
-      const notes = optionalString(args, "notes");
+      const title = providedString(args, "title");
+      const notes = providedString(args, "notes");
       if (title === undefined && notes === undefined) {
         throw new Error("Nothing to update: provide title or notes.");
       }

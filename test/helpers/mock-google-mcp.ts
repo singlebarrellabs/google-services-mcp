@@ -24,6 +24,8 @@ import { type ZodRawShape, z } from "zod";
 export interface MockToolContext {
   /** The low-level server, so a tool can send `elicitation/create`. */
   server: McpServer;
+  /** The call being served, so a tool can read its retry fields. */
+  call: () => MockToolCall | undefined;
 }
 
 export interface MockToolCall {
@@ -34,6 +36,12 @@ export interface MockToolCall {
   params: Record<string, unknown>;
   requestState?: unknown;
   inputResponses?: unknown;
+  /** Protocol headers the bridge must send on a modern request. */
+  protocolVersion?: string;
+  method?: string;
+  toolName?: string;
+  /** The `_meta` the bridge sent, captured before the harness strips it. */
+  meta?: Record<string, unknown>;
 }
 
 export interface MockGoogleMcpTool {
@@ -99,7 +107,11 @@ function writeJson(
 }
 
 /** Register the mock tools on a server. Shared by both transport modes. */
-function registerMockTools(server: McpServer, tools: MockGoogleMcpTool[]): void {
+function registerMockTools(
+  server: McpServer,
+  tools: MockGoogleMcpTool[],
+  getCall: () => MockToolCall | undefined,
+): void {
   for (const tool of tools) {
     // A declared shape validates; no shape accepts any argument, so a test
     // tool can echo whatever the caller sent.
@@ -108,7 +120,7 @@ function registerMockTools(server: McpServer, tools: MockGoogleMcpTool[]): void 
     server.registerTool(
       tool.name,
       { description: tool.description, inputSchema },
-      (args: Record<string, unknown>) => tool.handler(args, { server }),
+      (args: Record<string, unknown>) => tool.handler(args, { server, call: getCall }),
     );
   }
 }
@@ -119,13 +131,16 @@ export async function startMockGoogleMcp(
   const calls: MockToolCall[] = [];
   let connects = 0;
   let baseUrl = "";
+  // The call currently being served. Tests drive requests one at a time, so a
+  // single slot is enough for a tool handler to read its own retry fields.
+  let currentCall: MockToolCall | undefined;
 
   // Stateful mode owns one server and transport for the whole mock, so the
   // client capabilities from `initialize` survive into later tool calls.
   const sessionServer = new McpServer({ name: "mock-google-mcp", version: "0.0.0" });
   let sessionTransport: StreamableHTTPServerTransport | undefined;
   if (options.stateful === true) {
-    registerMockTools(sessionServer, options.tools ?? []);
+    registerMockTools(sessionServer, options.tools ?? [], () => currentCall);
     sessionTransport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       enableJsonResponse: false,
@@ -153,6 +168,17 @@ export async function startMockGoogleMcp(
       }
 
       const body = parsedBody as JsonRpcBody | undefined;
+      // Captured before the harness strips them for its legacy SDK server.
+      const protocolVersion =
+        typeof req.headers["mcp-protocol-version"] === "string"
+          ? req.headers["mcp-protocol-version"]
+          : undefined;
+      const methodHeader =
+        typeof req.headers["mcp-method"] === "string" ? req.headers["mcp-method"] : undefined;
+      const toolNameHeader =
+        typeof req.headers["mcp-name"] === "string" ? req.headers["mcp-name"] : undefined;
+      const sentMeta =
+        body?.params?._meta === undefined ? undefined : { ...(body.params._meta as object) };
       // The bridge sends the modern protocol header Google requires; the SDK
       // server in the harness only knows the legacy version and rejects it.
       // The header is not part of what the bridge is being tested on.
@@ -208,14 +234,20 @@ export async function startMockGoogleMcp(
       }
 
       if (body?.method === "tools/call" && typeof body.params?.name === "string") {
-        calls.push({
+        const record: MockToolCall = {
           name: body.params.name,
           args: body.params.arguments ?? {},
           authHeader: req.headers.authorization,
           params: body.params,
           requestState: body.params.requestState,
           inputResponses: body.params.inputResponses,
-        });
+          protocolVersion,
+          method: methodHeader,
+          toolName: toolNameHeader,
+          meta: sentMeta as Record<string, unknown> | undefined,
+        };
+        calls.push(record);
+        currentCall = record;
       }
 
       if (sessionTransport !== undefined) {
@@ -227,7 +259,7 @@ export async function startMockGoogleMcp(
       // cannot leak state between tests, and it matches how the live endpoints
       // behave.
       const server = new McpServer({ name: "mock-google-mcp", version: "0.0.0" });
-      registerMockTools(server, options.tools ?? []);
+      registerMockTools(server, options.tools ?? [], () => currentCall);
 
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,

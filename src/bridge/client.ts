@@ -221,12 +221,18 @@ export class GoogleMcpClient {
   private readonly client: Client;
   private readonly timeoutMs: number;
   /**
-   * Set by the relay when the host cannot render the request. Surfaced in
-   * place of Google's follow-on error, which only reports that the call
-   * failed. Cleared at the start of every call; concurrent calls on one
-   * account and endpoint are rare and would at worst share this message.
+   * Set by the relay when the host cannot render a server-initiated request.
+   * Surfaced in place of the server's follow-on error, which only reports that
+   * the call failed. Only a session that can send such requests sets it, and
+   * those clients run one call at a time, so a refusal cannot land on another
+   * call. Google's live flow is the stateless retry, where the refusal is
+   * thrown by the call itself and this field stays unused.
    */
   private elicitationFailure: BridgeElicitationUnsupportedError | undefined;
+  /** True when the server can send requests of its own on a session. */
+  private serialCalls = false;
+  /** Tail of the queue used while `serialCalls` is set. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: GoogleMcpClientOptions) {
     // Declaring form elicitation is honest for the bridge: it always registers
@@ -244,9 +250,7 @@ export class GoogleMcpClient {
         try {
           return await elicit(request.params);
         } catch (error) {
-          if (error instanceof BridgeElicitationUnsupportedError) {
-            this.elicitationFailure = error;
-          }
+          if (error instanceof BridgeElicitationUnsupportedError) this.elicitationFailure = error;
           throw error;
         }
       });
@@ -264,6 +268,10 @@ export class GoogleMcpClient {
     } catch (error) {
       throw normalize(error);
     }
+    // A session id means the server can open a stream and send requests of its
+    // own, which is the only case where the relay failure is not local to the
+    // call. Google's endpoints are stateless, so this stays false there.
+    this.serialCalls = transport.sessionId !== undefined;
   }
 
   async listTools(): Promise<Tool[]> {
@@ -279,6 +287,24 @@ export class GoogleMcpClient {
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+    if (!this.serialCalls) return this.callToolInner(name, args);
+    // One call at a time while a server can send its own requests: the refusal
+    // is recorded per client, so overlapping calls could attribute it wrongly.
+    const run = this.queue.then(
+      () => this.callToolInner(name, args),
+      () => this.callToolInner(name, args),
+    );
+    this.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private async callToolInner(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<CallToolResult> {
     this.elicitationFailure = undefined;
     const elicit = this.options.elicit;
     let requestState: string | undefined;
@@ -311,15 +337,20 @@ export class GoogleMcpClient {
         return result;
       }
       if (elicit === undefined) throw new BridgeElicitationUnsupportedError();
+      // No prompt without a call left to carry its answer: the previous round
+      // would have shown a form whose result was then discarded.
+      if (round === MAX_ELICITATION_ROUNDS - 1) {
+        throw new BridgeToolError(
+          `Google asked for confirmation ${MAX_ELICITATION_ROUNDS} times; the call was not completed.`,
+        );
+      }
 
       const responses: Record<string, ElicitResult> = {};
       for (const request of required.requests) {
         try {
           responses[request.key] = await elicit(request.params);
         } catch (error) {
-          if (error instanceof BridgeElicitationUnsupportedError) {
-            this.elicitationFailure = error;
-          }
+          // Thrown by this call, so no shared state is needed to explain it.
           throw error;
         }
       }
@@ -328,7 +359,7 @@ export class GoogleMcpClient {
     }
 
     throw new BridgeToolError(
-      `Google asked for confirmation more than ${MAX_ELICITATION_ROUNDS} times; the call was not completed.`,
+      `Google asked for confirmation ${MAX_ELICITATION_ROUNDS} times; the call was not completed.`,
     );
   }
 

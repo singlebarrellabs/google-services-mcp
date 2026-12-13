@@ -78,6 +78,14 @@ describe("Tasks write adapters", () => {
     expect(() => updateTask.mapArgs({ taskId: "t1" })).toThrow(/Nothing to update/);
   });
 
+  it("forwards an empty update field instead of dropping the clear", () => {
+    expect(updateTask.mapArgs({ taskId: "t1", notes: "" })).toEqual({
+      taskId: "t1",
+      description: "",
+    });
+    expect(updateTask.mapArgs({ taskId: "t1", title: "" })).toEqual({ taskId: "t1", title: "" });
+  });
+
   it("maps complete_task and delete_task by task id only", () => {
     expect(completeTask.mapArgs({ taskId: "t1", tasklistId: "@default" })).toEqual({
       taskId: "t1",
