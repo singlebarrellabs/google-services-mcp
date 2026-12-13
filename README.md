@@ -263,8 +263,8 @@ local paths or Drive file ids, and names Calendar fields differently (`allDay`,
 `notificationLevel`, `availability`, `recurrenceData`). A local attachment,
 `from`, `replyTo`, or thread change on a draft update is refused rather than
 dropped, and so is a Calendar attendee replacement, recurrence change, or
-end-only update, which upstream has no field for. Permanent delete stays on
-REST. An omitted `bodyType` is escaped and converted to HTML, the same as the
+one-sided all-day update, which upstream cannot honor without reading the
+event. Permanent delete stays on REST. An omitted `bodyType` is escaped and converted to HTML, the same as the
 local handler.
 
 Everything else stays unregistered in this mode. That covers the remaining

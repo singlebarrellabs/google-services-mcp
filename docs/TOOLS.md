@@ -201,10 +201,13 @@ in-process.
 asks for confirmation either way. The bridge relays the form and retries with
 the answer.
 
-The Calendar writes refuse an attendee replacement, a recurrence change, or an
-end-only update, because `update_event` has no field for them. Every bridged
-Calendar write sends `notificationLevel: EXTERNAL_ONLY` when the caller does
-not choose one, which is the REST default; the upstream create and delete
+The Calendar writes refuse an attendee replacement and a recurrence change,
+because `update_event` has no field for them. They also refuse an end-only
+update and a date-only start without an end: the upstream tool documents
+duration preservation only for a start given alone, and the local tool derives
+the missing end by reading the event, which a bridge call cannot do. Every
+bridged Calendar write sends `notificationLevel: EXTERNAL_ONLY` when the caller
+does not choose one, which is the REST default; the upstream create and delete
 defaults are `ALL`.
 
 `google_calendar_respond` acts as the signed-in account. Unlike the local tool,

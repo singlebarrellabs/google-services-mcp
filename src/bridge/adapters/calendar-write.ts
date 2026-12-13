@@ -30,8 +30,10 @@
 // delete (checked 2026-12-13). The adapters send that value when the caller
 // does not choose one.
 //
-// `/mcp/v1self` was listed on 2026-12-13 and has eight tools: delete_event is
-// absent. It is approval-gated on `v1` and marked v1Only.
+// `/mcp/v1self` was listed on 2026-12-13 and has eight tools: list_events,
+// get_event, list_calendars, suggest_time, create_event, update_event,
+// respond_to_event and search_events. delete_event is absent. It is
+// approval-gated on `v1` and marked v1Only.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom } from "./wire-shape.js";
@@ -142,8 +144,8 @@ function updateArgs(args: Args): Args {
   }
   if (start !== undefined && end === undefined && DATE_ONLY.test(start)) {
     throw new Error(
-      "An all-day update needs both start and end dates, as the local tool does. " +
-        "Pass both, or use --mode rest.",
+      "A lone all-day start is not documented for Google's update_event; the local tool " +
+        "reads the event and shifts the stored duration. Pass both dates, or use --mode rest.",
     );
   }
   const mapped: Args = { eventId: args.eventId };

@@ -120,9 +120,12 @@ describe("Calendar write adapters", () => {
     expect(() => update.mapArgs({ eventId: "e1", end: "2026-12-14T12:00:00-07:00" })).toThrow(
       /start and end/,
     );
+    expect(() => update.mapArgs({ eventId: "e1", start: "2026-12-14" })).toThrow(
+      /lone all-day start/,
+    );
   });
 
-  it("deletes without notifying attendees", () => {
+  it("deletes with the REST notification default", () => {
     expect(remove.mapArgs({ eventId: "e1" })).toEqual({
       eventId: "e1",
       notificationLevel: "EXTERNAL_ONLY",
