@@ -311,12 +311,36 @@ export class GoogleMcpClient {
       }
       return this.callToolInner(name, args, deadline);
     };
-    const run = this.queue.then(dispatch, dispatch);
-    this.queue = run.then(
+    const dispatched = this.queue.then(dispatch, dispatch);
+    // The queue tail must never reject, and a call already reported as timed
+    // out must not surface a second rejection when it is finally dispatched.
+    dispatched.catch(() => undefined);
+    this.queue = dispatched.then(
       () => undefined,
       () => undefined,
     );
-    return run;
+    // Do not wait past this call's own deadline for the call ahead of it.
+    return this.withDeadline(dispatched, deadline);
+  }
+
+  /** Reject when the deadline passes, whatever the promise is doing. */
+  private async withDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw new BridgeTimeoutError("Google MCP did not answer before the timeout while queued");
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new BridgeTimeoutError("Google MCP did not answer before the timeout while queued"));
+      }, remaining);
+      timer.unref?.();
+    });
+    try {
+      return await Promise.race([promise, expired]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   private async callToolInner(
@@ -386,7 +410,11 @@ export class GoogleMcpClient {
       const responses: Record<string, ElicitResult> = {};
       for (const request of required.requests) {
         // Thrown by this call, so no shared state is needed to explain it.
+        // Human thinking time is not part of the call's budget: extending the
+        // deadline keeps an approved answer from expiring before its retry.
+        const promptedAt = Date.now();
         responses[request.key] = await elicit(request.params);
+        deadline += Date.now() - promptedAt;
       }
       requestState = required.requestState;
       inputResponses = responses;
