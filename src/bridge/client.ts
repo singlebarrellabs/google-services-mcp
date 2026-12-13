@@ -305,8 +305,11 @@ export class GoogleMcpClient {
    * Surfaced in place of the server's follow-on error, which only reports that
    * the call failed. Only a session that can send such requests sets it, and
    * those clients run one call at a time, so a refusal cannot land on another
-   * call. Google's live flow is the stateless retry, where the refusal is
-   * thrown by the call itself and this field stays unused.
+   * call. A server request carries no call id, so if one ever arrived without
+   * belonging to the active call, that call is reported as refused: it fails
+   * closed and no write is sent on the strength of it. Google's live flow is
+   * the stateless retry, where the refusal is thrown by the call itself and
+   * this field stays unused.
    */
   private elicitationFailure: BridgeElicitationUnsupportedError | undefined;
   /** True when the server can send requests of its own on a session. */
@@ -499,6 +502,14 @@ export class GoogleMcpClient {
         } finally {
           deadline.resume();
         }
+      }
+      // Fail closed locally on anything but an explicit approval. Forwarding a
+      // decline would ask the upstream write endpoint to decide, and a refused
+      // write must not depend on remote behaviour.
+      if (Object.values(responses).some((response) => response.action !== "accept")) {
+        throw new BridgeToolError(
+          "The confirmation was not approved, so the call was not sent upstream again.",
+        );
       }
       requestState = required.requestState;
       inputResponses = responses;

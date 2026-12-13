@@ -139,7 +139,10 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
   }
 
   if (looksLikeTimeout(error)) {
-    return `Google ${domain} MCP did not answer before the timeout. Retry, or raise the client timeout.`;
+    return (
+      `Google ${domain} MCP did not answer before the timeout. The request may still have ` +
+      "completed: check the resource before retrying, or raise the client timeout."
+    );
   }
 
   if (error instanceof BridgeElicitationUnsupportedError) {

@@ -384,7 +384,7 @@ describe("input-required retry", () => {
     }
   });
 
-  it("returns the server's denial result when the host declines", async () => {
+  it("does not send the write again when the host declines", async () => {
     const test = await setupRetry({
       first: modernPayload,
       decision: { action: "decline" },
@@ -392,11 +392,25 @@ describe("input-required retry", () => {
     });
     try {
       const text = await test.call();
-      expect(text).toContain("Action canceled");
-      expect(test.mock.calls[1]?.inputResponses).toEqual({
-        approval_choice: { action: "decline" },
-      });
-      // A declined approval must leave the resource unchanged.
+      expect(text).toContain("confirmation was not approved");
+      // No follow-up call: a refused write must not depend on the endpoint.
+      expect(test.mock.calls).toHaveLength(1);
+      expect(test.wasDeleted()).toBe(false);
+    } finally {
+      await test.mock.close();
+    }
+  });
+
+  it("does not send the write again when the host cancels", async () => {
+    const test = await setupRetry({
+      first: modernPayload,
+      decision: { action: "cancel" },
+      finalError: true,
+    });
+    try {
+      const text = await test.call();
+      expect(text).toContain("confirmation was not approved");
+      expect(test.mock.calls).toHaveLength(1);
       expect(test.wasDeleted()).toBe(false);
     } finally {
       await test.mock.close();
