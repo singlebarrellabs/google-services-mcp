@@ -126,18 +126,19 @@ describe("google-mcp dispatch", () => {
     await v1.client.close();
   });
 
-  it("registers 23 read-only bridged tools plus 5 account tools on v1", async () => {
+  it("registers 27 bridged tools plus 5 account tools on v1", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1" });
     await client.close();
-    expect(names).toHaveLength(28);
-    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(23);
+    expect(names).toHaveLength(32);
+    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(27);
   });
 
-  it("drops the Contacts tool on v1self, leaving 27", async () => {
+  it("drops Contacts and the approval-gated delete on v1self, leaving 30", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1self" });
     await client.close();
-    expect(names).toHaveLength(27);
+    expect(names).toHaveLength(30);
     expect(names.some((name) => name.startsWith("google_contacts_"))).toBe(false);
+    expect(names).not.toContain("google_tasks_delete");
   });
 
   it("leaves rest mode untouched", async () => {

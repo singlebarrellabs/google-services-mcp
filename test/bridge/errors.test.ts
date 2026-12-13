@@ -50,6 +50,15 @@ describe("formatBridgeError", () => {
     expect(message).toMatch(/-32602/);
   });
 
+  it("turns Google's missing elicitation capability into the same remedy", () => {
+    const message = formatBridgeError(
+      "tasks",
+      new BridgeJsonRpcError(-32021, "this client does not support form elicitation"),
+    );
+    expect(message).toContain("--mode rest");
+    expect(message).toMatch(/form elicitation/);
+  });
+
   it("passes upstream tool errors through with the domain named", () => {
     const message = formatBridgeError("gmail", new BridgeToolError("label not found"));
     expect(message).toMatch(/label not found/);

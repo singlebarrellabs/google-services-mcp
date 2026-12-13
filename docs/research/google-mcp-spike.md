@@ -238,8 +238,18 @@ A true host-rendering test requires a valid approval-gated call (a real side
 effect such as sending mail or trashing a thread), which was not run without
 explicit write-test approval. The read-only bridge (`Track C`) does not call
 approval-gated tools; `/mcp/v1self` is explicitly accepted as the default
-variant, and `/mcp/v1` elicitation (`STORY-15`) stays gated in Track D until a
-live write-approval test is run.
+variant.
+
+**S-7 addendum, measured 2026-12-12.** `/mcp/v1` does not send
+`elicitation/create` as a server-request. It returns an `InputRequiredResult`
+whose `inputRequests` carry Google's wrapped `elicitRequest` enum schema. The
+request needs per-request `_meta` capabilities plus `MCP-Protocol-Version:
+2026-07-28`, `Mcp-Method` and `Mcp-Name` headers; without them a gated call
+fails with `-32021 MissingRequiredClientCapability`. The client retries with
+`requestState` and `inputResponses`. A disposable `delete_task` on
+`/mcp/v1` rendered the form, accepted `ALLOW_ONCE`, deleted the task, and the
+deletion was verified. `/mcp/v1self` omits `delete_task` but can still ask for
+approval on reads or other tools, so it is a fallback, not a guarantee.
 
 ## Decision gate
 

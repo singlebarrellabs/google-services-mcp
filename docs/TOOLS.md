@@ -25,6 +25,9 @@ equivalently. Each tool has one status:
 
 - **bridged-read** — registered in `google-mcp` mode; the call goes to Google's
   MCP endpoint instead of the REST API.
+- **bridged-write** — a write served by Google's MCP tool on the `v1` variant.
+  An approval-gated write is absent from `v1self`, where Google does not expose
+  it.
 - **planned-write** — a write. Not bridged yet, so it is absent from
   `tools/list` in `google-mcp` mode.
 - **rest-only** — no equivalent Google MCP tool, or only one that cannot honor
@@ -33,7 +36,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-23 bridged, 52 planned-write, 54 rest-only, 5 local.
+27 bridged (23 read, 4 write), 48 planned-write, 54 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -49,8 +52,10 @@ them, and the call needs no confirmation the client cannot render. Three of the
 23 meet that bar: `google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
-different id, or asks for form elicitation. `planned-write` and `rest-only`
-tools also stay on REST, and `local` tools run in-process.
+different id, or asks for form elicitation. All four bridged writes are partial
+today, so `auto` keeps them on REST until a value-level audit passes.
+`planned-write` and `rest-only` tools also stay on REST, and `local` tools run
+in-process.
 
 | Tool | Status |
 | --- | --- |
@@ -77,6 +82,10 @@ tools also stay on REST, and `local` tools run in-process.
 | `google_docs_read` | bridged-read |
 | `google_slides_get` | bridged-read |
 | `google_slides_get_page` | bridged-read |
+| `google_tasks_create` | bridged-write |
+| `google_tasks_update` | bridged-write |
+| `google_tasks_complete` | bridged-write |
+| `google_tasks_delete` | bridged-write |
 | `google_gmail_send` | planned-write |
 | `google_gmail_modify` | planned-write |
 | `google_gmail_reply` | planned-write |
@@ -101,11 +110,7 @@ tools also stay on REST, and `local` tools run in-process.
 | `google_drive_create_folder` | planned-write |
 | `google_drive_copy` | planned-write |
 | `google_drive_move` | planned-write |
-| `google_tasks_create` | planned-write |
-| `google_tasks_update` | planned-write |
 | `google_tasks_delete_list` | planned-write |
-| `google_tasks_complete` | planned-write |
-| `google_tasks_delete` | planned-write |
 | `google_sheets_write` | planned-write |
 | `google_sheets_append` | planned-write |
 | `google_sheets_batch_update` | planned-write |
@@ -188,6 +193,11 @@ tools also stay on REST, and `local` tools run in-process.
 | `google_account_remove` | local |
 | `google_account_set_default` | local |
 | `google_account_status` | local |
+
+`google_tasks_delete` is approval-gated: on `v1` Google asks the client for
+confirmation and the bridge relays it; on `v1self`, where Google does not
+expose the tool, the bridge omits it. The four Tasks writes also take a task id
+alone, so a named task list is rejected rather than silently ignored.
 
 ## Paginated lists
 
