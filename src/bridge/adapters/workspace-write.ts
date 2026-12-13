@@ -76,8 +76,9 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "update_spreadsheet",
     readOnly: false,
+    // Audited 2026-12-13: the persisted tabs and the added-sheet reply title
+    // matched REST, and the result is the REST keys plus `status`.
     parity: "additive",
-    holdFromAuto: true,
     mapArgs: (args) => ({ spreadsheetId: args.spreadsheetId, requests: args.requests }),
     mapResult: (raw) => sheetWriteResult(raw),
   },
@@ -86,8 +87,9 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "docs",
     googleTool: "update_doc",
     readOnly: false,
-    parity: "additive",
-    holdFromAuto: true,
+    // Audited 2026-12-13: the document text matches, but the result omits
+    // `commentUpdateState` and `suggestionResponses` that REST returns.
+    parity: "partial",
     mapArgs: (args) => ({ documentId: args.documentId, requests: args.requests }),
     // The upstream response omits the document id the local response carries.
     mapResult: (raw, args) => ({
@@ -100,8 +102,9 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "slides",
     googleTool: "update_presentation",
     readOnly: false,
-    parity: "additive",
-    holdFromAuto: true,
+    // Audited 2026-12-13: the slide count matches, but the result omits
+    // `commentUpdateState` and `writeControl` that REST returns.
+    parity: "partial",
     mapArgs: (args) => ({ presentationId: args.presentationId, requests: args.requests }),
     // The upstream response omits the presentation id the local response carries.
     mapResult: (raw, args) => ({
