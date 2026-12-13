@@ -245,8 +245,8 @@ What registers in this mode:
 
 | Variant | Tools | Contents |
 | --- | --- | --- |
-| `v1self` (default) | 46 | 22 forwarded read tools + 19 write tools + 5 local `account_*` tools |
-| `v1` | 52 | adds Contacts search, Tasks and Calendar delete, and the three Gmail send tools |
+| `v1self` (default) | 51 | 22 forwarded read tools + 24 write tools + 5 local `account_*` tools |
+| `v1` | 57 | adds Contacts search, Tasks and Calendar delete, and the three Gmail send tools |
 
 `--mcp-variant v1self` leaves out the tools Google serves only on `v1`. Any
 bridged call can ask for confirmation, and the prompt is relayed to the client
@@ -257,7 +257,8 @@ endpoint. `--mode rest` remains the default and is unchanged.
 
 The bridged writes are the four Tasks writes, the Gmail drafts, labels,
 filters, trash and label-modification tools, the Calendar create, update,
-respond and delete tools, and the Drive upload, update, copy, trash and folder
+respond and delete tools, the Drive upload, update, copy, trash and folder
+tools, and the Sheets value writers plus the Sheets, Docs and Slides batch
 tools. They are partial: upstream finds a task by id alone,
 splits the local `due` timestamp, takes inline base64 attachments rather than
 local paths or Drive file ids, and names fields differently (`allDay`,
@@ -265,7 +266,7 @@ local paths or Drive file ids, and names fields differently (`allDay`,
 `fileSize`, `parentId`, `viewUrl`). A local attachment, `from`, `replyTo`, or
 thread change on a draft update is refused rather than dropped, and so are a
 Calendar attendee replacement, recurrence change or one-sided all-day update,
-and a Drive local path or combined rename with new content.
+a Drive local path, a combined rename with new content, or `RAW` value input.
 Permanent delete stays on REST. An omitted `bodyType` is escaped and converted
 to HTML, the same as the local handler.
 
