@@ -36,6 +36,88 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  */
 const MODERN_PROTOCOL_VERSION = "2026-07-28";
 const MAX_ELICITATION_ROUNDS = 3;
+/** Keys that would change the response map's prototype rather than its contents. */
+const UNSAFE_REQUEST_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * One call's time budget, shared by the caller's race and the retry loop.
+ * Pausing keeps human thinking time out of the budget for the retry loop, so an
+ * approval that arrives after `timeoutMs` still gets its retry sent. A prompt a
+ * stateful server sends inside the request itself is still bounded by that
+ * request's timer, which this cannot pause.
+ */
+class CallDeadline {
+  /** Rejects when the budget runs out; the caller races it. */
+  readonly expired: Promise<never>;
+  private at: number;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private rejectExpired: ((error: Error) => void) | undefined;
+  private pausedAt: number | undefined;
+  private expiredFired = false;
+
+  constructor(timeoutMs: number) {
+    this.at = Date.now() + timeoutMs;
+    this.expired = new Promise<never>((_, reject) => {
+      this.rejectExpired = reject;
+    });
+    // Handled by the race that every call installs; keep a rejection from
+    // surfacing if a call throws before it gets there.
+    this.expired.catch(() => undefined);
+    this.arm();
+  }
+
+  remaining(): number {
+    return this.at - Date.now();
+  }
+
+  /** True once the budget is dead, whether or not the timer has fired yet. */
+  hasExpired(): boolean {
+    return this.expiredFired || this.remaining() <= 0;
+  }
+
+  /** Stop the clock for a prompt; false when the budget already ran out. */
+  pause(): boolean {
+    if (this.hasExpired()) return false;
+    if (this.pausedAt === undefined) {
+      this.pausedAt = Date.now();
+      this.clear();
+    }
+    return true;
+  }
+
+  resume(): void {
+    if (this.pausedAt === undefined) return;
+    this.at += Date.now() - this.pausedAt;
+    this.pausedAt = undefined;
+    this.arm();
+  }
+
+  dispose(): void {
+    this.clear();
+  }
+
+  private arm(): void {
+    this.clear();
+    const remaining = this.remaining();
+    if (remaining <= 0) {
+      this.expiredFired = true;
+      this.rejectExpired?.(new BridgeTimeoutError("Google MCP did not answer before the timeout"));
+      return;
+    }
+    this.timer = setTimeout(() => {
+      this.expiredFired = true;
+      this.rejectExpired?.(new BridgeTimeoutError("Google MCP did not answer before the timeout"));
+    }, remaining);
+    this.timer.unref?.();
+  }
+
+  private clear(): void {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+  }
+}
 
 /** Forward one elicitation request from Google to the downstream host. */
 export type ElicitationHandler = (
@@ -221,12 +303,27 @@ export class GoogleMcpClient {
   private readonly client: Client;
   private readonly timeoutMs: number;
   /**
-   * Set by the relay when the host cannot render the request. Surfaced in
-   * place of Google's follow-on error, which only reports that the call
-   * failed. Cleared at the start of every call; concurrent calls on one
-   * account and endpoint are rare and would at worst share this message.
+   * Set by the relay when the host cannot render a server-initiated request.
+   * Surfaced in place of the server's follow-on error, which only reports that
+   * the call failed. Only a session that can send such requests sets it, and
+   * those clients run one call at a time, so a refusal cannot land on another
+   * call. A server request carries no call id, so if one ever arrived without
+   * belonging to the active call, that call is reported as refused: it fails
+   * closed and no write is sent on the strength of it. Google's live flow is
+   * the stateless retry, where the refusal is thrown by the call itself and
+   * this field stays unused.
    */
   private elicitationFailure: BridgeElicitationUnsupportedError | undefined;
+  /**
+   * True when the server can send requests of its own on a session. Set after
+   * `connect()`; the pool connects a client before any call uses it, and a
+   * client that never connected has no handler to record a refusal from.
+   */
+  private serialCalls = false;
+  /** Tail of the queue used while `serialCalls` is set. */
+  private queue: Promise<unknown> = Promise.resolve();
+  /** True while a serialized call owns the client. */
+  private callActive = false;
 
   constructor(private readonly options: GoogleMcpClientOptions) {
     // Declaring form elicitation is honest for the bridge: it always registers
@@ -244,8 +341,16 @@ export class GoogleMcpClient {
         try {
           return await elicit(request.params);
         } catch (error) {
-          if (error instanceof BridgeElicitationUnsupportedError) {
-            this.elicitationFailure = error;
+          // Only a serialized client reads this field, and only while a call
+          // owns the client: a request that arrives with no active call has no
+          // owner to attribute it to.
+          if (
+            error instanceof BridgeElicitationUnsupportedError &&
+            this.serialCalls &&
+            this.callActive
+          ) {
+            // The call was already on the wire, so its outcome is unknown.
+            this.elicitationFailure = new BridgeElicitationUnsupportedError(true);
           }
           throw error;
         }
@@ -264,6 +369,10 @@ export class GoogleMcpClient {
     } catch (error) {
       throw normalize(error);
     }
+    // A session id means the server can open a stream and send requests of its
+    // own, which is the only case where the relay failure is not local to the
+    // call. Google's endpoints are stateless, so this stays false there.
+    this.serialCalls = transport.sessionId !== undefined;
   }
 
   async listTools(): Promise<Tool[]> {
@@ -279,23 +388,87 @@ export class GoogleMcpClient {
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+    // The budget starts when the caller asks, so a queued call cannot wait out
+    // its timeout and then start with a fresh one.
+    const deadline = new CallDeadline(this.timeoutMs);
+    try {
+      if (!this.serialCalls) {
+        return await Promise.race([this.callToolInner(name, args, deadline), deadline.expired]);
+      }
+      // One call at a time while a server can send its own requests: the
+      // refusal is recorded per client, so overlapping calls could attribute
+      // it wrongly.
+      let started = false;
+      const dispatch = () => {
+        started = true;
+        return this.callToolInner(name, args, deadline);
+      };
+      const dispatched = this.queue.then(dispatch, dispatch);
+      // The queue tail must never reject, and a call already reported as timed
+      // out must not surface a second rejection when it is finally dispatched.
+      dispatched.catch(() => undefined);
+      this.queue = dispatched.then(
+        () => undefined,
+        () => undefined,
+      );
+      // Do not wait past this call's own deadline for the call ahead of it.
+      // Only an expiry before dispatch is a queue wait; one that lands while
+      // the call is running keeps the plain timeout message.
+      const expiredQueued = deadline.expired.catch(() => {
+        throw started
+          ? new BridgeTimeoutError("Google MCP did not answer before the timeout")
+          : new BridgeTimeoutError(
+              "Google MCP did not answer before the timeout while queued",
+              true,
+            );
+      });
+      return await Promise.race([dispatched, expiredQueued]);
+    } finally {
+      deadline.dispose();
+    }
+  }
+
+  private async callToolInner(
+    name: string,
+    args: Record<string, unknown>,
+    deadline: CallDeadline,
+  ): Promise<CallToolResult> {
     this.elicitationFailure = undefined;
+    this.callActive = true;
+    try {
+      return await this.callToolRounds(name, args, deadline);
+    } finally {
+      this.callActive = false;
+    }
+  }
+
+  private async callToolRounds(
+    name: string,
+    args: Record<string, unknown>,
+    deadline: CallDeadline,
+  ): Promise<CallToolResult> {
     const elicit = this.options.elicit;
     let requestState: string | undefined;
     let inputResponses: Record<string, ElicitResult> | undefined;
 
-    for (let round = 0; round < MAX_ELICITATION_ROUNDS; round += 1) {
+    // Unbounded only in form: an input-required result at the last allowed
+    // round throws below, so the loop always returns or throws.
+    for (let round = 0; ; round += 1) {
       const params: Record<string, unknown> = { name, arguments: args };
       if (elicit !== undefined) params._meta = this.requestMeta();
       if (requestState !== undefined) params.requestState = requestState;
       if (inputResponses !== undefined) params.inputResponses = inputResponses;
 
+      if (deadline.hasExpired()) {
+        throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
+      }
+      const remaining = deadline.remaining();
       let result: CallToolResult;
       try {
         result = (await this.client.callTool(
           params as Parameters<Client["callTool"]>[0],
           undefined,
-          { timeout: this.timeoutMs },
+          { timeout: remaining },
         )) as CallToolResult;
       } catch (error) {
         if (this.elicitationFailure !== undefined) throw this.elicitationFailure;
@@ -311,25 +484,59 @@ export class GoogleMcpClient {
         return result;
       }
       if (elicit === undefined) throw new BridgeElicitationUnsupportedError();
+      // No prompt without a call left to carry its answer: the previous round
+      // would have shown a form whose result was then discarded.
+      if (round === MAX_ELICITATION_ROUNDS - 1) {
+        throw new BridgeToolError(
+          `Google asked for confirmation ${MAX_ELICITATION_ROUNDS} times; the call was not completed.`,
+        );
+      }
 
-      const responses: Record<string, ElicitResult> = {};
+      // Scan before any prompt is shown, so a refused batch never asks the
+      // user to answer part of it.
       for (const request of required.requests) {
-        try {
-          responses[request.key] = await elicit(request.params);
-        } catch (error) {
-          if (error instanceof BridgeElicitationUnsupportedError) {
-            this.elicitationFailure = error;
-          }
-          throw error;
+        if (UNSAFE_REQUEST_KEYS.has(request.key)) {
+          throw new BridgeToolError(
+            "Google sent a confirmation request with an unsupported key, so the call was not completed.",
+          );
         }
+      }
+      // Null prototype: an upstream key of `__proto__` would otherwise set the
+      // prototype and hide its own response from any later inspection.
+      const responses: Record<string, ElicitResult> = Object.create(null);
+      for (const request of required.requests) {
+        // Human thinking time is not part of the call's budget: the deadline
+        // pauses while this prompt is live, so an approval cannot expire before
+        // its retry is sent. A budget that expired before the prompt is not
+        // revived, so no retry follows a caller that was told the call failed.
+        // This covers a prompt returned with an input-required result; a
+        // prompt a stateful server sends inside the request keeps that
+        // request's own timer.
+        if (!deadline.pause()) {
+          throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
+        }
+        let response: ElicitResult;
+        try {
+          // Thrown by this call, so no shared state is needed to explain it.
+          response = await elicit(request.params);
+        } finally {
+          deadline.resume();
+        }
+        // Fail closed locally on anything but an explicit approval, before the
+        // answer is stored: on this retry path a follow-up call would ask the
+        // upstream write endpoint to honour the decline, and a refused write
+        // must not depend on that. (A request the server sends inside a call is
+        // a different path: its answer is the protocol's reply to that server.)
+        if (response.action !== "accept") {
+          throw new BridgeToolError(
+            "The confirmation was not approved, so the call was not sent upstream again.",
+          );
+        }
+        responses[request.key] = response;
       }
       requestState = required.requestState;
       inputResponses = responses;
     }
-
-    throw new BridgeToolError(
-      `Google asked for confirmation more than ${MAX_ELICITATION_ROUNDS} times; the call was not completed.`,
-    );
   }
 
   /** Version and capability metadata Google reads on every stateless request. */

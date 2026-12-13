@@ -15,6 +15,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BridgedToolAdapter } from "../../src/bridge/adapter.js";
+import { GoogleMcpClient } from "../../src/bridge/client.js";
+import { BridgeTimeoutError } from "../../src/bridge/errors.js";
 import { registerBridgeAdapter, resetBridgeRegistry } from "../../src/bridge/registry.js";
 import { createServer } from "../../src/server.js";
 import { type MockGoogleMcp, startMockGoogleMcp } from "../helpers/mock-google-mcp.js";
@@ -257,33 +259,47 @@ describe("input-required retry", () => {
     call: () => Promise<string>;
     prompts: ElicitRequestFormParams[];
     mock: MockGoogleMcp;
+    /** Whether the mock task was actually deleted. */
+    wasDeleted: () => boolean;
   }
 
   async function setupRetry(options: {
     first: CallToolResult;
     decision?: ElicitResult;
     finalError?: boolean;
+    /** Return `first` on every round, to exercise the round cap. */
+    alwaysInputRequired?: boolean;
   }): Promise<MrtrSetup> {
     let calls = 0;
+    let deleted = false;
     const mock = await startMockGoogleMcp({
       tools: [
         {
           name: "delete_task",
-          handler: () => {
+          handler: (_args, { call }) => {
             calls += 1;
-            if (calls === 1) return options.first;
-            if (options.finalError === true) {
-              return {
-                isError: true,
-                content: [
-                  {
-                    type: "text",
-                    text: "Action canceled. The user declined the confirmation request.",
-                  },
-                ],
-              };
+            if (options.alwaysInputRequired !== true && calls === 1) return options.first;
+            if (options.alwaysInputRequired === true) return options.first;
+            // Mutate only when the retry carries an explicit allow.
+            const responses = call()?.inputResponses as
+              | Record<string, { content?: { approval_choice?: string } }>
+              | undefined;
+            if (responses?.approval_choice?.content?.approval_choice === "ALLOW_ONCE") {
+              deleted = true;
+              return { content: [{ type: "text", text: JSON.stringify({ deleted: true }) }] };
             }
-            return { content: [{ type: "text", text: JSON.stringify({ deleted: true }) }] };
+            if (options.finalError !== true) {
+              return { content: [{ type: "text", text: JSON.stringify({ deleted: false }) }] };
+            }
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text",
+                  text: "Action canceled. The user declined the confirmation request.",
+                },
+              ],
+            };
           },
         },
       ],
@@ -308,6 +324,7 @@ describe("input-required retry", () => {
     return {
       prompts,
       mock,
+      wasDeleted: () => deleted,
       call: async () => {
         const result = await host.callTool({
           name: "google_tasks_delete",
@@ -331,6 +348,15 @@ describe("input-required retry", () => {
         approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } },
       });
       expect(test.mock.calls[1]?.args).toEqual({ taskId: "t1" });
+      // The modern headers and the capabilities Google reads on each request.
+      expect(test.mock.calls[0]?.protocolVersion).toBe("2026-07-28");
+      expect(test.mock.calls[0]?.method).toBe("tools/call");
+      expect(test.mock.calls[0]?.toolName).toBe("delete_task");
+      expect(test.mock.calls[0]?.meta).toMatchObject({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
+      });
+      expect(test.wasDeleted()).toBe(true);
     } finally {
       await test.mock.close();
     }
@@ -358,7 +384,7 @@ describe("input-required retry", () => {
     }
   });
 
-  it("returns the server's denial result when the host declines", async () => {
+  it("does not send the write again when the host declines", async () => {
     const test = await setupRetry({
       first: modernPayload,
       decision: { action: "decline" },
@@ -366,12 +392,316 @@ describe("input-required retry", () => {
     });
     try {
       const text = await test.call();
-      expect(text).toContain("Action canceled");
-      expect(test.mock.calls[1]?.inputResponses).toEqual({
-        approval_choice: { action: "decline" },
-      });
+      expect(text).toContain("confirmation was not approved");
+      // No follow-up call: a refused write must not depend on the endpoint.
+      expect(test.mock.calls).toHaveLength(1);
+      expect(test.wasDeleted()).toBe(false);
     } finally {
       await test.mock.close();
+    }
+  });
+
+  it("refuses an upstream request key that would hide its answer", async () => {
+    const hostile = {
+      content: [{ type: "text", text: "input required" }],
+      resultType: "input_required",
+      inputRequests: Object.defineProperty({}, "__proto__", {
+        value: {
+          method: "elicitation/create",
+          params: {
+            mode: "form",
+            message: "Approve?",
+            requestedSchema: { type: "object", properties: {} },
+          },
+        },
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      }),
+      requestState: "state-hostile",
+    } as unknown as CallToolResult;
+    const test = await setupRetry({ first: hostile });
+    try {
+      const text = await test.call();
+      expect(text).toContain("unsupported key");
+      expect(test.mock.calls).toHaveLength(1);
+    } finally {
+      await test.mock.close();
+    }
+  });
+
+  it("does not send the write again when the host cancels", async () => {
+    const test = await setupRetry({
+      first: modernPayload,
+      decision: { action: "cancel" },
+      finalError: true,
+    });
+    try {
+      const text = await test.call();
+      expect(text).toContain("confirmation was not approved");
+      expect(test.mock.calls).toHaveLength(1);
+      expect(test.wasDeleted()).toBe(false);
+    } finally {
+      await test.mock.close();
+    }
+  });
+
+  it("stops before showing a prompt whose answer would be discarded", async () => {
+    const test = await setupRetry({ first: modernPayload, alwaysInputRequired: true });
+    try {
+      const text = await test.call();
+      expect(text).toContain("asked for confirmation 3 times");
+      // One prompt for each retry the loop can still make.
+      expect(test.prompts).toHaveLength(2);
+      expect(test.wasDeleted()).toBe(false);
+    } finally {
+      await test.mock.close();
+    }
+  });
+});
+
+/**
+ * The relay state belongs to one call. A refused prompt on one call must not
+ * turn another call's completed response into a failure that invites a retry.
+ */
+describe("relay failure is call-scoped", () => {
+  afterEach(() => {
+    delete process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES;
+    resetBridgeRegistry();
+  });
+
+  it("does not fail a call issued while a refused prompt is in flight", async () => {
+    let relayFailed!: () => void;
+    const relayFailedPromise = new Promise<void>((resolve) => {
+      relayFailed = resolve;
+    });
+    let releaseGated!: () => void;
+    const gatedGate = new Promise<void>((resolve) => {
+      releaseGated = resolve;
+    });
+
+    const mock = await startMockGoogleMcp({
+      stateful: true,
+      tools: [
+        {
+          name: "read_doc",
+          handler: async (_args, { server }) => {
+            try {
+              await server.server.elicitInput({
+                mode: "form",
+                message: "Approve the open?",
+                requestedSchema: {
+                  type: "object",
+                  properties: { open: { type: "boolean", title: "Open the file" } },
+                  required: ["open"],
+                },
+              });
+            } catch (error) {
+              relayFailed();
+              // Stay in flight while the other call is issued.
+              await gatedGate;
+              throw error;
+            }
+            return { content: [{ type: "text", text: JSON.stringify({ opened: true }) }] };
+          },
+        },
+        {
+          name: "get_doc",
+          handler: () => ({
+            content: [{ type: "text", text: JSON.stringify({ ok: true }) }],
+          }),
+        },
+      ],
+    });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ docs: mock.url });
+    registerBridgeAdapter(gatedAdapter());
+    registerBridgeAdapter({
+      localName: "google_docs_get",
+      domain: "docs",
+      googleTool: "get_doc",
+      readOnly: true,
+      parity: "partial",
+      mapArgs: (args) => ({ documentId: args.documentId }),
+    });
+
+    const server = createServer({ mode: "google-mcp", mcpVariant: "v1" });
+    const host = new Client({ name: "concurrency-host", version: "0.0.0" }, { capabilities: {} });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await host.connect(clientTransport);
+
+    const call = async (name: string) => {
+      const result = await host.callTool({ name, arguments: { documentId: "doc-1" } });
+      return (result.content as { type: string; text: string }[])[0]?.text ?? "";
+    };
+
+    try {
+      const gated = call(GATED_TOOL);
+      await relayFailedPromise;
+      // Issued while the refused call still holds the queue.
+      const fast = call("google_docs_get");
+      releaseGated();
+      expect(await gated).toContain("does not support MCP form elicitation");
+      expect(JSON.parse(await fast)).toEqual({ ok: true });
+    } finally {
+      await host.close();
+      await mock.close();
+    }
+  });
+
+  it("does not let approval time consume the call budget", async () => {
+    const payload = {
+      content: [{ type: "text", text: "input required" }],
+      resultType: "input_required",
+      inputRequests: {
+        approval_choice: {
+          method: "elicitation/create",
+          params: {
+            mode: "form",
+            message: "Approve the delete?",
+            requestedSchema: {
+              type: "object",
+              properties: { approval_choice: { type: "string", enum: ["ALLOW_ONCE"] } },
+              required: ["approval_choice"],
+            },
+          },
+        },
+      },
+      requestState: "state-modern",
+    } as unknown as CallToolResult;
+    let calls = 0;
+    const mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "delete_task",
+          handler: () => {
+            calls += 1;
+            if (calls === 1) return payload;
+            return { content: [{ type: "text", text: JSON.stringify({ deleted: true }) }] };
+          },
+        },
+      ],
+    });
+    const client = new GoogleMcpClient({
+      url: mock.url,
+      accessToken: "token",
+      timeoutMs: 60,
+      elicit: async () => {
+        // Longer than the call's timeout: a human taking their time.
+        await new Promise((resolve) => setTimeout(resolve, 140));
+        return { action: "accept", content: { approval_choice: "ALLOW_ONCE" } };
+      },
+    });
+    await client.connect();
+    try {
+      const result = await client.callTool("delete_task", { taskId: "t1" });
+      expect(JSON.parse((result.content as { text: string }[])[0]?.text ?? "")).toEqual({
+        deleted: true,
+      });
+      expect(mock.calls).toHaveLength(2);
+    } finally {
+      await client.close();
+      await mock.close();
+    }
+  });
+
+  it("keeps the same budget for an approval on a serialized client", async () => {
+    const payload = {
+      content: [{ type: "text", text: "input required" }],
+      resultType: "input_required",
+      inputRequests: {
+        approval_choice: {
+          method: "elicitation/create",
+          params: {
+            mode: "form",
+            message: "Approve the delete?",
+            requestedSchema: {
+              type: "object",
+              properties: { approval_choice: { type: "string", enum: ["ALLOW_ONCE"] } },
+              required: ["approval_choice"],
+            },
+          },
+        },
+      },
+      requestState: "state-modern",
+    } as unknown as CallToolResult;
+    let calls = 0;
+    const mock = await startMockGoogleMcp({
+      stateful: true,
+      tools: [
+        {
+          name: "delete_task",
+          handler: (_args, { call }) => {
+            calls += 1;
+            if (calls === 1) return payload;
+            const responses = call()?.inputResponses as Record<string, unknown> | undefined;
+            return {
+              content: [
+                { type: "text", text: JSON.stringify({ retried: responses !== undefined }) },
+              ],
+            };
+          },
+        },
+      ],
+    });
+    const client = new GoogleMcpClient({
+      url: mock.url,
+      accessToken: "token",
+      timeoutMs: 60,
+      elicit: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 140));
+        return { action: "accept", content: { approval_choice: "ALLOW_ONCE" } };
+      },
+    });
+    await client.connect();
+    try {
+      const result = await client.callTool("delete_task", { taskId: "t1" });
+      expect(JSON.parse((result.content as { text: string }[])[0]?.text ?? "")).toEqual({
+        retried: true,
+      });
+      expect(mock.calls).toHaveLength(2);
+    } finally {
+      await client.close();
+      await mock.close();
+    }
+  });
+
+  it("does not dispatch a queued call after its deadline", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const mock = await startMockGoogleMcp({
+      stateful: true,
+      tools: [
+        {
+          name: "slow",
+          handler: async () => {
+            await gate;
+            return { content: [{ type: "text", text: JSON.stringify({ ok: true }) }] };
+          },
+        },
+        {
+          name: "fast",
+          handler: () => ({ content: [{ type: "text", text: JSON.stringify({ ok: true }) }] }),
+        },
+      ],
+    });
+    const client = new GoogleMcpClient({ url: mock.url, accessToken: "token", timeoutMs: 60 });
+    await client.connect();
+    try {
+      const slow = client.callTool("slow", {});
+      const fast = client.callTool("fast", {});
+      await expect(slow).rejects.toBeInstanceOf(BridgeTimeoutError);
+      await expect(fast).rejects.toBeInstanceOf(BridgeTimeoutError);
+      // Let any wrongly dispatched call reach the mock before looking.
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mock.calls.map((entry) => entry.name)).toEqual(["slow"]);
+    } finally {
+      release();
+      await client.close();
+      await mock.close();
     }
   });
 });

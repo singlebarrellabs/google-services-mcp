@@ -18,9 +18,13 @@ export class BridgeHttpError extends Error {
 
 /** No answer within the configured timeout. */
 export class BridgeTimeoutError extends Error {
-  constructor(message = "Google MCP did not answer before the timeout") {
+  /** True when the call never reached the server, so no write can have run. */
+  readonly notSent: boolean;
+
+  constructor(message = "Google MCP did not answer before the timeout", notSent = false) {
     super(message);
     this.name = "BridgeTimeoutError";
+    this.notSent = notSent;
   }
 }
 
@@ -52,9 +56,17 @@ export class BridgeToolError extends Error {
  * client, so it is never mistaken for a declined prompt.
  */
 export class BridgeElicitationUnsupportedError extends Error {
-  constructor() {
+  /**
+   * True when the refusal came from a request the server sent during a call
+   * that was already in flight. The call's outcome is then unknown, so the
+   * caller is told to check before retrying.
+   */
+  readonly indeterminate: boolean;
+
+  constructor(indeterminate = false) {
     super("The connected client does not support MCP form elicitation");
     this.name = "BridgeElicitationUnsupportedError";
+    this.indeterminate = indeterminate;
   }
 }
 
@@ -139,11 +151,23 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
   }
 
   if (looksLikeTimeout(error)) {
-    return `Google ${domain} MCP did not answer before the timeout. Retry, or raise the client timeout.`;
+    if (error instanceof BridgeTimeoutError && error.notSent) {
+      return (
+        `Google ${domain} MCP did not answer before the timeout while queued. ` +
+        "The call was not sent, so retrying is safe."
+      );
+    }
+    return (
+      `Google ${domain} MCP did not answer before the timeout. The request may still have ` +
+      "completed: check the resource before retrying, or raise the client timeout."
+    );
   }
 
   if (error instanceof BridgeElicitationUnsupportedError) {
-    return elicitationUnsupported(domain);
+    const advice = elicitationUnsupported(domain);
+    return error.indeterminate
+      ? `${advice} The call was already in flight, so it may have completed; check before retrying.`
+      : advice;
   }
 
   if (error instanceof BridgeJsonRpcError) {
