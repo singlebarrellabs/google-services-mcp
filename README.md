@@ -248,18 +248,20 @@ What registers in this mode:
 | `v1self` (default) | 38 | 22 forwarded read tools + 11 write tools + 5 local `account_*` tools |
 | `v1` | 43 | adds Contacts search, Tasks delete, and the three Gmail send/reply/draft-send tools |
 
-`--mcp-variant v1self` leaves out Google's approval-gated tools. Reads that
-still ask for confirmation are relayed to the client as an MCP form
-elicitation when the client advertises that capability; so is
-`google_tasks_delete` on `v1`. Contacts is v1 only: `people.googleapis.com`
-has no `v1self` endpoint. `--mode rest` remains the default and is unchanged.
+`--mcp-variant v1self` leaves out the tools Google serves only on `v1`. Any
+bridged call can ask for confirmation, and the prompt is relayed to the client
+as an MCP form elicitation when the client advertises that capability.
+`google_gmail_filters_create` asks on both variants; `google_tasks_delete` asks
+on `v1`. Contacts is v1 only: `people.googleapis.com` has no `v1self`
+endpoint. `--mode rest` remains the default and is unchanged.
 
 The bridged writes are the four Tasks writes and the Gmail drafts, labels,
 filters, trash and label-modification tools. They are partial: upstream finds a
 task by id alone, splits the local `due` timestamp, and takes inline base64
 attachments rather than local paths or Drive file ids. A local attachment,
-`from`, or `replyTo` is refused rather than dropped, and permanent delete stays
-on REST.
+`from`, `replyTo`, or thread change on a draft update is refused rather than
+dropped, and permanent delete stays on REST. An omitted `bodyType` is escaped
+and converted to HTML, the same as the local handler.
 
 Everything else stays unregistered in this mode. That covers the remaining
 writes, Gmail permanent delete and Send-As, Drive sharing and permanent delete,

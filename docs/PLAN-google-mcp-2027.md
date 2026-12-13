@@ -177,8 +177,8 @@ unblocked with binding parameters:
 
 - `TOKEN_MODEL`: `"shared"` (reuse `AuthManager` multi-scope tokens; no
   `store.ts` schema change)
-- `DEFAULT_MCP_VARIANT`: `"v1self"` (omits approval-gated tools; `--mcp-variant
-  v1` remains opt-in)
+- `DEFAULT_MCP_VARIANT`: `"v1self"` (omits the tools Google serves only on
+  `v1`; `--mcp-variant v1` remains opt-in)
 
 Full evidence and criteria scoring live in `docs/research/google-mcp-spike.md`
 under `## Decision gate`. Do not re-litigate without new evidence.
@@ -221,7 +221,8 @@ normalized back to the local field names.
 - **B-1.** Done. `src/bridge/client.ts`.
 - **B-2.** Done. `authManager.getAccessToken`, `TOKEN_MODEL = "shared"`.
 - **B-3.** Done 2026-11-27; corrected during implementation (see above).
-- **B-4.** Done. `v1self` is the default and omits the approval-gated tools.
+- **B-4.** Done. `v1self` is the default and omits the tools Google serves only
+  on `v1`. Approval is per call and does not decide registration.
 - **B-5.** Done. `src/bridge/errors.ts` maps 401/403/429/timeout/JSON-RPC and
   redacts bearer tokens.
 - **B-6.** Done. `--mode google-mcp`, default `rest`.

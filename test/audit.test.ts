@@ -54,9 +54,21 @@ describe("mappedToolNames", () => {
     expect(names).toContain("list_recent_files");
   });
 
-  it("leaves an approval-gated tool out of the v1self mapping", () => {
+  it("leaves a v1-only tool out of the v1self mapping", () => {
     expect(mappedToolNames("tasks", "v1")).toContain("delete_task");
     expect(mappedToolNames("tasks", "v1self")).not.toContain("delete_task");
+  });
+
+  it("keeps a gated tool that v1self serves, against a fixed oracle", () => {
+    // Hard-coded from the measured /mcp/v1self surface, not derived from the
+    // registry, so a wrong v1Only mark cannot make this pass.
+    const self = mappedToolNames("gmail", "v1self");
+    const v1 = mappedToolNames("gmail", "v1");
+    expect(v1).toContain("send_message");
+    expect(v1).toContain("reply");
+    expect(self).not.toContain("send_message");
+    expect(self).not.toContain("reply");
+    expect(self).toContain("create_filter");
   });
 });
 

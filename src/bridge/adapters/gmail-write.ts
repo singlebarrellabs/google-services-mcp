@@ -31,6 +31,7 @@
 // `update_message_labels` return a message-shaped result; the normalizer
 // accepts `id` or `messageId`.
 
+import { plainTextToHtml, splitAddressList } from "../../services/gmail.js";
 import type { BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom } from "./wire-shape.js";
 
@@ -39,20 +40,30 @@ function optionalString(args: Record<string, unknown>, key: string): string | un
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-/** A comma- or semicolon-separated string, or an array, as plain addresses. */
+/**
+ * An address string, or an array of recipients, as plain addresses. The local
+ * tools accept the same forms, and the local parser is reused so a display name
+ * with a comma (`"Doe, Jane" <j@x>`) stays one recipient.
+ */
 function addresses(value: unknown): string[] | undefined {
-  const values = Array.isArray(value) ? value : [value];
-  const out = values
-    .flatMap((entry) => (typeof entry === "string" ? entry.split(/[,;]/) : []))
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+  // An array is already a recipient list: each entry is one recipient and is
+  // not re-split, which matches the local handler.
+  const out = Array.isArray(value)
+    ? value.map((entry) => (typeof entry === "string" ? entry.trim() : "")).filter(Boolean)
+    : splitAddressList(typeof value === "string" ? value : undefined);
   return out.length > 0 ? out : undefined;
 }
 
-/** The local tool has one body; upstream separates plain text from HTML. */
+/**
+ * Mirror the REST body rules: `text` is sent as plain text, `html` is sent
+ * as-is, and an omitted `bodyType` is escaped and converted to HTML, exactly as
+ * the local handler does.
+ */
 function bodyFields(args: Record<string, unknown>): { body?: string; htmlBody?: string } {
   const body = typeof args.body === "string" ? args.body : "";
-  return args.bodyType === "text" ? { body } : { htmlBody: body };
+  if (args.bodyType === "text") return { body };
+  if (args.bodyType === "html") return { htmlBody: body };
+  return { htmlBody: plainTextToHtml(body) };
 }
 
 function rejectAttachments(args: Record<string, unknown>): void {
@@ -141,11 +152,16 @@ function rejectGatedLabels(args: Record<string, unknown>, key: "addLabels" | "re
   const values = args[key];
   if (!Array.isArray(values)) return;
   for (const value of values) {
-    if (value === "TRASH" || value === "SPAM") {
+    if (value === "TRASH") {
       throw new Error(
-        `${key} cannot contain ${value}: Google's update_message_labels rejects it. ` +
-          `Use google_gmail_${value === "TRASH" ? "trash" : "untrash"} for trash changes, ` +
-          "or --mode rest.",
+        `${key} cannot contain TRASH: Google's update_message_labels rejects it. ` +
+          `Use google_gmail_${key === "addLabels" ? "trash" : "untrash"}, or --mode rest.`,
+      );
+    }
+    if (value === "SPAM") {
+      throw new Error(
+        `${key} cannot contain SPAM: Google's update_message_labels rejects it, and no ` +
+          "bridged tool sets SPAM. Use --mode rest.",
       );
     }
   }
@@ -184,6 +200,14 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     mapArgs: (args) => {
       rejectAttachments(args);
       rejectHeaderOverrides(args);
+      // Upstream's update_draft has no thread field. Refuse rather than drop:
+      // the caller asked for a thread association this backend cannot apply.
+      if (optionalString(args, "threadId") !== undefined) {
+        throw new Error(
+          "Google's update_draft has no thread field, so it cannot apply threadId. " +
+            "Remove threadId, or use --mode rest.",
+        );
+      }
       const mapped: Record<string, unknown> = {
         draftId: args.id,
         subject: args.subject,
@@ -195,8 +219,6 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       if (cc !== undefined) mapped.cc = cc;
       const bcc = addresses(args.bcc);
       if (bcc !== undefined) mapped.bcc = bcc;
-      // Upstream preserves the draft's existing thread; a passed threadId
-      // cannot change it, so it is not forwarded.
       return mapped;
     },
     mapResult: (raw) => draftSummary(raw),
@@ -246,8 +268,9 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       const bcc = addresses(args.bcc);
       if (bcc !== undefined) mapped.bcc = bcc;
       if (args.replyAll === true) mapped.replyAll = true;
-      // The upstream reply derives the thread from messageId; the local
-      // threadId is redundant and is not forwarded.
+      // Upstream derives the thread from messageId, and a message belongs to
+      // exactly one thread, so the required local threadId adds nothing here.
+      // A threadId that does not contain the message is not a valid request.
       return mapped;
     },
     mapResult: (raw) => sentSummary(raw),

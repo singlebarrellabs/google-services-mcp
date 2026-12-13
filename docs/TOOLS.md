@@ -37,7 +37,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-38 bridged (23 read, 15 write), 37 planned-write, 54 rest-only, 5 local.
+38 bridged (23 read, 15 write), 36 planned-write, 55 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -98,7 +98,7 @@ in-process.
 | `google_gmail_trash` | bridged-write |
 | `google_gmail_untrash` | bridged-write |
 | `google_gmail_modify` | bridged-write |
-| `google_gmail_delete` | planned-write |
+| `google_gmail_delete` | rest-only |
 | `google_calendar_create_event` | planned-write |
 | `google_calendar_create_meet` | planned-write |
 | `google_calendar_update_event` | planned-write |
@@ -200,10 +200,16 @@ in-process.
 `google_gmail_filters_create` exists on both variants and asks for confirmation
 either way. The bridge relays the form and retries with the answer.
 
-The Tasks writes take a task id alone, so a named task list is rejected rather
-than silently ignored. The Gmail writes refuse local attachments, Drive file
-ids, `from` and `replyTo` (upstream has no field for them), and `TRASH`/`SPAM`
-label changes through `google_gmail_modify` (use the trash/untrash tools).
+`google_tasks_create` forwards a named task list. Update, complete and delete
+find the task by id alone, so a named task list is rejected rather than
+silently ignored.
+
+The Gmail writes refuse local attachments, Drive file ids, `from`, `replyTo`,
+and a `threadId` on a draft update (upstream has no field for them). They also
+refuse `TRASH` through `google_gmail_modify` (use the trash or untrash tool) and
+`SPAM` (no bridged tool sets it; use `--mode rest`). `google_gmail_reply` does
+not forward its required `threadId`: upstream derives the thread from
+`messageId`, and a message belongs to one thread.
 
 ## Paginated lists
 

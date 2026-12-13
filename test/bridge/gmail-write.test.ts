@@ -69,10 +69,34 @@ describe("Gmail write adapters", () => {
       subject: "subject",
       body: "plain",
     });
-    expect(draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "<p>hi</p>" })).toEqual({
+    expect(
+      draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "<p>hi</p>",
+        bodyType: "html",
+      }),
+    ).toEqual({
       to: ["a@example.com"],
       subject: "s",
       htmlBody: "<p>hi</p>",
+    });
+    // Omitted bodyType follows the REST rule: escaped and converted, not raw.
+    expect(draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "a\nb" })).toEqual({
+      to: ["a@example.com"],
+      subject: "s",
+      htmlBody: '<div style="white-space:pre-wrap"><p>a<br>b</p></div>',
+    });
+  });
+
+  it("keeps a display-name comma inside one recipient", () => {
+    expect(
+      draftsCreate.mapArgs({ to: '"Doe, Jane" <j@example.com>, b@example.com' }),
+    ).toMatchObject({
+      to: ['"Doe, Jane" <j@example.com>', "b@example.com"],
+    });
+    expect(draftsCreate.mapArgs({ to: ["Doe, Jane <j@example.com>"] })).toMatchObject({
+      to: ["Doe, Jane <j@example.com>"],
     });
   });
 
@@ -89,12 +113,29 @@ describe("Gmail write adapters", () => {
       draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "b", from: "x@example.com" }),
     ).toThrow(/from/);
     expect(() =>
+      draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        replyTo: "r@example.com",
+      }),
+    ).toThrow(/replyTo/);
+    expect(() =>
       draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "b", driveFileIds: ["d"] }),
     ).toThrow(/driveFileIds/);
   });
 
-  it("maps draft update ids and ignores the redundant thread id", () => {
+  it("refuses a draft thread change upstream cannot apply", () => {
     expect(
+      draftsUpdate.mapArgs({
+        id: "d1",
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        bodyType: "text",
+      }),
+    ).toEqual({ draftId: "d1", to: ["a@example.com"], subject: "s", body: "b" });
+    expect(() =>
       draftsUpdate.mapArgs({
         id: "d1",
         to: "a@example.com",
@@ -102,7 +143,7 @@ describe("Gmail write adapters", () => {
         body: "b",
         threadId: "t1",
       }),
-    ).toEqual({ draftId: "d1", to: ["a@example.com"], subject: "s", htmlBody: "b" });
+    ).toThrow(/threadId/);
   });
 
   it("maps send and reply threading fields", () => {
@@ -119,10 +160,11 @@ describe("Gmail write adapters", () => {
         threadId: "t1",
         messageId: "m1",
         body: "b",
+        bodyType: "text",
         replyAll: true,
         cc: "c@example.com",
       }),
-    ).toEqual({ messageId: "m1", htmlBody: "b", cc: ["c@example.com"], replyAll: true });
+    ).toEqual({ messageId: "m1", body: "b", cc: ["c@example.com"], replyAll: true });
     expect(draftsSend.mapArgs({ id: "d1" })).toEqual({ draftId: "d1" });
   });
 
