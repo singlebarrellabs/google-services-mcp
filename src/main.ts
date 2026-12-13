@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { authManager } from "./auth/manager.js";
-import { BridgeClientPool } from "./bridge/client.js";
+import type { BridgeClientPool } from "./bridge/client.js";
 import { dispatchCommand } from "./cli.js";
 import { parseServeArgs } from "./mode.js";
 import { createServer } from "./server.js";
@@ -49,13 +48,13 @@ async function main(): Promise<void> {
       return;
     }
 
-    const bridgePool =
-      options.mode !== "rest"
-        ? new BridgeClientPool({
-            getAccessToken: (name, tokenOptions) => authManager.getAccessToken(name, tokenOptions),
-          })
-        : undefined;
-    const server = createServer({ ...options, bridgePool });
+    let bridgePool: BridgeClientPool | undefined;
+    const server = createServer({
+      ...options,
+      onBridgePool: (pool) => {
+        bridgePool = pool;
+      },
+    });
     installShutdown(server, bridgePool);
     const transport = new StdioServerTransport();
     await server.connect(transport);

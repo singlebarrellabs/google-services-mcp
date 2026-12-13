@@ -46,6 +46,18 @@ export class BridgeToolError extends Error {
   }
 }
 
+/**
+ * Google asked for confirmation through MCP elicitation, but the connected
+ * client cannot render the request. Raised before the request reaches the
+ * client, so it is never mistaken for a declined prompt.
+ */
+export class BridgeElicitationUnsupportedError extends Error {
+  constructor() {
+    super("The connected client does not support MCP form elicitation");
+    this.name = "BridgeElicitationUnsupportedError";
+  }
+}
+
 const TOKEN_PATTERNS: readonly RegExp[] = [
   /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
   /\bya29\.[A-Za-z0-9._-]+/g,
@@ -117,6 +129,14 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
 
   if (looksLikeTimeout(error)) {
     return `Google ${domain} MCP did not answer before the timeout. Retry, or raise the client timeout.`;
+  }
+
+  if (error instanceof BridgeElicitationUnsupportedError) {
+    return (
+      `Google ${domain} MCP needs confirmation before this call can complete, but the connected client ` +
+      "does not support MCP form elicitation. Run with --mode rest for this tool, or connect a client " +
+      "that can show the prompt."
+    );
   }
 
   if (error instanceof BridgeJsonRpcError) {

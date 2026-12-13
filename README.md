@@ -248,9 +248,11 @@ What registers in this mode:
 | `v1self` (default) | 27 | 22 forwarded read tools + 5 local `account_*` tools |
 | `v1` | 28 | adds the Contacts search tool |
 
-`--mcp-variant v1self` leaves out Google's approval-gated tools, so no host
-elicitation is needed. Contacts is v1 only: `people.googleapis.com` has no
-`v1self` endpoint. `--mode rest` remains the default and is unchanged.
+`--mcp-variant v1self` leaves out Google's approval-gated tools. Reads that
+still ask for confirmation are relayed to the client as an MCP form
+elicitation when the client advertises that capability. Contacts is v1 only:
+`people.googleapis.com` has no `v1self` endpoint. `--mode rest` remains the
+default and is unchanged.
 
 Everything else stays unregistered in this mode. That covers writes, Gmail
 attachments and Send-As, Drive sharing and permanent delete, Forms, YouTube and
@@ -297,12 +299,15 @@ permission listing. The other twenty keep their REST handler in `auto` mode:
   the wrong list.
 - `google_docs_get`, `google_sheets_get`, `google_sheets_read`,
   `google_slides_get`, `google_slides_get_page`, `google_drive_export`: Google
-  asks for form elicitation on many files, which this client cannot render yet.
+  asks for form elicitation on many files, and a client that cannot render the
+  prompt would fail where REST succeeds.
 - `google_docs_read`: text is assembled differently, without the local line
   breaks.
 
-The elicitation-gated reads can also fail on the strict `google-mcp` surface
-for the same reason; `rest` serves them reliably until the relay lands.
+On the strict `google-mcp` surface the bridge relays a confirmation request to
+the connected client and returns its answer. A client that does not advertise
+form elicitation gets an error naming `--mode rest` instead of waiting for a
+prompt it cannot show.
 
 When Google publishes an MCP tool that covers one of the REST-served reads, it
 becomes the preferred backend: the tool keeps its name, the backend moves, and
