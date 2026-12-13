@@ -16,9 +16,7 @@ const slidesBatch = byLocalName("google_slides_batch_update");
 
 describe("Workspace write adapters", () => {
   it("exports the batch and value writers", () => {
-    expect(
-      WorkspaceWriteAdapters.map((entry) => [entry.localName, entry.googleTool]),
-    ).toEqual([
+    expect(WorkspaceWriteAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_sheets_write", "update_values"],
       ["google_sheets_append", "append_values"],
       ["google_sheets_batch_update", "update_spreadsheet"],
@@ -35,9 +33,11 @@ describe("Workspace write adapters", () => {
       ["a", "b"],
       ["c", "d"],
     ];
-    expect(
-      write.mapArgs({ spreadsheetId: "s1", range: "Sheet1!A1", values }),
-    ).toEqual({ spreadsheetId: "s1", range: "Sheet1!A1", values });
+    expect(write.mapArgs({ spreadsheetId: "s1", range: "Sheet1!A1", values })).toEqual({
+      spreadsheetId: "s1",
+      range: "Sheet1!A1",
+      values,
+    });
     expect(
       append.mapArgs({
         spreadsheetId: "s1",
@@ -49,6 +49,24 @@ describe("Workspace write adapters", () => {
     expect(() =>
       write.mapArgs({ spreadsheetId: "s1", range: "Sheet1!A1", values, valueInputOption: "RAW" }),
     ).toThrow(/RAW/);
+  });
+
+  it("unwraps the Sheets content wrapper and restores the ids", () => {
+    expect(
+      write.mapResult?.({ content: { spreadsheetId: "s1", updatedRange: "Sheet1!A1" } }, {}),
+    ).toEqual({ spreadsheetId: "s1", updatedRange: "Sheet1!A1" });
+    expect(sheetsBatch.mapResult?.({ content: { spreadsheetId: "s1", replies: [] } }, {})).toEqual({
+      spreadsheetId: "s1",
+      replies: [],
+    });
+    expect(docsBatch.mapResult?.({ replies: [] }, { documentId: "d1" })).toEqual({
+      documentId: "d1",
+      replies: [],
+    });
+    expect(slidesBatch.mapResult?.({ replies: [] }, { presentationId: "p1" })).toEqual({
+      presentationId: "p1",
+      replies: [],
+    });
   });
 
   it("passes the batch request arrays through unchanged", () => {

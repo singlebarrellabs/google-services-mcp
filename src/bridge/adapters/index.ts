@@ -12,9 +12,9 @@ import { GmailReadAdapters } from "./gmail-read.js";
 import { GmailWriteAdapters } from "./gmail-write.js";
 import { SheetsReadAdapters } from "./sheets-read.js";
 import { SlidesReadAdapters } from "./slides-read.js";
-import { WorkspaceWriteAdapters } from "./workspace-write.js";
 import { TasksReadAdapters } from "./tasks-read.js";
 import { TasksWriteAdapters } from "./tasks-write.js";
+import { WorkspaceWriteAdapters } from "./workspace-write.js";
 
 const ALL = [
   ...CalendarReadAdapters,
