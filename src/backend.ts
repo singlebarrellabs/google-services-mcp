@@ -25,7 +25,9 @@ export function backendFor(name: string, mode: ServerMode, mcpVariant: McpVarian
   // Auto keeps a tool on REST when the bridged result cannot stand in for the
   // REST one. The strict surface still bridges it: there, avoiding REST is the
   // point, and the adapter's own error messages explain what it cannot honor.
-  if (mode === "auto" && adapter.parity === "partial") return "rest";
+  if (mode === "auto" && (adapter.parity === "partial" || adapter.holdFromAuto === true)) {
+    return "rest";
+  }
   // people.googleapis.com has no /mcp/v1self, so Contacts needs the REST path
   // in auto mode and is unavailable on the strict v1self surface.
   if (adapter.domain === "contacts" && mcpVariant === "v1self") {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { BridgedToolAdapter } from "../../src/bridge/adapter.js";
 import { WorkspaceWriteAdapters } from "../../src/bridge/adapters/workspace-write.js";
 
@@ -23,8 +23,12 @@ describe("Workspace write adapters", () => {
       ["google_docs_batch_update", "update_doc"],
       ["google_slides_batch_update", "update_presentation"],
     ]);
+    expect(WorkspaceWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
+    // Shape-additive batch tools stay on REST until a value-level audit.
     expect(
-      WorkspaceWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial"),
+      WorkspaceWriteAdapters.every(
+        (entry) => entry.parity === "partial" || entry.holdFromAuto === true,
+      ),
     ).toBe(true);
   });
 
@@ -86,6 +90,54 @@ describe("Workspace write adapters", () => {
     expect(slidesBatch.mapArgs({ presentationId: "p1", requests: slidesRequests })).toEqual({
       presentationId: "p1",
       requests: slidesRequests,
+    });
+  });
+});
+
+describe("Workspace write dispatch", () => {
+  let mock:
+    | Awaited<ReturnType<typeof import("../helpers/mock-google-mcp.js").startMockGoogleMcp>>
+    | undefined;
+  let pool: import("../../src/bridge/client.js").BridgeClientPool | undefined;
+
+  afterEach(async () => {
+    delete process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES;
+    await pool?.closeAll();
+    await mock?.close();
+    pool = undefined;
+    mock = undefined;
+  });
+
+  it("sends a Docs batch to Google and restores the document id", async () => {
+    const { executeBridgedTool } = await import("../../src/bridge/adapter.js");
+    const { BridgeClientPool } = await import("../../src/bridge/client.js");
+    const { startMockGoogleMcp } = await import("../helpers/mock-google-mcp.js");
+    mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "update_doc",
+          handler: () => ({
+            content: [{ type: "text", text: JSON.stringify({ replies: [{ insertText: {} }] }) }],
+          }),
+        },
+      ],
+    });
+    pool = new BridgeClientPool({ getAccessToken: async () => "token" });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ docs: mock.url });
+    const adapter = byLocalName("google_docs_batch_update");
+    const requests = [{ insertText: { text: "hi", location: { index: 1 } } }];
+
+    const result = await executeBridgedTool(
+      adapter,
+      { documentId: "d1", requests, account: "acct" },
+      { pool, variant: "v1", resolveAccountName: async () => "acct" },
+    );
+
+    expect(mock.calls[0]?.name).toBe("update_doc");
+    expect(mock.calls[0]?.args).toEqual({ documentId: "d1", requests });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+      documentId: "d1",
+      replies: [{ insertText: {} }],
     });
   });
 });

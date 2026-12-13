@@ -76,7 +76,8 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "update_spreadsheet",
     readOnly: false,
-    parity: "partial",
+    parity: "additive",
+    holdFromAuto: true,
     mapArgs: (args) => ({ spreadsheetId: args.spreadsheetId, requests: args.requests }),
     mapResult: (raw) => sheetWriteResult(raw),
   },
@@ -85,7 +86,8 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "docs",
     googleTool: "update_doc",
     readOnly: false,
-    parity: "partial",
+    parity: "additive",
+    holdFromAuto: true,
     mapArgs: (args) => ({ documentId: args.documentId, requests: args.requests }),
     // The upstream response omits the document id the local response carries.
     mapResult: (raw, args) => ({
@@ -98,7 +100,8 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "slides",
     googleTool: "update_presentation",
     readOnly: false,
-    parity: "partial",
+    parity: "additive",
+    holdFromAuto: true,
     mapArgs: (args) => ({ presentationId: args.presentationId, requests: args.requests }),
     // The upstream response omits the presentation id the local response carries.
     mapResult: (raw, args) => ({

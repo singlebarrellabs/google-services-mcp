@@ -236,8 +236,7 @@ The Sheets value writers and the three raw batch-update tools are bridged:
 `google_docs_batch_update` and `google_slides_batch_update`. The batch tools
 pass the caller's request array through unchanged. `RAW` value input is refused
 because the upstream writers expose no input option; a live call showed `=1+1`
-stored as `2`, so the upstream default is `USER_ENTERED`, matching the local
-default. `google_sheets_create`,
+stored as `2`, consistent with `USER_ENTERED`, the local default. `google_sheets_create`,
 `google_docs_create` and `google_slides_create` stay on REST: no upstream tool
 creates them. The granular Docs, Sheets and Slides writers also stay on REST;
 their operations are reachable through the batch tools.
