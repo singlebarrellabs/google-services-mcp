@@ -839,7 +839,10 @@ trash/untrash, and label modify. Permanent delete stays REST. The batch added
 `v1Only` as the static variant rule because filter creation prompts on
 `v1self` too, so approval cannot decide registration. Calendar reads and writes
 landed on 2026-12-13; create_meet stays on REST because the create result
-carries no Meet link. Drive reads and writes landed the same day. The
+carries no Meet link. A first value-level audit ran on 2026-12-13 for the
+workspace writers: `google_sheets_batch_update` passed and routes in `auto`;
+the Docs and Slides batch tools matched their effects but not their full result
+keys, so they stay `partial`. Drive reads and writes landed the same day. The
 Sheets/Docs/Slides batch remain.
 
 ### STORY-22: Opt-in routed mode behind a parity gate

@@ -56,20 +56,23 @@ describe("backendFor", () => {
     }
   });
 
-  it("holds a shape-additive write on REST in auto until it is audited", () => {
-    const adapter = getBridgedAdapter("google_docs_batch_update");
-    expect(adapter?.parity).toBe("additive");
-    expect(adapter?.holdFromAuto).toBe(true);
+  it("routes an audited shape-additive write in auto and holds an unaudited one", () => {
+    const sheets = getBridgedAdapter("google_sheets_batch_update");
+    expect(sheets?.parity).toBe("additive");
+    expect(sheets?.holdFromAuto).toBeUndefined();
+    expect(backendFor("google_sheets_batch_update", "auto", "v1")).toBe("google-mcp");
+    // Docs batch omits keys REST returns; it stays on REST in auto.
     expect(backendFor("google_docs_batch_update", "auto", "v1")).toBe("rest");
     expect(backendFor("google_docs_batch_update", "google-mcp", "v1")).toBe("google-mcp");
   });
 
-  it("routes exactly the three adapters that match REST today", () => {
+  it("routes exactly the adapters that pass their audit today", () => {
     const routed = names.filter((name) => backendFor(name, "auto", "v1self") === "google-mcp");
     expect(routed.sort()).toEqual([
       "google_drive_download",
       "google_drive_get",
       "google_drive_list_permissions",
+      "google_sheets_batch_update",
     ]);
   });
 

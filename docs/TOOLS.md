@@ -236,10 +236,17 @@ The Sheets value writers and the three raw batch-update tools are bridged:
 `google_docs_batch_update` and `google_slides_batch_update`. The batch tools
 pass the caller's request array through unchanged. `RAW` value input is refused
 because the upstream writers expose no input option; a live call showed `=1+1`
-stored as `2`, consistent with `USER_ENTERED`, the local default. `google_sheets_create`,
-`google_docs_create` and `google_slides_create` stay on REST: no upstream tool
-creates them. The granular Docs, Sheets and Slides writers also stay on REST;
-their operations are reachable through the batch tools.
+stored as `2`, consistent with `USER_ENTERED`, the local default.
+
+The five workspace writers were audited against REST on 2026-12-13: the
+persisted values, tabs, text and slide counts matched. `google_sheets_batch_update`
+returns the REST keys plus `status`, so `auto` routes it. The Docs and Slides
+batch results omit `commentUpdateState`/`suggestionResponses` and
+`commentUpdateState`/`writeControl`, so they stay `partial` and on REST in
+`auto`. `google_sheets_create`, `google_docs_create` and
+`google_slides_create` stay on REST: no upstream tool creates them. The
+granular Docs, Sheets and Slides writers also stay on REST; their operations
+are reachable through the batch tools.
 
 `google_tasks_create` forwards a named task list. Update, complete and delete
 find the task by id alone, so a named task list is rejected rather than

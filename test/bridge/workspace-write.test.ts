@@ -29,13 +29,10 @@ describe("Workspace write adapters", () => {
     for (const name of ["google_sheets_write", "google_sheets_append"]) {
       expect(byLocalName(name).parity, name).toBe("partial");
     }
-    for (const name of [
-      "google_sheets_batch_update",
-      "google_docs_batch_update",
-      "google_slides_batch_update",
-    ]) {
-      expect(byLocalName(name).parity, name).toBe("additive");
-      expect(byLocalName(name).holdFromAuto, name).toBe(true);
+    expect(byLocalName("google_sheets_batch_update").parity).toBe("additive");
+    expect(byLocalName("google_sheets_batch_update").holdFromAuto).toBeUndefined();
+    for (const name of ["google_docs_batch_update", "google_slides_batch_update"]) {
+      expect(byLocalName(name).parity, name).toBe("partial");
     }
   });
 
