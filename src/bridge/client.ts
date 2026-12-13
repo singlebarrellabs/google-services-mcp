@@ -384,10 +384,9 @@ export class GoogleMcpClient {
       // One call at a time while a server can send its own requests: the
       // refusal is recorded per client, so overlapping calls could attribute
       // it wrongly.
+      let started = false;
       const dispatch = () => {
-        if (deadline.remaining() <= 0) {
-          throw new BridgeTimeoutError("Google MCP did not answer before the timeout while queued");
-        }
+        started = true;
         return this.callToolInner(name, args, deadline);
       };
       const dispatched = this.queue.then(dispatch, dispatch);
@@ -399,10 +398,14 @@ export class GoogleMcpClient {
         () => undefined,
       );
       // Do not wait past this call's own deadline for the call ahead of it.
-      // Only the budget's own expiry is labelled as a queue wait; a timeout
-      // from the dispatched call keeps its own message.
+      // Only an expiry before dispatch is a queue wait; one that lands while
+      // the call is running keeps the plain timeout message.
       const expiredQueued = deadline.expired.catch(() => {
-        throw new BridgeTimeoutError("Google MCP did not answer before the timeout while queued");
+        throw new BridgeTimeoutError(
+          started
+            ? "Google MCP did not answer before the timeout"
+            : "Google MCP did not answer before the timeout while queued",
+        );
       });
       return await Promise.race([dispatched, expiredQueued]);
     } finally {
@@ -476,7 +479,6 @@ export class GoogleMcpClient {
 
       const responses: Record<string, ElicitResult> = {};
       for (const request of required.requests) {
-        // Thrown by this call, so no shared state is needed to explain it.
         // Human thinking time is not part of the call's budget: the deadline
         // pauses while the prompt is live, so an approval cannot expire before
         // its retry is sent. A budget that expired before the prompt is not
@@ -485,6 +487,7 @@ export class GoogleMcpClient {
           throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
         }
         try {
+          // Thrown by this call, so no shared state is needed to explain it.
           responses[request.key] = await elicit(request.params);
         } finally {
           deadline.resume();
