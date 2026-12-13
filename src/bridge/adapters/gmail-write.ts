@@ -63,7 +63,7 @@ function suppliedThreadId(args: Record<string, unknown>): string | undefined {
   if (value === undefined || value === null) return undefined;
   const trimmed = typeof value === "string" ? value.trim() : "";
   if (trimmed === "") {
-    throw new Error("threadId must not be empty. Pass a Gmail thread ID, or omit threadId.");
+    throw new Error("threadId must not be empty. Pass the Gmail thread ID of the conversation.");
   }
   return trimmed;
 }

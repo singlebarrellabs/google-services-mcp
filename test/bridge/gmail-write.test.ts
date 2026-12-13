@@ -99,6 +99,9 @@ describe("Gmail write adapters", () => {
     expect(draftsCreate.mapArgs({ to: ["a@example.com, b@example.com"] })).toMatchObject({
       to: ["a@example.com", "b@example.com"],
     });
+    expect(draftsCreate.mapArgs({ to: ['"Doe, Jane" <j@example.com>'] })).toMatchObject({
+      to: ['"Doe, Jane" <j@example.com>'],
+    });
   });
 
   it("refuses an empty thread id instead of starting a new conversation", () => {
