@@ -264,8 +264,8 @@ local paths or Drive file ids, and names Calendar fields differently (`allDay`,
 `from`, `replyTo`, or thread change on a draft update is refused rather than
 dropped, and so is a Calendar attendee replacement, recurrence change, or
 one-sided all-day update, which upstream cannot honor without reading the
-event. Permanent delete stays on REST. An omitted `bodyType` is escaped and converted to HTML, the same as the
-local handler.
+event. Permanent delete stays on REST. An omitted `bodyType` is escaped and
+converted to HTML, the same as the local handler.
 
 Everything else stays unregistered in this mode. That covers the remaining
 writes, Gmail permanent delete and Send-As, Drive sharing and permanent delete,
