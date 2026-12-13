@@ -53,7 +53,7 @@ them, and the call needs no confirmation the client cannot render. Three of the
 23 meet that bar: `google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
-different id, or asks for form elicitation. All twenty-five bridged writes are
+different id, or asks for form elicitation. All twenty-four bridged writes are
 partial today, so `auto` keeps them on REST until a value-level audit passes.
 `planned-write` and `rest-only` tools also stay on REST, and `local` tools run
 in-process.
