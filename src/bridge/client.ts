@@ -9,6 +9,7 @@ import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type {
   CallToolResult,
   ElicitRequestFormParams,
@@ -27,6 +28,14 @@ import {
 
 const CLIENT_INFO = { name: "google-services-mcp-bridge", version: "1.0.0" } as const;
 const DEFAULT_TIMEOUT_MS = 30_000;
+
+/**
+ * Google's servers are stateless: they read the protocol version and client
+ * capabilities from `_meta` on every request, and the HTTP headers must agree
+ * with it. `initialize` stays on the legacy version the SDK speaks.
+ */
+const MODERN_PROTOCOL_VERSION = "2026-07-28";
+const MAX_ELICITATION_ROUNDS = 3;
 
 /** Forward one elicitation request from Google to the downstream host. */
 export type ElicitationHandler = (
@@ -82,6 +91,132 @@ function extractText(content: unknown): string {
   return parts.length > 0 ? parts.join("\n") : "no content";
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+interface InputRequest {
+  key: string;
+  params: ElicitRequestFormParams | ElicitRequestURLParams;
+}
+
+interface InputRequired {
+  requests: InputRequest[];
+  /** Opaque Google state; echoed on the retry, never inspected. */
+  requestState?: string;
+}
+
+/**
+ * Google's stateless approval flow returns the form in the tool result, not as
+ * a server-initiated request. The wrapper sits in `content[0].text` on the
+ * legacy endpoint; a modern endpoint returns `resultType` on the result.
+ */
+function parseInputRequired(result: CallToolResult): InputRequired | undefined {
+  const direct = result as unknown as Record<string, unknown>;
+  if (direct.resultType === "input_required" && isRecord(direct.inputRequests)) {
+    return normalizeInputRequired(direct.inputRequests, direct.requestState);
+  }
+  for (const part of result.content ?? []) {
+    if (!isRecord(part)) continue;
+    const text = (part as { text?: unknown }).text;
+    if (typeof text !== "string") continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    if (!isRecord(parsed) || !isRecord(parsed.inputRequiredResult)) continue;
+    const wrapped = parsed.inputRequiredResult;
+    if (!isRecord(wrapped.inputRequests)) continue;
+    return normalizeInputRequired(wrapped.inputRequests, wrapped.requestState);
+  }
+  return undefined;
+}
+
+function normalizeInputRequired(
+  inputRequests: Record<string, unknown>,
+  requestState: unknown,
+): InputRequired | undefined {
+  const requests: InputRequest[] = [];
+  for (const [key, value] of Object.entries(inputRequests)) {
+    if (!isRecord(value)) continue;
+    if (value.method === "elicitation/create" && isRecord(value.params)) {
+      requests.push({
+        key,
+        params: value.params as ElicitRequestFormParams | ElicitRequestURLParams,
+      });
+      continue;
+    }
+    if (isRecord(value.elicitRequest)) {
+      requests.push({ key, params: googleElicitParams(value.elicitRequest) });
+      continue;
+    }
+    throw new Error(
+      `Google asked for input through ${String(value.method ?? "an unknown method")}, which this bridge cannot relay.`,
+    );
+  }
+  if (requests.length === 0) return undefined;
+  return {
+    requests,
+    requestState: typeof requestState === "string" ? requestState : undefined,
+  };
+}
+
+/**
+ * Convert Google's legacy `elicitRequest` schema, which wraps each field in an
+ * `enumSchema`, into the flat schema the MCP form renderer understands.
+ */
+function googleElicitParams(elicitRequest: Record<string, unknown>): ElicitRequestFormParams {
+  const message =
+    typeof elicitRequest.message === "string"
+      ? elicitRequest.message
+      : "Google needs your confirmation before this call can continue.";
+  const schema = isRecord(elicitRequest.requestedSchema)
+    ? elicitRequest.requestedSchema
+    : undefined;
+
+  if (schema !== undefined && schema.type === "object" && isRecord(schema.properties)) {
+    return { mode: "form", message, requestedSchema: schema } as ElicitRequestFormParams;
+  }
+
+  const properties: Record<string, unknown> = {};
+  for (const [field, definition] of Object.entries(schema ?? {})) {
+    if (!isRecord(definition) || !isRecord(definition.enumSchema)) continue;
+    const enumSchema = definition.enumSchema;
+    const values = Array.isArray(enumSchema.enumList)
+      ? enumSchema.enumList.filter((value): value is string => typeof value === "string")
+      : [];
+    const names = Array.isArray(enumSchema.enumNames) ? enumSchema.enumNames : [];
+    const defaultItem =
+      isRecord(enumSchema.singleSelect) && typeof enumSchema.singleSelect.defaultItem === "string"
+        ? enumSchema.singleSelect.defaultItem
+        : undefined;
+    const property: Record<string, unknown> = { type: "string" };
+    if (typeof enumSchema.title === "string") property.title = enumSchema.title;
+    if (values.length > 0) {
+      property.enum = values;
+      // The legacy SDK schema keeps enumNames alongside enum and strips
+      // oneOf when enum is present; this is the shape Google itself sends.
+      property.enumNames = values.map((value, index) =>
+        typeof names[index] === "string" ? names[index] : value,
+      );
+    }
+    if (defaultItem !== undefined) property.default = defaultItem;
+    properties[field] = property;
+  }
+
+  const required = Array.isArray(elicitRequest.requiredFields)
+    ? elicitRequest.requiredFields.filter((field): field is string => typeof field === "string")
+    : Object.keys(properties);
+
+  return {
+    mode: "form",
+    message,
+    requestedSchema: { type: "object", properties, required },
+  } as ElicitRequestFormParams;
+}
+
 export class GoogleMcpClient {
   private readonly client: Client;
   private readonly timeoutMs: number;
@@ -122,6 +257,7 @@ export class GoogleMcpClient {
   async connect(): Promise<void> {
     const transport = new StreamableHTTPClientTransport(new URL(this.options.url), {
       requestInit: { headers: { Authorization: `Bearer ${this.options.accessToken}` } },
+      fetch: this.modernFetch(),
     });
     try {
       await this.client.connect(transport);
@@ -132,7 +268,10 @@ export class GoogleMcpClient {
 
   async listTools(): Promise<Tool[]> {
     try {
-      const result = await this.client.listTools(undefined, { timeout: this.timeoutMs });
+      // Google reads capabilities per request; list needs no elicitation but
+      // the same `_meta` keeps both calls on one protocol era.
+      const params = this.options.elicit === undefined ? undefined : { _meta: this.requestMeta() };
+      const result = await this.client.listTools(params, { timeout: this.timeoutMs });
       return result.tools;
     } catch (error) {
       throw normalize(error);
@@ -141,20 +280,98 @@ export class GoogleMcpClient {
 
   async callTool(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
     this.elicitationFailure = undefined;
-    let result: CallToolResult;
-    try {
-      result = (await this.client.callTool({ name, arguments: args }, undefined, {
-        timeout: this.timeoutMs,
-      })) as CallToolResult;
-    } catch (error) {
+    const elicit = this.options.elicit;
+    let requestState: string | undefined;
+    let inputResponses: Record<string, ElicitResult> | undefined;
+
+    for (let round = 0; round < MAX_ELICITATION_ROUNDS; round += 1) {
+      const params: Record<string, unknown> = { name, arguments: args };
+      if (elicit !== undefined) params._meta = this.requestMeta();
+      if (requestState !== undefined) params.requestState = requestState;
+      if (inputResponses !== undefined) params.inputResponses = inputResponses;
+
+      let result: CallToolResult;
+      try {
+        result = (await this.client.callTool(
+          params as Parameters<Client["callTool"]>[0],
+          undefined,
+          { timeout: this.timeoutMs },
+        )) as CallToolResult;
+      } catch (error) {
+        if (this.elicitationFailure !== undefined) throw this.elicitationFailure;
+        throw normalize(error);
+      }
+      // Google can finish the call anyway after the relay refused; the refusal
+      // remains the actionable cause.
       if (this.elicitationFailure !== undefined) throw this.elicitationFailure;
-      throw normalize(error);
+
+      const required = parseInputRequired(result);
+      if (required === undefined) {
+        if (result.isError === true) throw new BridgeToolError(extractText(result.content));
+        return result;
+      }
+      if (elicit === undefined) throw new BridgeElicitationUnsupportedError();
+
+      const responses: Record<string, ElicitResult> = {};
+      for (const request of required.requests) {
+        try {
+          responses[request.key] = await elicit(request.params);
+        } catch (error) {
+          if (error instanceof BridgeElicitationUnsupportedError) {
+            this.elicitationFailure = error;
+          }
+          throw error;
+        }
+      }
+      requestState = required.requestState;
+      inputResponses = responses;
     }
-    // Google can finish the call anyway after the relay refused; the refusal
-    // remains the actionable cause.
-    if (this.elicitationFailure !== undefined) throw this.elicitationFailure;
-    if (result.isError === true) throw new BridgeToolError(extractText(result.content));
-    return result;
+
+    throw new BridgeToolError(
+      `Google asked for confirmation more than ${MAX_ELICITATION_ROUNDS} times; the call was not completed.`,
+    );
+  }
+
+  /** Version and capability metadata Google reads on every stateless request. */
+  private requestMeta(): Record<string, unknown> {
+    return {
+      "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION,
+      "io.modelcontextprotocol/clientInfo": CLIENT_INFO,
+      "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
+    };
+  }
+
+  /**
+   * Add the headers the modern protocol requires. `initialize` keeps the
+   * legacy version: Google's endpoint answers only legacy initialize, then
+   * reads the modern version from each later request.
+   */
+  private modernFetch(): FetchLike {
+    return async (url, init) => {
+      const headers = new Headers(init?.headers);
+      let body: unknown;
+      if (typeof init?.body === "string") {
+        try {
+          body = JSON.parse(init.body);
+        } catch {
+          body = undefined;
+        }
+      }
+      const method = isRecord(body) && typeof body.method === "string" ? body.method : undefined;
+      if (
+        method !== undefined &&
+        method !== "initialize" &&
+        method !== "notifications/initialized"
+      ) {
+        headers.set("MCP-Protocol-Version", MODERN_PROTOCOL_VERSION);
+        headers.set("Mcp-Method", method);
+        const params = isRecord(body) && isRecord(body.params) ? body.params : undefined;
+        if (method === "tools/call" && typeof params?.name === "string") {
+          headers.set("Mcp-Name", params.name);
+        }
+      }
+      return fetch(url, { ...init, headers });
+    };
   }
 
   async close(): Promise<void> {

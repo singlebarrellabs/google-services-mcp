@@ -285,9 +285,11 @@ If Phases 1 and 4 ship together, that is one publish, not two.
   2026-12-10: shared multi-scope token works across Gmail, Calendar, Drive, and
   People without `resource=`).
 - **Q-2.** Do OpenCode and Claude Code render Google's approval prompts?
-  OpenCode 2.5.1 declares form and URL elicitation and carries the schemas;
-  the bridge relay landed 2026-12-12. A live prompt render is still pending
-  (`STORY-15`). `/mcp/v1self` remains the default.
+  OpenCode 2.5.1 declares form and URL elicitation and carries the schemas.
+  The bridge relay landed 2026-12-12 and a form-capable host rendered a live
+  `delete_task` approval, accepted it, and completed the delete. Driving
+  OpenCode's interactive UI is still pending. `/mcp/v1self` remains the
+  default.
 - **Q-3.** Are consumer `@gmail.com` accounts eligible? **Yes** (`P0-4` /
   `S-2b`, 2026-12-10: consumer and Workspace accounts both work).
 - **Q-4.** Will Forms or admin surfaces get a Google MCP in 2027? Monthly

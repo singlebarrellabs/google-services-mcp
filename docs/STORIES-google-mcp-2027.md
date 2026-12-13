@@ -742,8 +742,17 @@ host (`server.server.elicitInput(...)`) and return the user's decision upstream.
 
 Design spec:
 
-- Register an `ElicitRequestSchema` handler on the upstream `Client` in
-  `GoogleMcpClient`.
+- Google's stateless endpoint does not send `elicitation/create` as a
+  server-request. It returns an `InputRequiredResult` in the tool result
+  (`resultType: input_required`; the legacy endpoint wraps the same payload in
+  `content[0].text`). Every request carries `_meta` with the protocol version
+  and client capabilities, plus `MCP-Protocol-Version`, `Mcp-Method` and
+  `Mcp-Name` headers. The retry sends `requestState` and `inputResponses` as
+  top-level `params` fields.
+- Normalize Google's wrapped `elicitRequest` enum schema into the flat schema
+  the host understands, call `server.server.elicitInput(...)`, and echo the
+  decision. Keep an `ElicitRequestSchema` handler for a server that sends the
+  legacy server-request form.
 - Check downstream client capabilities first: if the downstream host does not
   advertise `elicitation`, fail immediately with an actionable error telling
   the user to pass `--mode rest` (never hang waiting for a prompt the host
@@ -759,13 +768,19 @@ Acceptance criteria:
   the decision the user made.
 - `npm run check` passes.
 
-Implementation: the relay and its four mock tests landed 2026-12-12. The mock
-runs one stateful session, because a stateless JSON endpoint cannot carry a
-server-initiated request. Live reads probed so far (Docs read, Drive export,
-Drive `read_file_content`, Sheets read) did not ask for elicitation, and a
-`delete_task` with a nonexistent id returned a not-found tool error before any
-confirmation step. Google checks the task exists first, so the live prompt
-needs a disposable task.
+Implementation: the relay and its seven mock tests landed 2026-12-12. The
+stateful-mock case covers the legacy server-request form; the three newer tests
+cover Google's stateless `InputRequiredResult` retry. Live reads probed so far
+(Docs read, Drive export, Drive `read_file_content`, Sheets read) did not ask
+for elicitation, and a `delete_task` with a nonexistent id returned a not-found
+tool error before any confirmation step.
+
+The live prompt was then proved with a disposable task: create through the
+bridged `create_task`, delete through `google_tasks_delete`, accept the form in
+a host that advertises form elicitation, and verify through `list_tasks`. The
+prompt rendered, the retry deleted the task, and cleanup was verified. OpenCode
+itself was not driven interactively; the host used the same form-elicitation
+protocol.
 
 ### STORY-16: Bridge write adapters (direct and `batchUpdate` composites)
 
@@ -811,8 +826,9 @@ The registry accepts write adapters; `requiresElicitation` omits a tool on
 `v1self`; `parity: partial` keeps every write on REST in `auto`. Four Tasks
 writes are bridged (`create`, `update`, `complete`, `delete`), all partial
 because upstream finds a task by id alone and splits the local `due` timestamp.
-`google_tasks_delete` is the first approval-gated adapter. Gmail, Calendar,
-Drive and the Workspace batch remain.
+`google_tasks_delete` is the first approval-gated adapter, and its live retry
+path is proved: create a disposable task, delete it, accept the form, verify it
+is gone. Gmail, Calendar, Drive and the Workspace batch remain.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
 

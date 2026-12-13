@@ -8,6 +8,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
+  type CallToolResult,
   type ElicitRequestFormParams,
   ElicitRequestSchema,
   type ElicitResult,
@@ -178,6 +179,199 @@ describe("elicitation relay", () => {
       expect(test.mock.calls).toHaveLength(1);
     } finally {
       await test.close();
+    }
+  });
+});
+
+/**
+ * Google's stateless approval flow does not send `elicitation/create`; it
+ * returns the form in the tool result and expects a retry with `inputResponses`
+ * and `requestState`. This is the shape the live Tasks endpoint emits.
+ */
+describe("input-required retry", () => {
+  afterEach(() => {
+    delete process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES;
+    resetBridgeRegistry();
+  });
+
+  const modernPayload = {
+    content: [{ type: "text", text: "input required" }],
+    resultType: "input_required",
+    inputRequests: {
+      approval_choice: {
+        method: "elicitation/create",
+        params: {
+          mode: "form",
+          message: "Approve the delete?",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              approval_choice: {
+                type: "string",
+                title: "Allow this app to use delete_task?",
+                enum: ["ALLOW_ONCE", "DENY_ONCE"],
+                enumNames: ["Allow once", "Don't allow"],
+              },
+            },
+            required: ["approval_choice"],
+          },
+        },
+      },
+    },
+    requestState: "state-modern",
+  } as unknown as CallToolResult;
+
+  const legacyPayload = {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          inputRequiredResult: {
+            resultType: "RESULT_TYPE_INPUT_REQUIRED",
+            requestState: "state-legacy",
+            inputRequests: {
+              approval_choice: {
+                elicitRequest: {
+                  message: "**Delete the task**\n\nShould I delete it?",
+                  requiredFields: ["approval_choice"],
+                  requestedSchema: {
+                    approval_choice: {
+                      enumSchema: {
+                        title: "Allow this app to use delete_task?",
+                        enumList: ["ALLOW_ONCE", "DENY_ONCE"],
+                        enumNames: ["Allow once", "Don't allow"],
+                        singleSelect: { defaultItem: "DENY_ONCE" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }),
+      },
+    ],
+  } as unknown as CallToolResult;
+
+  interface MrtrSetup {
+    call: () => Promise<string>;
+    prompts: ElicitRequestFormParams[];
+    mock: MockGoogleMcp;
+  }
+
+  async function setupRetry(options: {
+    first: CallToolResult;
+    decision?: ElicitResult;
+    finalError?: boolean;
+  }): Promise<MrtrSetup> {
+    let calls = 0;
+    const mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "delete_task",
+          handler: () => {
+            calls += 1;
+            if (calls === 1) return options.first;
+            if (options.finalError === true) {
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: "text",
+                    text: "Action canceled. The user declined the confirmation request.",
+                  },
+                ],
+              };
+            }
+            return { content: [{ type: "text", text: JSON.stringify({ deleted: true }) }] };
+          },
+        },
+      ],
+    });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ tasks: mock.url });
+
+    const server = createServer({ mode: "google-mcp", mcpVariant: "v1" });
+    const prompts: ElicitRequestFormParams[] = [];
+    const host = new Client(
+      { name: "input-required-host", version: "0.0.0" },
+      { capabilities: { elicitation: { form: {} } } },
+    );
+    host.setRequestHandler(ElicitRequestSchema, async (request) => {
+      prompts.push(request.params as ElicitRequestFormParams);
+      return options.decision ?? { action: "accept", content: { approval_choice: "ALLOW_ONCE" } };
+    });
+
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await host.connect(clientTransport);
+
+    return {
+      prompts,
+      mock,
+      call: async () => {
+        const result = await host.callTool({
+          name: "google_tasks_delete",
+          arguments: { taskId: "t1" },
+        });
+        return (result.content as { type: string; text: string }[])[0]?.text ?? "";
+      },
+    };
+  }
+
+  it("retries with requestState and inputResponses after the host accepts", async () => {
+    const test = await setupRetry({ first: modernPayload });
+    try {
+      const text = await test.call();
+      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: "t1" });
+      expect(test.prompts).toHaveLength(1);
+      expect(test.prompts[0]?.message).toBe("Approve the delete?");
+      expect(test.mock.calls).toHaveLength(2);
+      expect(test.mock.calls[1]?.requestState).toBe("state-modern");
+      expect(test.mock.calls[1]?.inputResponses).toEqual({
+        approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } },
+      });
+      expect(test.mock.calls[1]?.args).toEqual({ taskId: "t1" });
+    } finally {
+      await test.mock.close();
+    }
+  });
+
+  it("converts Google's wrapped enum schema and echoes its requestState", async () => {
+    const test = await setupRetry({ first: legacyPayload });
+    try {
+      const text = await test.call();
+      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: "t1" });
+      expect(test.prompts).toHaveLength(1);
+      const schema = test.prompts[0]?.requestedSchema as {
+        properties: {
+          approval_choice: { enum: string[]; enumNames: string[]; default?: string };
+        };
+        required: string[];
+      };
+      expect(schema.properties.approval_choice.enum).toEqual(["ALLOW_ONCE", "DENY_ONCE"]);
+      expect(schema.properties.approval_choice.enumNames).toEqual(["Allow once", "Don't allow"]);
+      expect(schema.properties.approval_choice.default).toBe("DENY_ONCE");
+      expect(schema.required).toEqual(["approval_choice"]);
+      expect(test.mock.calls[1]?.requestState).toBe("state-legacy");
+    } finally {
+      await test.mock.close();
+    }
+  });
+
+  it("returns the server's denial result when the host declines", async () => {
+    const test = await setupRetry({
+      first: modernPayload,
+      decision: { action: "decline" },
+      finalError: true,
+    });
+    try {
+      const text = await test.call();
+      expect(text).toContain("Action canceled");
+      expect(test.mock.calls[1]?.inputResponses).toEqual({
+        approval_choice: { action: "decline" },
+      });
+    } finally {
+      await test.mock.close();
     }
   });
 });

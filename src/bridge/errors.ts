@@ -85,6 +85,17 @@ function serviceName(domain: BridgeDomain): string {
   return domain === "contacts" ? "people.googleapis.com" : `${domain}mcp.googleapis.com`;
 }
 
+/** Google's JSON-RPC code when the client did not declare form elicitation. */
+const MISSING_ELICITATION_CAPABILITY = -32021;
+
+function elicitationUnsupported(domain: BridgeDomain): string {
+  return (
+    `Google ${domain} MCP needs confirmation before this call can complete, but the connected client ` +
+    "does not support MCP form elicitation. Run with --mode rest for this tool, or connect a client " +
+    "that can show the prompt."
+  );
+}
+
 function looksLikeTimeout(error: unknown): boolean {
   if (error instanceof BridgeTimeoutError) return true;
   // A tool result or a JSON-RPC error that mentions a timeout is still not a
@@ -132,14 +143,13 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
   }
 
   if (error instanceof BridgeElicitationUnsupportedError) {
-    return (
-      `Google ${domain} MCP needs confirmation before this call can complete, but the connected client ` +
-      "does not support MCP form elicitation. Run with --mode rest for this tool, or connect a client " +
-      "that can show the prompt."
-    );
+    return elicitationUnsupported(domain);
   }
 
   if (error instanceof BridgeJsonRpcError) {
+    // Google refuses before returning the form when the client did not
+    // declare the capability. Same remedy as a refused relay.
+    if (error.code === MISSING_ELICITATION_CAPABILITY) return elicitationUnsupported(domain);
     return redact(
       `Google ${domain} MCP rejected the request (JSON-RPC ${error.code}): ${error.message}`,
     );

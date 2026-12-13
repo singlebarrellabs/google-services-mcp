@@ -30,6 +30,10 @@ export interface MockToolCall {
   name: string;
   args: Record<string, unknown>;
   authHeader: string | undefined;
+  /** Full request params, including the multi-round-trip fields. */
+  params: Record<string, unknown>;
+  requestState?: unknown;
+  inputResponses?: unknown;
 }
 
 export interface MockGoogleMcpTool {
@@ -66,7 +70,13 @@ export interface MockGoogleMcp {
 
 interface JsonRpcBody {
   method?: string;
-  params?: { name?: string; arguments?: Record<string, unknown> };
+  params?: {
+    name?: string;
+    arguments?: Record<string, unknown>;
+    requestState?: unknown;
+    inputResponses?: unknown;
+    [key: string]: unknown;
+  };
 }
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -143,6 +153,24 @@ export async function startMockGoogleMcp(
       }
 
       const body = parsedBody as JsonRpcBody | undefined;
+      // The bridge sends the modern protocol header Google requires; the SDK
+      // server in the harness only knows the legacy version and rejects it.
+      // The header is not part of what the bridge is being tested on.
+      delete req.headers["mcp-protocol-version"];
+      for (let index = req.rawHeaders.length - 2; index >= 0; index -= 2) {
+        if (req.rawHeaders[index]?.toLowerCase() === "mcp-protocol-version") {
+          req.rawHeaders.splice(index, 2);
+        }
+      }
+      // The harness server only knows the legacy protocol; drop the modern
+      // version metadata so it does not reject a request the bridge must send.
+      const modernMeta = (
+        parsedBody as { params?: { _meta?: Record<string, unknown> } } | undefined
+      )?.params?._meta;
+      if (modernMeta !== undefined) {
+        delete modernMeta["io.modelcontextprotocol/protocolVersion"];
+        delete modernMeta["io.modelcontextprotocol/clientInfo"];
+      }
       // Count before any rejection so a refused connection is still visible.
       if (body?.method === "initialize") connects += 1;
 
@@ -184,6 +212,9 @@ export async function startMockGoogleMcp(
           name: body.params.name,
           args: body.params.arguments ?? {},
           authHeader: req.headers.authorization,
+          params: body.params,
+          requestState: body.params.requestState,
+          inputResponses: body.params.inputResponses,
         });
       }
 
