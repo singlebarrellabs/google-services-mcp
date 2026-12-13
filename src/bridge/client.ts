@@ -66,9 +66,14 @@ class CallDeadline {
     return this.at - Date.now();
   }
 
+  /** True once the budget is dead, whether or not the timer has fired yet. */
+  hasExpired(): boolean {
+    return this.expiredFired || this.remaining() <= 0;
+  }
+
   /** Stop the clock for a prompt; false when the budget already ran out. */
   pause(): boolean {
-    if (this.expiredFired) return false;
+    if (this.hasExpired()) return false;
     if (this.pausedAt === undefined) {
       this.pausedAt = Date.now();
       this.clear();
@@ -444,10 +449,10 @@ export class GoogleMcpClient {
       if (requestState !== undefined) params.requestState = requestState;
       if (inputResponses !== undefined) params.inputResponses = inputResponses;
 
-      const remaining = deadline.remaining();
-      if (remaining <= 0) {
+      if (deadline.hasExpired()) {
         throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
       }
+      const remaining = deadline.remaining();
       let result: CallToolResult;
       try {
         result = (await this.client.callTool(

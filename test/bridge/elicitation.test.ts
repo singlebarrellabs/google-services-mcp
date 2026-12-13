@@ -651,7 +651,9 @@ describe("relay failure is call-scoped", () => {
       const fast = client.callTool("fast", {});
       await expect(slow).rejects.toBeInstanceOf(BridgeTimeoutError);
       await expect(fast).rejects.toBeInstanceOf(BridgeTimeoutError);
-      // The queued call never reached the server.
+      // Let any wrongly dispatched call reach the mock before looking.
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
       expect(mock.calls.map((entry) => entry.name)).toEqual(["slow"]);
     } finally {
       release();
