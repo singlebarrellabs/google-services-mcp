@@ -117,6 +117,15 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
         );
       }
       if (hasContent) {
+        if (
+          typeof args.mimeType === "string" &&
+          args.mimeType.startsWith("application/vnd.google-apps.")
+        ) {
+          throw new Error(
+            "A Google-native file takes no uploaded content, so its type cannot be set with a " +
+              "content replacement. Use --mode rest.",
+          );
+        }
         return {
           fileId: args.fileId,
           textContent: args.content,

@@ -223,7 +223,8 @@ blob's content, copy, trash and create folders. They refuse a local `path`
 (upstream takes inline content), a combined rename and content replacement, a
 type-only change. A content replacement uses a `v1`-only upstream tool and is
 refused on `v1self`. A content update's result omits `name` and `parents`,
-because the revision tool returns neither. `google_drive_move` stays on REST:
+because the revision tool returns neither, and it sends the content type only:
+the file's stored `mimeType` is not changed. Use `--mode rest` to change it. `google_drive_move` stays on REST:
 `update_file` with `parentId` was measured to make the destination the only
 parent, while the local tool removes just the named one. Permanent delete,
 restore and permission changes also stay on REST.
