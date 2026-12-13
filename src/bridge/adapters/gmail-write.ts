@@ -206,7 +206,6 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "send_message",
     readOnly: false,
-    requiresElicitation: true,
     v1Only: true,
     parity: "partial",
     mapArgs: (args) => {
@@ -233,7 +232,6 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "reply",
     readOnly: false,
-    requiresElicitation: true,
     v1Only: true,
     parity: "partial",
     mapArgs: (args) => {
@@ -259,7 +257,6 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "send_message",
     readOnly: false,
-    requiresElicitation: true,
     v1Only: true,
     parity: "partial",
     mapArgs: (args) => ({ draftId: args.id }),
@@ -314,8 +311,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     googleTool: "create_filter",
     readOnly: false,
     // Observed live 2026-12-12: filter creation asks for confirmation even on
-    // /mcp/v1self, so this is gated but not v1Only.
-    requiresElicitation: true,
+    // /mcp/v1self, so approval is not a variant rule.
     parity: "partial",
     mapArgs: (args) => {
       if (args.criteria === undefined || args.criteria === null) {

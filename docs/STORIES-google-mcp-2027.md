@@ -792,8 +792,8 @@ protocol.
   - Create `src/bridge/adapters/drive-write.ts`
   - Create `src/bridge/adapters/tasks-write.ts`
   - Create `src/bridge/adapters/workspace-batch-write.ts` (Sheets, Docs, Slides)
-  - Update `src/bridge/adapter.ts` (`readOnly: boolean`, `requiresElicitation?:
-    boolean`) and `src/bridge/registry.ts`
+  - Update `src/bridge/adapter.ts` (`readOnly: boolean`, `v1Only?: boolean`)
+    and `src/bridge/registry.ts`
   - Corresponding tests under `test/bridge/*-write.test.ts`
 
 Goal: Bridge the remaining mapped write tools from
@@ -802,13 +802,13 @@ write).
 
 Safety rules:
 
-- Mark approval-gated tools (`google_gmail_send`, `google_gmail_reply`,
-  `google_gmail_drafts_send`, `google_calendar_delete_event`,
-  `google_tasks_delete`, `google_tasks_delete_list`, and
-  `google_gmail_filters_create`) with `requiresElicitation: true`.
-  `requiresElicitation` alone does not remove a tool from `v1self`: Gmail
-  filter creation is gated on both variants. Use `v1Only: true` only for tools
-  Google omits from `v1self` (Tasks delete and the three Gmail send tools).
+- Approval is per call, not an adapter property. Any bridged tool can return
+  an `InputRequiredResult`; the relay handles it. Do not preflight-refuse a
+  call because a tool "usually" prompts: Google's policy can allow it, and an
+  unmarked read can still ask.
+- Use `v1Only: true` only for tools Google omits from `/mcp/v1self` (Tasks
+  delete and the three Gmail send tools). Gmail filter creation prompts on both
+  variants and is not `v1Only`.
 - Never silently downgrade permanent-delete tools (`google_gmail_delete`,
   `google_drive_delete`) to `trash_*` unless explicitly opted in; leave them
   out of `google-mcp` mode (D4).
@@ -820,24 +820,25 @@ Safety rules:
 Acceptance criteria:
 
 - Each batch passes unit + mock-server tests.
-- `v1` registers elicitation-gated writes; `v1self` omits them explicitly.
+- `v1` registers v1-only writes; `v1self` omits them explicitly. Tools that
+  may prompt on both variants stay registered there.
 - `npm run check` passes.
 
 Implementation: the shared write path and the Tasks batch landed 2026-12-12.
-The registry accepts write adapters; `requiresElicitation` omits a tool on
-`v1self`; `parity: partial` keeps every write on REST in `auto`. Four Tasks
-writes are bridged (`create`, `update`, `complete`, `delete`), all partial
-because upstream finds a task by id alone and splits the local `due` timestamp.
-`google_tasks_delete` is the first approval-gated adapter, and its live retry
-path is proved: create a disposable task, delete it, accept the form, verify it
-is gone.
+The registry accepts write adapters; `v1Only` omits a tool on `v1self`;
+`parity: partial` keeps every write on REST in `auto`. Four Tasks writes are
+bridged (`create`, `update`, `complete`, `delete`), all partial because
+upstream finds a task by id alone and splits the local `due` timestamp.
+`google_tasks_delete` is the first v1-only write, and its live approval retry
+is proved: create a disposable task, delete it, accept the form, verify it is
+gone.
 
 The Gmail batch landed next: drafts create/update, send/reply/draft-send (v1
-only, gated), labels create/update, filter create (gated on both variants),
-trash/untrash, and label modify. Permanent delete stays REST. The batch also
-separated `requiresElicitation` from `v1Only`: filter creation is gated but
-exists on `v1self`, so approval alone must not remove a tool there. Calendar,
-Drive and the Sheets/Docs/Slides batch remain.
+only), labels create/update, filter create (prompts on both variants),
+trash/untrash, and label modify. Permanent delete stays REST. The batch added
+`v1Only` as the static variant rule because filter creation prompts on
+`v1self` too, so approval cannot decide registration. Calendar, Drive and the
+Sheets/Docs/Slides batch remain.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
 

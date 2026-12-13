@@ -15,13 +15,6 @@ export interface BridgedToolAdapter {
   /** Upstream tool name, or a function when the name depends on the arguments. */
   googleTool: string | ((args: Record<string, unknown>) => string);
   readOnly: boolean;
-  /**
-   * Google may ask for confirmation before this tool runs. The relay handles
-   * it; `auto` still keeps a partial adapter on REST. This does not by itself
-   * remove the tool from `v1self`: some gated tools, such as filter creation,
-   * exist on both variants.
-   */
-  requiresElicitation?: boolean;
   /** Google exposes this tool only on `/mcp/v1`, not `/mcp/v1self`. */
   v1Only?: boolean;
   /**

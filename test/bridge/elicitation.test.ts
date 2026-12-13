@@ -375,3 +375,51 @@ describe("input-required retry", () => {
     }
   });
 });
+
+/**
+ * Approval is Google's per-call decision, not an adapter flag. A host without
+ * elicitation must still be allowed to make a call Google completes without a
+ * prompt; refusing up front would lose calls that never needed approval.
+ */
+describe("approval is per call", () => {
+  afterEach(() => {
+    delete process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES;
+    resetBridgeRegistry();
+  });
+
+  it("does not preflight-refuse a write when Google answers without a prompt", async () => {
+    const mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "delete_task",
+          handler: () => ({
+            content: [{ type: "text", text: JSON.stringify({ deleted: true }) }],
+          }),
+        },
+      ],
+    });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ tasks: mock.url });
+
+    const server = createServer({ mode: "google-mcp", mcpVariant: "v1" });
+    const host = new Client(
+      { name: "no-elicitation-host", version: "0.0.0" },
+      { capabilities: {} },
+    );
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await host.connect(clientTransport);
+
+    try {
+      const result = await host.callTool({
+        name: "google_tasks_delete",
+        arguments: { taskId: "t1" },
+      });
+      const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
+      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: "t1" });
+      expect(mock.calls).toHaveLength(1);
+    } finally {
+      await host.close();
+      await mock.close();
+    }
+  });
+});

@@ -30,7 +30,7 @@ const DRAFT = {
 };
 
 describe("Gmail write adapters", () => {
-  it("exports the mapped writes and marks the approval and v1-only rules", () => {
+  it("exports the mapped writes and marks the v1-only rules", () => {
     expect(GmailWriteAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_gmail_drafts_create", "create_draft"],
       ["google_gmail_drafts_update", "update_draft"],
@@ -48,11 +48,9 @@ describe("Gmail write adapters", () => {
       true,
     );
     for (const entry of [send, reply, draftsSend]) {
-      expect(entry.requiresElicitation, entry.localName).toBe(true);
       expect(entry.v1Only, entry.localName).toBe(true);
     }
-    // Filter creation is gated but exists on v1self.
-    expect(filtersCreate.requiresElicitation).toBe(true);
+    // Filter creation exists on both variants, even though it may prompt.
     expect(filtersCreate.v1Only).toBeUndefined();
   });
 
