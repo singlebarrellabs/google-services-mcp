@@ -15,6 +15,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BridgedToolAdapter } from "../../src/bridge/adapter.js";
+import { GoogleMcpClient } from "../../src/bridge/client.js";
+import { BridgeTimeoutError } from "../../src/bridge/errors.js";
 import { registerBridgeAdapter, resetBridgeRegistry } from "../../src/bridge/registry.js";
 import { createServer } from "../../src/server.js";
 import { type MockGoogleMcp, startMockGoogleMcp } from "../helpers/mock-google-mcp.js";
@@ -500,6 +502,43 @@ describe("relay failure is call-scoped", () => {
       expect(JSON.parse(await fast)).toEqual({ ok: true });
     } finally {
       await host.close();
+      await mock.close();
+    }
+  });
+
+  it("does not dispatch a queued call after its deadline", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const mock = await startMockGoogleMcp({
+      stateful: true,
+      tools: [
+        {
+          name: "slow",
+          handler: async () => {
+            await gate;
+            return { content: [{ type: "text", text: JSON.stringify({ ok: true }) }] };
+          },
+        },
+        {
+          name: "fast",
+          handler: () => ({ content: [{ type: "text", text: JSON.stringify({ ok: true }) }] }),
+        },
+      ],
+    });
+    const client = new GoogleMcpClient({ url: mock.url, accessToken: "token", timeoutMs: 40 });
+    await client.connect();
+    try {
+      const slow = client.callTool("slow", {});
+      const fast = client.callTool("fast", {});
+      await expect(slow).rejects.toBeInstanceOf(BridgeTimeoutError);
+      await expect(fast).rejects.toBeInstanceOf(BridgeTimeoutError);
+      // The queued call never reached the server.
+      expect(mock.calls.map((entry) => entry.name)).toEqual(["slow"]);
+    } finally {
+      release();
+      await client.close();
       await mock.close();
     }
   });

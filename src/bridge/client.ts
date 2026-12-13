@@ -233,6 +233,8 @@ export class GoogleMcpClient {
   private serialCalls = false;
   /** Tail of the queue used while `serialCalls` is set. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** True while a serialized call owns the client. */
+  private callActive = false;
 
   constructor(private readonly options: GoogleMcpClientOptions) {
     // Declaring form elicitation is honest for the bridge: it always registers
@@ -250,9 +252,14 @@ export class GoogleMcpClient {
         try {
           return await elicit(request.params);
         } catch (error) {
-          // Only a serialized client reads this field; setting it elsewhere
-          // would let a concurrent call pick up another call's refusal.
-          if (error instanceof BridgeElicitationUnsupportedError && this.serialCalls) {
+          // Only a serialized client reads this field, and only while a call
+          // owns the client: a request that arrives with no active call has no
+          // owner to attribute it to.
+          if (
+            error instanceof BridgeElicitationUnsupportedError &&
+            this.serialCalls &&
+            this.callActive
+          ) {
             this.elicitationFailure = error;
           }
           throw error;
@@ -291,15 +298,20 @@ export class GoogleMcpClient {
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    if (!this.serialCalls) return this.callToolInner(name, args);
+    // The deadline starts when the caller asks, so a queued call cannot wait
+    // past its own timeout and then start with a fresh one.
+    const deadline = Date.now() + this.timeoutMs;
+    if (!this.serialCalls) return this.callToolInner(name, args, deadline);
     // One call at a time while a server can send its own requests: the refusal
     // is recorded per client, so overlapping calls could attribute it wrongly.
-    // A queued call waits for the one ahead of it, which is bounded by that
-    // call's own timeout.
-    const run = this.queue.then(
-      () => this.callToolInner(name, args),
-      () => this.callToolInner(name, args),
-    );
+    const dispatch = () => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new BridgeTimeoutError("Google MCP did not answer before the timeout while queued");
+      }
+      return this.callToolInner(name, args, deadline);
+    };
+    const run = this.queue.then(dispatch, dispatch);
     this.queue = run.then(
       () => undefined,
       () => undefined,
@@ -310,8 +322,22 @@ export class GoogleMcpClient {
   private async callToolInner(
     name: string,
     args: Record<string, unknown>,
+    deadline: number,
   ): Promise<CallToolResult> {
     this.elicitationFailure = undefined;
+    this.callActive = true;
+    try {
+      return await this.callToolRounds(name, args, deadline);
+    } finally {
+      this.callActive = false;
+    }
+  }
+
+  private async callToolRounds(
+    name: string,
+    args: Record<string, unknown>,
+    deadline: number,
+  ): Promise<CallToolResult> {
     const elicit = this.options.elicit;
     let requestState: string | undefined;
     let inputResponses: Record<string, ElicitResult> | undefined;
@@ -324,12 +350,16 @@ export class GoogleMcpClient {
       if (requestState !== undefined) params.requestState = requestState;
       if (inputResponses !== undefined) params.inputResponses = inputResponses;
 
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
+      }
       let result: CallToolResult;
       try {
         result = (await this.client.callTool(
           params as Parameters<Client["callTool"]>[0],
           undefined,
-          { timeout: this.timeoutMs },
+          { timeout: remaining },
         )) as CallToolResult;
       } catch (error) {
         if (this.elicitationFailure !== undefined) throw this.elicitationFailure;
