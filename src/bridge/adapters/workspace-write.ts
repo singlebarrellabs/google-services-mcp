@@ -9,10 +9,12 @@
 //   docs update_doc:          documentId, requests[]           (batchUpdate)
 //   slides update_presentation: presentationId, requests[]     (batchUpdate)
 //
-// The local value writers default valueInputOption to USER_ENTERED and allow
-// RAW. The upstream tools expose no option, so RAW is refused rather than
-// silently treating values differently. The three batch tools pass the caller's
-// request array through unchanged.
+// Measured live through the bridge on 2026-12-13: with no option supplied,
+// update_values stored the formula `=1+1` as the value 2, so the upstream
+// writers apply USER_ENTERED. The local writers default to USER_ENTERED too and
+// allow RAW; RAW is refused because the upstream tools expose no option to ask
+// for it. The three batch tools pass the caller's request array through
+// unchanged.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 import { recordFrom } from "./wire-shape.js";
