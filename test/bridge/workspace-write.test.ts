@@ -51,7 +51,7 @@ describe("Workspace write adapters", () => {
     ).toThrow(/RAW/);
   });
 
-  it("unwraps the Sheets content wrapper and restores the ids", () => {
+  it("unwraps the Sheets content wrapper and restores the missing ids", () => {
     expect(
       write.mapResult?.({ content: { spreadsheetId: "s1", updatedRange: "Sheet1!A1" } }, {}),
     ).toEqual({ spreadsheetId: "s1", updatedRange: "Sheet1!A1" });
@@ -67,6 +67,8 @@ describe("Workspace write adapters", () => {
       presentationId: "p1",
       replies: [],
     });
+    expect(() => docsBatch.mapResult?.("nope", { documentId: "d1" })).toThrow(/non-object/);
+    expect(() => write.mapResult?.([], {})).toThrow(/non-object/);
   });
 
   it("passes the batch request arrays through unchanged", () => {
