@@ -16,7 +16,7 @@ and reply ids differ per run and are not compared.
 | `google_sheets_write` | cell values | equal | REST keys plus `status` | `partial`: `RAW` is refused |
 | `google_sheets_append` | cell values | equal | REST keys plus `status` | `partial`: `RAW` is refused |
 | `google_sheets_batch_update` | sheet tabs, added-sheet reply title | equal | REST keys plus `status` | `additive`; routed in `auto` |
-| `google_docs_batch_update` | document text | equal | omits `commentUpdateState` and `suggestionResponses` | `partial` |
+| `google_docs_batch_update` | document text | equal | omits `commentUpdateState`, `suggestionResponses` | `partial` |
 | `google_slides_batch_update` | slide count | equal | omits `commentUpdateState` and `writeControl` | `partial` |
 
 The two value writers also stored `=1+1` as `2` with no option on both paths,
