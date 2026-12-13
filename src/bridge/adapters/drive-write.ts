@@ -1,0 +1,181 @@
+// Drive write adapters. All are partial: upstream names File fields `title`,
+// `fileSize`, `parentId` and `viewUrl`, takes inline content instead of local
+// paths, and moves a file by replacing its parent rather than adding one.
+//
+// Measured 2026-12-13 with an authenticated `tools/list` and live calls on the
+// personal account:
+//
+//   create_file:           title (required), mimeType, textContent, base64Content,
+//                          contentMimeType, parentId, disableConversionToGoogleType
+//   update_file:           fileId (required), title, parentId, starred, ...
+//                          no mimeType and no content
+//   trash_file:            fileId (required); empty result
+//   copy_file:             fileId (required), title, parentId
+//   upload_file_revision:  fileId (required), textContent/base64Content,
+//                          contentMimeType; result has no title or parent
+//
+// File results carry: id, title, mimeType, fileSize, createdTime, modifiedTime,
+// viewUrl, parentId, trashed. `update_file` with `parentId` was measured to
+// leave exactly that parent, i.e. it moves the file.
+//
+// `/mcp/v1self` was listed on 2026-12-13 and serves create_file, copy_file,
+// trash_file and update_file; share_file, upload_file_revision, request_access
+// and the comment tools are v1-only.
+
+import type { BridgedToolAdapter } from "../adapter.js";
+import { compact, recordFrom } from "./wire-shape.js";
+
+type Args = Record<string, unknown>;
+
+function stringArg(args: Args, key: string): string | undefined {
+  const value = args[key];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function rejectLocalPath(args: Args): void {
+  if (args.path !== undefined) {
+    throw new Error(
+      "Google's Drive MCP takes inline content, not a local file path. " +
+        "Use --mode rest to upload a file from disk.",
+    );
+  }
+}
+
+/** The local tools return a Drive file record; upstream renames several keys. */
+function driveFile(raw: unknown): Args {
+  const record = recordFrom(raw);
+  const file = record.file === undefined ? record : recordFrom(record.file);
+  const parentId = typeof file.parentId === "string" ? file.parentId : undefined;
+  return compact({
+    id: file.id,
+    name: file.name ?? file.title,
+    mimeType: file.mimeType,
+    size: file.size ?? file.fileSize,
+    createdTime: file.createdTime,
+    modifiedTime: file.modifiedTime,
+    webViewLink: file.webViewLink ?? file.viewUrl,
+    parents: file.parents ?? (parentId !== undefined ? [parentId] : undefined),
+    trashed: file.trashed,
+  });
+}
+
+export const DriveWriteAdapters: BridgedToolAdapter[] = [
+  {
+    localName: "google_drive_upload",
+    domain: "drive",
+    googleTool: "create_file",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      rejectLocalPath(args);
+      const mapped: Args = { title: args.name, mimeType: args.mimeType };
+      if (args.content !== undefined) {
+        mapped.textContent = args.content;
+        mapped.contentMimeType = args.mimeType;
+        // Keep a blob a blob: the upstream default converts known text types
+        // to Google-native files, which the local upload does not.
+        if (!String(args.mimeType).startsWith("application/vnd.google-apps.")) {
+          mapped.disableConversionToGoogleType = true;
+        }
+      }
+      if (args.parentFolderId !== undefined) mapped.parentId = args.parentFolderId;
+      return mapped;
+    },
+    mapResult: (raw) => driveFile(raw),
+  },
+  {
+    localName: "google_drive_update",
+    domain: "drive",
+    // Replacing content is a different upstream tool from renaming.
+    googleTool: (args) =>
+      args.content !== undefined || args.path !== undefined
+        ? "upload_file_revision"
+        : "update_file",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      rejectLocalPath(args);
+      const hasContent = args.content !== undefined;
+      if (hasContent && args.name !== undefined) {
+        throw new Error(
+          "Google splits a rename and a content replacement into two calls, so they cannot be " +
+            "combined here. Do them separately, or use --mode rest.",
+        );
+      }
+      if (hasContent) {
+        return {
+          fileId: args.fileId,
+          textContent: args.content,
+          // The local update defaults a text replacement to text/plain.
+          contentMimeType: args.mimeType ?? "text/plain",
+        };
+      }
+      if (args.mimeType !== undefined) {
+        throw new Error(
+          "Google's update_file has no mimeType field; a type change needs a content revision. " +
+            "Pass content with the new mimeType, or use --mode rest.",
+        );
+      }
+      const mapped: Args = { fileId: args.fileId };
+      if (args.name !== undefined) mapped.title = args.name;
+      return mapped;
+    },
+    mapResult: (raw) => driveFile(raw),
+  },
+  {
+    localName: "google_drive_trash",
+    domain: "drive",
+    googleTool: "trash_file",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => ({ fileId: args.fileId }),
+    // Upstream returns an empty result; the local tool reports the trashed file.
+    mapResult: (_raw, args) => ({ status: "trashed", fileId: args.fileId, trashed: true }),
+  },
+  {
+    localName: "google_drive_copy",
+    domain: "drive",
+    googleTool: "copy_file",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      const mapped: Args = { fileId: args.fileId };
+      if (args.name !== undefined) mapped.title = args.name;
+      return mapped;
+    },
+    mapResult: (raw) => driveFile(raw),
+  },
+  {
+    localName: "google_drive_move",
+    domain: "drive",
+    googleTool: "update_file",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      // Measured: parentId replaces the parent, while the local default adds a
+      // folder. Only the local true-move form maps.
+      if (stringArg(args, "removeParentFolderId") === undefined) {
+        throw new Error(
+          "Google's update_file parentId moves the file and drops its other parents; the local " +
+            "default adds an additional folder. Pass removeParentFolderId for a true move, or " +
+            "use --mode rest.",
+        );
+      }
+      return { fileId: args.fileId, parentId: args.parentFolderId };
+    },
+    mapResult: (raw) => driveFile(raw),
+  },
+  {
+    localName: "google_drive_create_folder",
+    domain: "drive",
+    googleTool: "create_file",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => ({
+      title: args.name,
+      mimeType: "application/vnd.google-apps.folder",
+      ...(args.parentFolderId !== undefined ? { parentId: args.parentFolderId } : {}),
+    }),
+    mapResult: (raw) => driveFile(raw),
+  },
+];

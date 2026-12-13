@@ -245,8 +245,8 @@ What registers in this mode:
 
 | Variant | Tools | Contents |
 | --- | --- | --- |
-| `v1self` (default) | 41 | 22 forwarded read tools + 14 write tools + 5 local `account_*` tools |
-| `v1` | 47 | adds Contacts search, Tasks and Calendar delete, and the three Gmail send tools |
+| `v1self` (default) | 47 | 22 forwarded read tools + 20 write tools + 5 local `account_*` tools |
+| `v1` | 53 | adds Contacts search, Tasks and Calendar delete, and the three Gmail send tools |
 
 `--mcp-variant v1self` leaves out the tools Google serves only on `v1`. Any
 bridged call can ask for confirmation, and the prompt is relayed to the client
@@ -256,16 +256,18 @@ on `v1`. Contacts is v1 only: `people.googleapis.com` has no `v1self`
 endpoint. `--mode rest` remains the default and is unchanged.
 
 The bridged writes are the four Tasks writes, the Gmail drafts, labels,
-filters, trash and label-modification tools, and the Calendar create, update,
-respond and delete tools. They are partial: upstream finds a task by id alone,
+filters, trash and label-modification tools, the Calendar create, update,
+respond and delete tools, and the Drive upload, update, copy, trash, move and
+folder tools. They are partial: upstream finds a task by id alone,
 splits the local `due` timestamp, takes inline base64 attachments rather than
-local paths or Drive file ids, and names Calendar fields differently (`allDay`,
-`notificationLevel`, `availability`, `recurrenceData`). A local attachment,
-`from`, `replyTo`, or thread change on a draft update is refused rather than
-dropped, and so is a Calendar attendee replacement, recurrence change, or
-one-sided all-day update, which upstream cannot honor without reading the
-event. Permanent delete stays on REST. An omitted `bodyType` is escaped and
-converted to HTML, the same as the local handler.
+local paths or Drive file ids, and names fields differently (`allDay`,
+`notificationLevel`, `availability`, `recurrenceData`, and Drive's `title`,
+`fileSize`, `parentId`, `viewUrl`). A local attachment, `from`, `replyTo`, or
+thread change on a draft update is refused rather than dropped, and so are a
+Calendar attendee replacement, recurrence change or one-sided all-day update,
+and a Drive local path, combined rename with new content, or add-only move.
+Permanent delete stays on REST. An omitted `bodyType` is escaped and converted
+to HTML, the same as the local handler.
 
 Everything else stays unregistered in this mode. That covers the remaining
 writes, Gmail permanent delete and Send-As, Drive sharing and permanent delete,

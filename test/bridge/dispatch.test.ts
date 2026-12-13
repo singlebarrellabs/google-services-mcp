@@ -127,17 +127,17 @@ describe("google-mcp dispatch", () => {
     await v1.client.close();
   });
 
-  it("registers 42 bridged tools plus 5 account tools on v1", async () => {
+  it("registers 48 bridged tools plus 5 account tools on v1", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1" });
     await client.close();
-    expect(names).toHaveLength(47);
-    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(42);
+    expect(names).toHaveLength(53);
+    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(48);
   });
 
-  it("drops Contacts and the v1-only tools on v1self, leaving 41", async () => {
+  it("drops Contacts and the v1-only tools on v1self, leaving 47", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1self" });
     await client.close();
-    expect(names).toHaveLength(41);
+    expect(names).toHaveLength(47);
     expect(names.some((name) => name.startsWith("google_contacts_"))).toBe(false);
     expect(names).not.toContain("google_tasks_delete");
     expect(names).not.toContain("google_gmail_send");
