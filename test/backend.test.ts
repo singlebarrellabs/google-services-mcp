@@ -5,6 +5,7 @@ import { registerAllBridgeAdapters } from "../src/bridge/adapters/index.js";
 import {
   getBridgedAdapter,
   listBridgedToolNames,
+  registerBridgeAdapter,
   resetBridgeRegistry,
 } from "../src/bridge/registry.js";
 import { registerTools } from "../src/tools/index.js";
@@ -74,6 +75,25 @@ describe("backendFor", () => {
       "google_drive_list_permissions",
       "google_sheets_batch_update",
     ]);
+  });
+
+  it("holds a shape-additive adapter from auto when the audit hold is set", () => {
+    registerBridgeAdapter({
+      localName: "google_drive_held_probe",
+      domain: "drive",
+      googleTool: "get_file_metadata",
+      readOnly: false,
+      parity: "additive",
+      holdFromAuto: true,
+      mapArgs: () => ({}),
+    });
+    try {
+      expect(backendFor("google_drive_held_probe", "auto", "v1")).toBe("rest");
+      expect(backendFor("google_drive_held_probe", "google-mcp", "v1")).toBe("google-mcp");
+    } finally {
+      resetBridgeRegistry();
+      registerAllBridgeAdapters();
+    }
   });
 
   it("keeps a partial adapter on REST in auto mode but bridges it in google-mcp mode", () => {

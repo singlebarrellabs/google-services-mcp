@@ -76,8 +76,8 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "update_spreadsheet",
     readOnly: false,
-    // Audited 2026-12-13: the persisted tabs and replies match REST, and the
-    // result is the REST keys plus `status`.
+    // Audited 2026-12-13: the persisted tabs and the added-sheet reply title
+    // matched REST, and the result is the REST keys plus `status`.
     parity: "additive",
     mapArgs: (args) => ({ spreadsheetId: args.spreadsheetId, requests: args.requests }),
     mapResult: (raw) => sheetWriteResult(raw),

@@ -53,8 +53,9 @@ them, and the call needs no confirmation the client cannot render. Three of the
 23 meet that bar: `google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
-different id, or asks for form elicitation. All twenty-four bridged writes are
-partial today, so `auto` keeps them on REST until a value-level audit passes.
+different id, or asks for form elicitation. Of the twenty-nine bridged writes,
+twenty-eight are partial and stay on REST in `auto` until a value-level audit
+passes; `google_sheets_batch_update` passed its audit and routes.
 `planned-write` and `rest-only` tools also stay on REST, and `local` tools run
 in-process.
 
@@ -240,10 +241,10 @@ stored as `2`, consistent with `USER_ENTERED`, the local default.
 
 The five workspace writers were audited against REST on 2026-12-13: the
 persisted values, tabs, text and slide counts matched. `google_sheets_batch_update`
-returns the REST keys plus `status`, so `auto` routes it. The Docs and Slides
-batch results omit `commentUpdateState`/`suggestionResponses` and
-`commentUpdateState`/`writeControl`, so they stay `partial` and on REST in
-`auto`. `google_sheets_create`, `google_docs_create` and
+returns the REST keys plus `status`, so `auto` routes it. The Docs batch result
+omits `commentUpdateState` and `suggestionResponses`; the Slides batch result
+omits `commentUpdateState` and `writeControl`. Both stay `partial` and on REST
+in `auto`. `google_sheets_create`, `google_docs_create` and
 `google_slides_create` stay on REST: no upstream tool creates them. The
 granular Docs, Sheets and Slides writers also stay on REST; their operations
 are reachable through the batch tools.

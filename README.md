@@ -294,9 +294,10 @@ does not need a confirmation the client cannot render. An upstream failure
 still comes back as an error and is never retried on REST.
 
 Three of the 23 bridged reads meet that bar today: Drive get, download and
-permission listing. The fifteen bridged writes are all partial until a
-value-level audit passes, so `auto` keeps them on REST. The other twenty reads
-keep their REST handler in `auto` mode:
+permission listing. Of the twenty-nine bridged writes, twenty-eight are partial
+until a value-level audit passes, so `auto` keeps them on REST; the audited
+`google_sheets_batch_update` routes. The other twenty reads keep their REST
+handler in `auto` mode:
 
 - `google_gmail_labels_list`: upstream omits the legacy `YELLOW_STAR` system
   label.
