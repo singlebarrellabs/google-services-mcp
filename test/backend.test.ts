@@ -69,6 +69,12 @@ describe("backendFor", () => {
     expect(backendFor("google_gmail_get", "google-mcp", "v1self")).toBe("google-mcp");
   });
 
+  it("omits an approval-gated adapter from v1self but bridges it on v1", () => {
+    expect(backendFor("google_tasks_delete", "google-mcp", "v1")).toBe("google-mcp");
+    expect(backendFor("google_tasks_delete", "google-mcp", "v1self")).toBe("absent");
+    expect(backendFor("google_tasks_delete", "auto", "v1self")).toBe("rest");
+  });
+
   it("leaves nothing absent in auto mode", () => {
     for (const name of names) {
       expect(backendFor(name, "auto", "v1self"), name).not.toBe("absent");

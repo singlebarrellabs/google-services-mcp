@@ -14,7 +14,13 @@ export interface BridgedToolAdapter {
   domain: BridgeDomain;
   /** Upstream tool name, or a function when the name depends on the arguments. */
   googleTool: string | ((args: Record<string, unknown>) => string);
-  readOnly: true;
+  readOnly: boolean;
+  /**
+   * Google asks for confirmation before this tool runs. The strict `v1self`
+   * variant omits approval-gated tools, so an adapter marked here is absent
+   * there; `auto` keeps it on REST.
+   */
+  requiresElicitation?: boolean;
   /**
    * How closely the bridged result matches the REST one.
    *

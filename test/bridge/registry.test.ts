@@ -37,8 +37,10 @@ describe("bridge registry", () => {
     expect(() => registerBridgeAdapter(adapter())).toThrow(/already registered/);
   });
 
-  it("refuses a write adapter", () => {
-    expect(() => registerBridgeAdapter(adapter({ readOnly: false as true }))).toThrow(/readOnly/);
+  it("registers a write adapter", () => {
+    const entry = adapter({ readOnly: false });
+    registerBridgeAdapter(entry);
+    expect(getBridgedAdapter("google_gmail_list_labels")).toBe(entry);
   });
 
   it("lists names sorted", () => {

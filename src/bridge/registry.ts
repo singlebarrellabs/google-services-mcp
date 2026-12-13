@@ -6,11 +6,6 @@ import type { BridgedToolAdapter } from "./adapter.js";
 const adapters = new Map<string, BridgedToolAdapter>();
 
 export function registerBridgeAdapter(adapter: BridgedToolAdapter): void {
-  if (!adapter.readOnly) {
-    throw new Error(
-      `Bridge adapter "${adapter.localName}" must be readOnly; writes are not bridged yet.`,
-    );
-  }
   if (adapters.has(adapter.localName)) {
     throw new Error(`Bridge adapter "${adapter.localName}" is already registered.`);
   }

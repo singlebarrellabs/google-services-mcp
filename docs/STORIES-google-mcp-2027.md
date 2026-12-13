@@ -1,7 +1,7 @@
 # Execution Stories: Google Workspace MCP Migration (2026–2027)
 
 Status: active backlog (Track C done 2026-12-11; Track D elicitation relay
-landed 2026-12-12, write pass next). Updated: 2026-12-12.
+landed 2026-12-12, Tasks write batch in progress). Updated: 2026-12-12.
 Parent plan: `docs/PLAN-google-mcp-2027.md`.
 Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`,
 `docs/research/google-api-baseline.md`.
@@ -762,8 +762,10 @@ Acceptance criteria:
 Implementation: the relay and its four mock tests landed 2026-12-12. The mock
 runs one stateful session, because a stateless JSON endpoint cannot carry a
 server-initiated request. Live reads probed so far (Docs read, Drive export,
-Drive `read_file_content`, Sheets read) did not ask for elicitation, so the
-host-rendering half is still open.
+Drive `read_file_content`, Sheets read) did not ask for elicitation, and a
+`delete_task` with a nonexistent id returned a not-found tool error before any
+confirmation step. Google checks the task exists first, so the live prompt
+needs a disposable task.
 
 ### STORY-16: Bridge write adapters (direct and `batchUpdate` composites)
 
@@ -803,6 +805,14 @@ Acceptance criteria:
 - Each batch passes unit + mock-server tests.
 - `v1` registers elicitation-gated writes; `v1self` omits them explicitly.
 - `npm run check` passes.
+
+Implementation: the shared write path and the Tasks batch landed 2026-12-12.
+The registry accepts write adapters; `requiresElicitation` omits a tool on
+`v1self`; `parity: partial` keeps every write on REST in `auto`. Four Tasks
+writes are bridged (`create`, `update`, `complete`, `delete`), all partial
+because upstream finds a task by id alone and splits the local `due` timestamp.
+`google_tasks_delete` is the first approval-gated adapter. Gmail, Calendar,
+Drive and the Workspace batch remain.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
 

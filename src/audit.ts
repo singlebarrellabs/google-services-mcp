@@ -40,13 +40,16 @@ export interface AuditOptions {
   domains?: readonly BridgeDomain[];
 }
 
-/** Every upstream name the adapters for one domain refer to. */
-export function mappedToolNames(domain: BridgeDomain): Set<string> {
+/** Every upstream name the adapters for one domain and variant refer to. */
+export function mappedToolNames(domain: BridgeDomain, variant: McpVariant = "v1"): Set<string> {
   registerAllBridgeAdapters();
   const names = new Set<string>();
   for (const localName of listBridgedToolNames()) {
     const adapter = getBridgedAdapter(localName);
     if (adapter === undefined || adapter.domain !== domain) continue;
+    // `/mcp/v1self` omits approval-gated tools; their adapters are absent by
+    // design, not because Google dropped the name.
+    if (variant === "v1self" && adapter.requiresElicitation === true) continue;
     if (typeof adapter.googleTool === "string") {
       names.add(adapter.googleTool);
       continue;
@@ -99,8 +102,8 @@ export async function auditEndpoints(options: AuditOptions = {}): Promise<AuditR
   const endpoints: EndpointReport[] = [];
 
   for (const domain of domains) {
-    const mapped = mappedToolNames(domain);
     for (const variant of VARIANTS) {
+      const mapped = mappedToolNames(domain, variant);
       try {
         const upstream = await listTools(getEndpointUrl(domain, variant), fetchImpl);
         const present = new Set(upstream.map((tool) => tool.name));

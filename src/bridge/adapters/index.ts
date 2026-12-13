@@ -10,6 +10,7 @@ import { GmailReadAdapters } from "./gmail-read.js";
 import { SheetsReadAdapters } from "./sheets-read.js";
 import { SlidesReadAdapters } from "./slides-read.js";
 import { TasksReadAdapters } from "./tasks-read.js";
+import { TasksWriteAdapters } from "./tasks-write.js";
 
 const ALL = [
   ...CalendarReadAdapters,
@@ -20,6 +21,7 @@ const ALL = [
   ...SheetsReadAdapters,
   ...SlidesReadAdapters,
   ...TasksReadAdapters,
+  ...TasksWriteAdapters,
 ];
 
 /** Idempotent: a test that resets the registry can register everything again. */

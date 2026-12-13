@@ -53,6 +53,11 @@ describe("mappedToolNames", () => {
     expect(names).toContain("search_files");
     expect(names).toContain("list_recent_files");
   });
+
+  it("leaves an approval-gated tool out of the v1self mapping", () => {
+    expect(mappedToolNames("tasks", "v1")).toContain("delete_task");
+    expect(mappedToolNames("tasks", "v1self")).not.toContain("delete_task");
+  });
 });
 
 describe("auditEndpoints", () => {
