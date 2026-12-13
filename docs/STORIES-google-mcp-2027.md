@@ -1,7 +1,7 @@
 # Execution Stories: Google Workspace MCP Migration (2026–2027)
 
 Status: active backlog (Track C done 2026-12-11; Track D elicitation relay
-landed 2026-12-12, Tasks write batch in progress). Updated: 2026-12-12.
+landed 2026-12-12, Tasks and Gmail write batches landed). Updated: 2026-12-12.
 Parent plan: `docs/PLAN-google-mcp-2027.md`.
 Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`,
 `docs/research/google-api-baseline.md`.
@@ -804,9 +804,11 @@ Safety rules:
 
 - Mark approval-gated tools (`google_gmail_send`, `google_gmail_reply`,
   `google_gmail_drafts_send`, `google_calendar_delete_event`,
-  `google_tasks_delete`, `google_tasks_delete_list`) with
-  `requiresElicitation: true`. Automatically omit them when `--mcp-variant
-  v1self` is active.
+  `google_tasks_delete`, `google_tasks_delete_list`, and
+  `google_gmail_filters_create`) with `requiresElicitation: true`.
+  `requiresElicitation` alone does not remove a tool from `v1self`: Gmail
+  filter creation is gated on both variants. Use `v1Only: true` only for tools
+  Google omits from `v1self` (Tasks delete and the three Gmail send tools).
 - Never silently downgrade permanent-delete tools (`google_gmail_delete`,
   `google_drive_delete`) to `trash_*` unless explicitly opted in; leave them
   out of `google-mcp` mode (D4).
@@ -828,7 +830,14 @@ writes are bridged (`create`, `update`, `complete`, `delete`), all partial
 because upstream finds a task by id alone and splits the local `due` timestamp.
 `google_tasks_delete` is the first approval-gated adapter, and its live retry
 path is proved: create a disposable task, delete it, accept the form, verify it
-is gone. Gmail, Calendar, Drive and the Workspace batch remain.
+is gone.
+
+The Gmail batch landed next: drafts create/update, send/reply/draft-send (v1
+only, gated), labels create/update, filter create (gated on both variants),
+trash/untrash, and label modify. Permanent delete stays REST. The batch also
+separated `requiresElicitation` from `v1Only`: filter creation is gated but
+exists on `v1self`, so approval alone must not remove a tool there. Calendar,
+Drive and the Sheets/Docs/Slides batch remain.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
 

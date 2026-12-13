@@ -62,22 +62,14 @@ describe("mappedToolNames", () => {
 
 describe("auditEndpoints", () => {
   it("reports new and missing tools per endpoint", async () => {
-    const upstream = [
-      "list_labels",
-      "search_threads",
-      "get_message",
-      "get_thread",
-      "list_drafts",
-      "get_draft",
-      "list_filters",
-      "list_labels_v2",
-    ];
+    const v1Upstream = [...mappedToolNames("gmail", "v1"), "list_labels_v2"];
+    const selfUpstream = [...mappedToolNames("gmail", "v1self"), "list_labels_v2", "extra"];
     const report = await auditEndpoints({
       domains: ["gmail"],
       fetchImpl: (async (url: string) =>
         url === GMAIL_V1
-          ? readOnlyResponse(upstream, [...upstream])
-          : readOnlyResponse([...upstream, "extra"], [...upstream, "extra"])) as typeof fetch,
+          ? readOnlyResponse(v1Upstream, v1Upstream)
+          : readOnlyResponse(selfUpstream, selfUpstream)) as typeof fetch,
     });
 
     const v1 = report.endpoints.find((entry) => entry.variant === "v1");

@@ -1,0 +1,258 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { type BridgedToolAdapter, executeBridgedTool } from "../../src/bridge/adapter.js";
+import { GmailWriteAdapters } from "../../src/bridge/adapters/gmail-write.js";
+import { BridgeClientPool } from "../../src/bridge/client.js";
+import { type MockGoogleMcp, startMockGoogleMcp } from "../helpers/mock-google-mcp.js";
+
+function byLocalName(localName: string): BridgedToolAdapter {
+  const found = GmailWriteAdapters.find((candidate) => candidate.localName === localName);
+  if (found === undefined) throw new Error(`Adapter ${localName} is not exported`);
+  return found;
+}
+
+const draftsCreate = byLocalName("google_gmail_drafts_create");
+const draftsUpdate = byLocalName("google_gmail_drafts_update");
+const send = byLocalName("google_gmail_send");
+const reply = byLocalName("google_gmail_reply");
+const draftsSend = byLocalName("google_gmail_drafts_send");
+const labelsCreate = byLocalName("google_gmail_labels_create");
+const labelsUpdate = byLocalName("google_gmail_labels_update");
+const filtersCreate = byLocalName("google_gmail_filters_create");
+const trash = byLocalName("google_gmail_trash");
+const untrash = byLocalName("google_gmail_untrash");
+const modify = byLocalName("google_gmail_modify");
+
+const DRAFT = {
+  id: "d1",
+  threadId: "t1",
+  messageId: "m1",
+  viewUrl: "https://mail.google.com/",
+};
+
+describe("Gmail write adapters", () => {
+  it("exports the mapped writes and marks the approval and v1-only rules", () => {
+    expect(GmailWriteAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
+      ["google_gmail_drafts_create", "create_draft"],
+      ["google_gmail_drafts_update", "update_draft"],
+      ["google_gmail_send", "send_message"],
+      ["google_gmail_reply", "reply"],
+      ["google_gmail_drafts_send", "send_message"],
+      ["google_gmail_labels_create", "create_label"],
+      ["google_gmail_labels_update", "update_label"],
+      ["google_gmail_filters_create", "create_filter"],
+      ["google_gmail_trash", "trash_message"],
+      ["google_gmail_untrash", "untrash_message"],
+      ["google_gmail_modify", "update_message_labels"],
+    ]);
+    expect(GmailWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial")).toBe(
+      true,
+    );
+    for (const entry of [send, reply, draftsSend]) {
+      expect(entry.requiresElicitation, entry.localName).toBe(true);
+      expect(entry.v1Only, entry.localName).toBe(true);
+    }
+    // Filter creation is gated but exists on v1self.
+    expect(filtersCreate.requiresElicitation).toBe(true);
+    expect(filtersCreate.v1Only).toBeUndefined();
+  });
+
+  it("maps draft recipients and splits the body by bodyType", () => {
+    expect(
+      draftsCreate.mapArgs({
+        to: "a@example.com, b@example.com",
+        subject: "subject",
+        body: "plain",
+        bodyType: "text",
+        cc: ["c@example.com"],
+      }),
+    ).toEqual({
+      to: ["a@example.com", "b@example.com"],
+      cc: ["c@example.com"],
+      subject: "subject",
+      body: "plain",
+    });
+    expect(draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "<p>hi</p>" })).toEqual({
+      to: ["a@example.com"],
+      subject: "s",
+      htmlBody: "<p>hi</p>",
+    });
+  });
+
+  it("refuses local attachments and header overrides the upstream schema lacks", () => {
+    expect(() =>
+      draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: "/tmp/file.pdf" }],
+      }),
+    ).toThrow(/attachments/);
+    expect(() =>
+      draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "b", from: "x@example.com" }),
+    ).toThrow(/from/);
+    expect(() =>
+      draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "b", driveFileIds: ["d"] }),
+    ).toThrow(/driveFileIds/);
+  });
+
+  it("maps draft update ids and ignores the redundant thread id", () => {
+    expect(
+      draftsUpdate.mapArgs({
+        id: "d1",
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        threadId: "t1",
+      }),
+    ).toEqual({ draftId: "d1", to: ["a@example.com"], subject: "s", htmlBody: "b" });
+  });
+
+  it("maps send and reply threading fields", () => {
+    expect(
+      send.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        threadId: "t1",
+      }),
+    ).toMatchObject({ to: ["a@example.com"], replyThreadId: "t1" });
+    expect(
+      reply.mapArgs({
+        threadId: "t1",
+        messageId: "m1",
+        body: "b",
+        replyAll: true,
+        cc: "c@example.com",
+      }),
+    ).toEqual({ messageId: "m1", htmlBody: "b", cc: ["c@example.com"], replyAll: true });
+    expect(draftsSend.mapArgs({ id: "d1" })).toEqual({ draftId: "d1" });
+  });
+
+  it("maps label names, visibility spellings, and result ids", () => {
+    expect(
+      labelsCreate.mapArgs({
+        name: "Projects",
+        messageListVisibility: "show",
+        labelListVisibility: "labelHide",
+      }),
+    ).toEqual({
+      displayName: "Projects",
+      messageListVisibility: "SHOW",
+      labelListVisibility: "LABEL_HIDE",
+    });
+    expect(labelsUpdate.mapArgs({ id: "Label_1", name: "Renamed" })).toEqual({
+      labelId: "Label_1",
+      displayName: "Renamed",
+    });
+    expect(() => labelsUpdate.mapArgs({ id: "Label_1" })).toThrow(/Nothing to update/);
+    expect(
+      labelsCreate.mapResult?.(
+        {
+          labelId: "Label_1",
+          name: "Projects",
+          messageListVisibility: "SHOW",
+          labelListVisibility: "LABEL_SHOW",
+        },
+        {},
+      ),
+    ).toEqual({
+      id: "Label_1",
+      name: "Projects",
+      messageListVisibility: "SHOW",
+      labelListVisibility: "LABEL_SHOW",
+    });
+  });
+
+  it("requires filter criteria and action", () => {
+    expect(
+      filtersCreate.mapArgs({
+        criteria: { subject: "invoice" },
+        action: { removeLabelIds: ["INBOX"] },
+      }),
+    ).toEqual({ criteria: { subject: "invoice" }, action: { removeLabelIds: ["INBOX"] } });
+    expect(() => filtersCreate.mapArgs({ action: {} })).toThrow(/criteria/);
+    expect(() => filtersCreate.mapArgs({ criteria: {} })).toThrow(/action/);
+  });
+
+  it("maps message ids and refuses TRASH/SPAM label changes", () => {
+    expect(trash.mapArgs({ id: "m1" })).toEqual({ messageId: "m1" });
+    expect(untrash.mapArgs({ id: "m1" })).toEqual({ messageId: "m1" });
+    expect(modify.mapArgs({ id: "m1", addLabels: ["STARRED"], removeLabels: ["UNREAD"] })).toEqual({
+      messageId: "m1",
+      addLabelIds: ["STARRED"],
+      removeLabelIds: ["UNREAD"],
+    });
+    expect(() => modify.mapArgs({ id: "m1", addLabels: ["TRASH"] })).toThrow(/TRASH/);
+    expect(() => modify.mapArgs({ id: "m1", removeLabels: ["SPAM"] })).toThrow(/SPAM/);
+    expect(() => modify.mapArgs({ id: "m1" })).toThrow(/Nothing to modify/);
+    expect(trash.mapResult?.({ messageId: "m1", labelIds: ["TRASH"] }, { id: "m1" })).toEqual({
+      id: "m1",
+      labelIds: ["TRASH"],
+    });
+  });
+
+  it("normalizes draft and send results to the local summary", () => {
+    expect(draftsCreate.mapResult?.(DRAFT, {})).toEqual({
+      id: "d1",
+      messageId: "m1",
+      threadId: "t1",
+    });
+    expect(send.mapResult?.({ messageId: "m1", threadId: "t1", labelIds: [] }, {})).toEqual({
+      id: "m1",
+      threadId: "t1",
+    });
+  });
+});
+
+describe("Gmail write dispatch", () => {
+  let mock: MockGoogleMcp | undefined;
+  let pool: BridgeClientPool | undefined;
+
+  afterEach(async () => {
+    delete process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES;
+    await pool?.closeAll();
+    await mock?.close();
+    pool = undefined;
+    mock = undefined;
+  });
+
+  it("sends create_label to Google and returns the local label shape", async () => {
+    mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "create_label",
+          handler: () => ({
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  labelId: "Label_1",
+                  name: "Projects",
+                  messageListVisibility: "SHOW",
+                  labelListVisibility: "LABEL_SHOW",
+                }),
+              },
+            ],
+          }),
+        },
+      ],
+    });
+    pool = new BridgeClientPool({ getAccessToken: async () => "token" });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });
+
+    const result = await executeBridgedTool(
+      labelsCreate,
+      { name: "Projects", account: "acct" },
+      { pool, variant: "v1", resolveAccountName: async () => "acct" },
+    );
+
+    expect(mock.calls[0]?.name).toBe("create_label");
+    expect(mock.calls[0]?.args).toEqual({ displayName: "Projects" });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+      id: "Label_1",
+      name: "Projects",
+      messageListVisibility: "SHOW",
+      labelListVisibility: "LABEL_SHOW",
+    });
+  });
+});

@@ -69,10 +69,14 @@ describe("backendFor", () => {
     expect(backendFor("google_gmail_get", "google-mcp", "v1self")).toBe("google-mcp");
   });
 
-  it("omits an approval-gated adapter from v1self but bridges it on v1", () => {
+  it("omits a v1-only adapter from v1self but bridges it on v1", () => {
     expect(backendFor("google_tasks_delete", "google-mcp", "v1")).toBe("google-mcp");
     expect(backendFor("google_tasks_delete", "google-mcp", "v1self")).toBe("absent");
     expect(backendFor("google_tasks_delete", "auto", "v1self")).toBe("rest");
+    expect(backendFor("google_gmail_send", "google-mcp", "v1self")).toBe("absent");
+    expect(backendFor("google_gmail_send", "google-mcp", "v1")).toBe("google-mcp");
+    // Gated but present on both variants.
+    expect(backendFor("google_gmail_filters_create", "google-mcp", "v1self")).toBe("google-mcp");
   });
 
   it("leaves nothing absent in auto mode", () => {

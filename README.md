@@ -245,8 +245,8 @@ What registers in this mode:
 
 | Variant | Tools | Contents |
 | --- | --- | --- |
-| `v1self` (default) | 30 | 22 forwarded read tools + 3 write tools + 5 local `account_*` tools |
-| `v1` | 32 | adds the Contacts search tool and the approval-gated `google_tasks_delete` |
+| `v1self` (default) | 38 | 22 forwarded read tools + 11 write tools + 5 local `account_*` tools |
+| `v1` | 43 | adds Contacts search, Tasks delete, and the three Gmail send/reply/draft-send tools |
 
 `--mcp-variant v1self` leaves out Google's approval-gated tools. Reads that
 still ask for confirmation are relayed to the client as an MCP form
@@ -254,17 +254,21 @@ elicitation when the client advertises that capability; so is
 `google_tasks_delete` on `v1`. Contacts is v1 only: `people.googleapis.com`
 has no `v1self` endpoint. `--mode rest` remains the default and is unchanged.
 
-The bridged writes are the four Tasks writes. They take a task id alone
-upstream, so a named task list is refused rather than ignored, and the local
-`due` timestamp cannot be split into Google's scheduled and deadline dates.
-Everything else stays unregistered in this mode. That covers the other writes,
-Gmail attachments and Send-As, Drive sharing and permanent delete, Forms,
-YouTube and the admin plane, and also the reads where Google's MCP only offers
-a partial answer: message listing (upstream returns threads), recurring-event
-expansion, free/busy intervals, and contact lookup by resource name. There is
-no silent REST fallback: a tool that is not bridged is absent from
-`tools/list`, and a bridged tool refuses an argument it cannot honor instead
-of dropping it.
+The bridged writes are the four Tasks writes and the Gmail drafts, labels,
+filters, trash and label-modification tools. They are partial: upstream finds a
+task by id alone, splits the local `due` timestamp, and takes inline base64
+attachments rather than local paths or Drive file ids. A local attachment,
+`from`, or `replyTo` is refused rather than dropped, and permanent delete stays
+on REST.
+
+Everything else stays unregistered in this mode. That covers the remaining
+writes, Gmail permanent delete and Send-As, Drive sharing and permanent delete,
+Forms, YouTube and the admin plane, and also the reads where Google's MCP only
+offers a partial answer: message listing (upstream returns threads),
+recurring-event expansion, free/busy intervals, and contact lookup by resource
+name. There is no silent REST fallback: a tool that is not bridged is absent
+from `tools/list`, and a bridged tool refuses an argument it cannot honor
+instead of dropping it.
 
 ### Routed mode (Google MCP where it fits, REST for the rest)
 
@@ -281,9 +285,9 @@ does not need a confirmation the client cannot render. An upstream failure
 still comes back as an error and is never retried on REST.
 
 Three of the 23 bridged reads meet that bar today: Drive get, download and
-permission listing. The four bridged writes are all partial until a value-level
-audit passes, so `auto` keeps them on REST. The other twenty reads keep their
-REST handler in `auto` mode:
+permission listing. The fifteen bridged writes are all partial until a
+value-level audit passes, so `auto` keeps them on REST. The other twenty reads
+keep their REST handler in `auto` mode:
 
 - `google_gmail_labels_list`: upstream omits the legacy `YELLOW_STAR` system
   label.

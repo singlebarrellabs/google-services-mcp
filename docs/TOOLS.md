@@ -25,9 +25,10 @@ equivalently. Each tool has one status:
 
 - **bridged-read** — registered in `google-mcp` mode; the call goes to Google's
   MCP endpoint instead of the REST API.
-- **bridged-write** — a write served by Google's MCP tool on the `v1` variant.
-  An approval-gated write is absent from `v1self`, where Google does not expose
-  it.
+- **bridged-write** — a write served by Google's MCP tool. A `v1`-only write is
+  absent from `v1self`, where Google does not expose it. Some gated writes,
+  such as filter creation, exist on both variants and ask for confirmation
+  either way.
 - **planned-write** — a write. Not bridged yet, so it is absent from
   `tools/list` in `google-mcp` mode.
 - **rest-only** — no equivalent Google MCP tool, or only one that cannot honor
@@ -36,7 +37,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-27 bridged (23 read, 4 write), 48 planned-write, 54 rest-only, 5 local.
+38 bridged (23 read, 15 write), 37 planned-write, 54 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -52,8 +53,8 @@ them, and the call needs no confirmation the client cannot render. Three of the
 23 meet that bar: `google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
-different id, or asks for form elicitation. All four bridged writes are partial
-today, so `auto` keeps them on REST until a value-level audit passes.
+different id, or asks for form elicitation. All fifteen bridged writes are
+partial today, so `auto` keeps them on REST until a value-level audit passes.
 `planned-write` and `rest-only` tools also stay on REST, and `local` tools run
 in-process.
 
@@ -86,17 +87,17 @@ in-process.
 | `google_tasks_update` | bridged-write |
 | `google_tasks_complete` | bridged-write |
 | `google_tasks_delete` | bridged-write |
-| `google_gmail_send` | planned-write |
-| `google_gmail_modify` | planned-write |
-| `google_gmail_reply` | planned-write |
-| `google_gmail_drafts_create` | planned-write |
-| `google_gmail_drafts_update` | planned-write |
-| `google_gmail_drafts_send` | planned-write |
-| `google_gmail_labels_create` | planned-write |
-| `google_gmail_labels_update` | planned-write |
-| `google_gmail_filters_create` | planned-write |
-| `google_gmail_trash` | planned-write |
-| `google_gmail_untrash` | planned-write |
+| `google_gmail_send` | bridged-write |
+| `google_gmail_reply` | bridged-write |
+| `google_gmail_drafts_create` | bridged-write |
+| `google_gmail_drafts_update` | bridged-write |
+| `google_gmail_drafts_send` | bridged-write |
+| `google_gmail_labels_create` | bridged-write |
+| `google_gmail_labels_update` | bridged-write |
+| `google_gmail_filters_create` | bridged-write |
+| `google_gmail_trash` | bridged-write |
+| `google_gmail_untrash` | bridged-write |
+| `google_gmail_modify` | bridged-write |
 | `google_gmail_delete` | planned-write |
 | `google_calendar_create_event` | planned-write |
 | `google_calendar_create_meet` | planned-write |
@@ -194,10 +195,15 @@ in-process.
 | `google_account_set_default` | local |
 | `google_account_status` | local |
 
-`google_tasks_delete` is approval-gated: on `v1` Google asks the client for
-confirmation and the bridge relays it; on `v1self`, where Google does not
-expose the tool, the bridge omits it. The four Tasks writes also take a task id
-alone, so a named task list is rejected rather than silently ignored.
+`google_tasks_delete`, `google_gmail_send`, `google_gmail_reply` and
+`google_gmail_drafts_send` exist only on `v1`; `v1self` omits them.
+`google_gmail_filters_create` exists on both variants and asks for confirmation
+either way. The bridge relays the form and retries with the answer.
+
+The Tasks writes take a task id alone, so a named task list is rejected rather
+than silently ignored. The Gmail writes refuse local attachments, Drive file
+ids, `from` and `replyTo` (upstream has no field for them), and `TRASH`/`SPAM`
+label changes through `google_gmail_modify` (use the trash/untrash tools).
 
 ## Paginated lists
 

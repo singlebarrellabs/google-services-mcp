@@ -147,6 +147,7 @@ export const TasksWriteAdapters: BridgedToolAdapter[] = [
     googleTool: "delete_task",
     readOnly: false,
     requiresElicitation: true,
+    v1Only: true,
     parity: "partial",
     mapArgs: (args) => {
       rejectNamedTaskList(args, "delete_task");

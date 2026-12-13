@@ -57,7 +57,8 @@ describe("google-mcp dispatch", () => {
 
     expect(names).toContain("google_account_status");
     expect(names).toContain("google_gmail_threads_list");
-    expect(names).not.toContain("google_gmail_send");
+    expect(names).toContain("google_gmail_send");
+    expect(names).not.toContain("google_gmail_delete");
     expect(names).not.toContain("google_drive_share");
     expect(names).not.toContain("google_forms_create");
     // Five account tools plus every adapter the registry holds.
@@ -126,19 +127,24 @@ describe("google-mcp dispatch", () => {
     await v1.client.close();
   });
 
-  it("registers 27 bridged tools plus 5 account tools on v1", async () => {
+  it("registers 38 bridged tools plus 5 account tools on v1", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1" });
     await client.close();
-    expect(names).toHaveLength(32);
-    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(27);
+    expect(names).toHaveLength(43);
+    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(38);
   });
 
-  it("drops Contacts and the approval-gated delete on v1self, leaving 30", async () => {
+  it("drops Contacts and the v1-only tools on v1self, leaving 38", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1self" });
     await client.close();
-    expect(names).toHaveLength(30);
+    expect(names).toHaveLength(38);
     expect(names.some((name) => name.startsWith("google_contacts_"))).toBe(false);
     expect(names).not.toContain("google_tasks_delete");
+    expect(names).not.toContain("google_gmail_send");
+    expect(names).not.toContain("google_gmail_reply");
+    expect(names).not.toContain("google_gmail_drafts_send");
+    // Filter creation is gated but exists on v1self.
+    expect(names).toContain("google_gmail_filters_create");
   });
 
   it("leaves rest mode untouched", async () => {
