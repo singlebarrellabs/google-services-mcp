@@ -37,7 +37,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-47 bridged (23 read, 24 write), 24 planned-write, 58 rest-only, 5 local.
+52 bridged (23 read, 29 write), 19 planned-write, 58 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -112,9 +112,9 @@ in-process.
 | `google_drive_copy` | bridged-write |
 | `google_drive_move` | rest-only |
 | `google_tasks_delete_list` | planned-write |
-| `google_sheets_write` | planned-write |
-| `google_sheets_append` | planned-write |
-| `google_sheets_batch_update` | planned-write |
+| `google_sheets_write` | bridged-write |
+| `google_sheets_append` | bridged-write |
+| `google_sheets_batch_update` | bridged-write |
 | `google_sheets_add_sheet` | planned-write |
 | `google_sheets_delete_sheet` | planned-write |
 | `google_sheets_rename_sheet` | planned-write |
@@ -123,14 +123,14 @@ in-process.
 | `google_sheets_set_named_range` | planned-write |
 | `google_docs_insert_text` | planned-write |
 | `google_docs_replace_text` | planned-write |
-| `google_docs_batch_update` | planned-write |
+| `google_docs_batch_update` | bridged-write |
 | `google_docs_delete_range` | planned-write |
 | `google_docs_insert_table` | planned-write |
 | `google_docs_insert_inline_image` | planned-write |
 | `google_slides_replace_text` | planned-write |
 | `google_slides_add_slide` | planned-write |
 | `google_slides_delete_slide` | planned-write |
-| `google_slides_batch_update` | planned-write |
+| `google_slides_batch_update` | bridged-write |
 | `google_slides_duplicate_slide` | planned-write |
 | `google_slides_move_slide` | planned-write |
 | `google_slides_create_textbox` | planned-write |
@@ -230,6 +230,16 @@ the file's stored `mimeType` is not changed. Use `--mode rest` to change it.
 `update_file` with `parentId` was measured to make the destination the only
 parent, while the local tool removes just the named one. Permanent delete,
 restore and permission changes also stay on REST.
+
+The Sheets value writers and the three raw batch-update tools are bridged:
+`google_sheets_write`, `google_sheets_append`, `google_sheets_batch_update`,
+`google_docs_batch_update` and `google_slides_batch_update`. The batch tools
+pass the caller's request array through unchanged. `RAW` value input is refused
+because the upstream writers expose no input option; a live call showed `=1+1`
+stored as `2`, consistent with `USER_ENTERED`, the local default. `google_sheets_create`,
+`google_docs_create` and `google_slides_create` stay on REST: no upstream tool
+creates them. The granular Docs, Sheets and Slides writers also stay on REST;
+their operations are reachable through the batch tools.
 
 `google_tasks_create` forwards a named task list. Update, complete and delete
 find the task by id alone, so a named task list is rejected rather than

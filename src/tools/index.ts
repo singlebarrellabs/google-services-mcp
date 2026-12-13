@@ -251,8 +251,8 @@ export function registerTools(
    * tool registers exactly as before.
    *
    * `auto` registers every tool and routes by adapter parity: an exact or
-   * additive adapter sends the call to Google MCP, anything else keeps its
-   * REST handler.
+   * additive adapter that is not held by `holdFromAuto` sends the call to
+   * Google MCP, anything else keeps its REST handler.
    *
    * `google-mcp` is the strict surface: a tool registers only when it has an
    * adapter, or is a local `account_*` tool. Anything else — writes, and the

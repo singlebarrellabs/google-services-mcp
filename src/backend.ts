@@ -1,8 +1,9 @@
 // Which backend serves a tool, derived from the adapter registry.
 //
 // `rest` keeps every tool on the Google APIs. `auto` registers every tool and
-// sends a call to Google MCP only when its adapter is exact or additive;
-// everything else keeps its REST handler. `google-mcp` is the strict surface:
+// sends a call to Google MCP only when its adapter is exact or additive and is
+// not held from auto by a pending audit; everything else keeps its REST
+// handler. `google-mcp` is the strict surface:
 // anything without an adapter is absent rather than quietly served over REST.
 
 import { getBridgedAdapter } from "./bridge/registry.js";
@@ -25,7 +26,9 @@ export function backendFor(name: string, mode: ServerMode, mcpVariant: McpVarian
   // Auto keeps a tool on REST when the bridged result cannot stand in for the
   // REST one. The strict surface still bridges it: there, avoiding REST is the
   // point, and the adapter's own error messages explain what it cannot honor.
-  if (mode === "auto" && adapter.parity === "partial") return "rest";
+  if (mode === "auto" && (adapter.parity === "partial" || adapter.holdFromAuto === true)) {
+    return "rest";
+  }
   // people.googleapis.com has no /mcp/v1self, so Contacts needs the REST path
   // in auto mode and is unavailable on the strict v1self surface.
   if (adapter.domain === "contacts" && mcpVariant === "v1self") {

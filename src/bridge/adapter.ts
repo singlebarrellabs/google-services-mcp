@@ -22,11 +22,18 @@ export interface BridgedToolAdapter {
    *
    * `exact` returns the same keys, `additive` returns them plus extras, and
    * `partial` cannot: a key is missing, renamed, or the arguments cannot be
-   * honored. `auto` mode routes only exact and additive adapters; a partial
-   * one keeps its REST handler there. The strict `google-mcp` surface ignores
-   * this field, because its purpose is to avoid REST entirely.
+   * honored. `auto` mode routes only exact and additive adapters that are not
+   * held by `holdFromAuto`; everything else keeps its REST handler there. The
+   * strict `google-mcp` surface ignores this field, because its purpose is to
+   * avoid REST entirely.
    */
   parity: "exact" | "additive" | "partial";
+  /**
+   * Keep this adapter on REST in `auto` even when its shape is exact or
+   * additive: the write has not passed a value-level audit, and routing it
+   * would change which backend applies the mutation.
+   */
+  holdFromAuto?: boolean;
   /**
    * Shape the upstream arguments. The variant is supplied for the rare tool
    * whose upstream name exists on both surfaces but whose capability does not,

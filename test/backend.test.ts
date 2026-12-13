@@ -41,16 +41,27 @@ describe("backendFor", () => {
     }
   });
 
-  it("routes exact and additive adapters to Google MCP in auto mode", () => {
+  it("routes unheld exact and additive adapters to Google MCP in auto mode", () => {
     const adapted = new Set(listBridgedToolNames());
     for (const name of names) {
       const adapter = getBridgedAdapter(name);
       const expected: ToolBackend =
-        adapted.has(name) && adapter?.parity !== "partial" && !name.startsWith("google_contacts_")
+        adapted.has(name) &&
+        adapter?.parity !== "partial" &&
+        adapter?.holdFromAuto !== true &&
+        !name.startsWith("google_contacts_")
           ? "google-mcp"
           : "rest";
       expect(backendFor(name, "auto", "v1self"), name).toBe(expected);
     }
+  });
+
+  it("holds a shape-additive write on REST in auto until it is audited", () => {
+    const adapter = getBridgedAdapter("google_docs_batch_update");
+    expect(adapter?.parity).toBe("additive");
+    expect(adapter?.holdFromAuto).toBe(true);
+    expect(backendFor("google_docs_batch_update", "auto", "v1")).toBe("rest");
+    expect(backendFor("google_docs_batch_update", "google-mcp", "v1")).toBe("google-mcp");
   });
 
   it("routes exactly the three adapters that match REST today", () => {

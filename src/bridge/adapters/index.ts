@@ -14,6 +14,7 @@ import { SheetsReadAdapters } from "./sheets-read.js";
 import { SlidesReadAdapters } from "./slides-read.js";
 import { TasksReadAdapters } from "./tasks-read.js";
 import { TasksWriteAdapters } from "./tasks-write.js";
+import { WorkspaceWriteAdapters } from "./workspace-write.js";
 
 const ALL = [
   ...CalendarReadAdapters,
@@ -26,6 +27,7 @@ const ALL = [
   ...GmailWriteAdapters,
   ...SheetsReadAdapters,
   ...SlidesReadAdapters,
+  ...WorkspaceWriteAdapters,
   ...TasksReadAdapters,
   ...TasksWriteAdapters,
 ];
