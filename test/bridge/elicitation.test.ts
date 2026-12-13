@@ -401,6 +401,35 @@ describe("input-required retry", () => {
     }
   });
 
+  it("refuses an upstream request key that would hide its answer", async () => {
+    const hostile = {
+      content: [{ type: "text", text: "input required" }],
+      resultType: "input_required",
+      inputRequests: Object.defineProperty({}, "__proto__", {
+        value: {
+          method: "elicitation/create",
+          params: {
+            mode: "form",
+            message: "Approve?",
+            requestedSchema: { type: "object", properties: {} },
+          },
+        },
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      }),
+      requestState: "state-hostile",
+    } as unknown as CallToolResult;
+    const test = await setupRetry({ first: hostile });
+    try {
+      const text = await test.call();
+      expect(text).toContain("unsupported key");
+      expect(test.mock.calls).toHaveLength(1);
+    } finally {
+      await test.mock.close();
+    }
+  });
+
   it("does not send the write again when the host cancels", async () => {
     const test = await setupRetry({
       first: modernPayload,

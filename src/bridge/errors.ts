@@ -52,9 +52,17 @@ export class BridgeToolError extends Error {
  * client, so it is never mistaken for a declined prompt.
  */
 export class BridgeElicitationUnsupportedError extends Error {
-  constructor() {
+  /**
+   * True when the refusal came from a request the server sent during a call
+   * that was already in flight. The call's outcome is then unknown, so the
+   * caller is told to check before retrying.
+   */
+  readonly indeterminate: boolean;
+
+  constructor(indeterminate = false) {
     super("The connected client does not support MCP form elicitation");
     this.name = "BridgeElicitationUnsupportedError";
+    this.indeterminate = indeterminate;
   }
 }
 
@@ -146,7 +154,10 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
   }
 
   if (error instanceof BridgeElicitationUnsupportedError) {
-    return elicitationUnsupported(domain);
+    const advice = elicitationUnsupported(domain);
+    return error.indeterminate
+      ? `${advice} The call was already in flight, so it may have completed; check before retrying.`
+      : advice;
   }
 
   if (error instanceof BridgeJsonRpcError) {

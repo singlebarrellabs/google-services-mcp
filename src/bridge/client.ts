@@ -36,6 +36,8 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  */
 const MODERN_PROTOCOL_VERSION = "2026-07-28";
 const MAX_ELICITATION_ROUNDS = 3;
+/** Keys that would change the response map's prototype rather than its contents. */
+const UNSAFE_REQUEST_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /**
  * One call's time budget, shared by the caller's race and the retry loop.
@@ -343,7 +345,8 @@ export class GoogleMcpClient {
             this.serialCalls &&
             this.callActive
           ) {
-            this.elicitationFailure = error;
+            // The call was already on the wire, so its outcome is unknown.
+            this.elicitationFailure = new BridgeElicitationUnsupportedError(true);
           }
           throw error;
         }
@@ -484,8 +487,15 @@ export class GoogleMcpClient {
         );
       }
 
-      const responses: Record<string, ElicitResult> = {};
+      // Null prototype: an upstream key of `__proto__` would otherwise set the
+      // prototype and hide its own response from any later inspection.
+      const responses: Record<string, ElicitResult> = Object.create(null);
       for (const request of required.requests) {
+        if (UNSAFE_REQUEST_KEYS.has(request.key)) {
+          throw new BridgeToolError(
+            "Google sent a confirmation request with an unsupported key, so the call was not completed.",
+          );
+        }
         // Human thinking time is not part of the call's budget: the deadline
         // pauses while this prompt is live, so an approval cannot expire before
         // its retry is sent. A budget that expired before the prompt is not
@@ -496,20 +506,22 @@ export class GoogleMcpClient {
         if (!deadline.pause()) {
           throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
         }
+        let response: ElicitResult;
         try {
           // Thrown by this call, so no shared state is needed to explain it.
-          responses[request.key] = await elicit(request.params);
+          response = await elicit(request.params);
         } finally {
           deadline.resume();
         }
-      }
-      // Fail closed locally on anything but an explicit approval. Forwarding a
-      // decline would ask the upstream write endpoint to decide, and a refused
-      // write must not depend on remote behaviour.
-      if (Object.values(responses).some((response) => response.action !== "accept")) {
-        throw new BridgeToolError(
-          "The confirmation was not approved, so the call was not sent upstream again.",
-        );
+        // Fail closed locally on anything but an explicit approval, before the
+        // answer is stored: forwarding a decline would ask the upstream write
+        // endpoint to decide, and a refused write must not depend on that.
+        if (response.action !== "accept") {
+          throw new BridgeToolError(
+            "The confirmation was not approved, so the call was not sent upstream again.",
+          );
+        }
+        responses[request.key] = response;
       }
       requestState = required.requestState;
       inputResponses = responses;
