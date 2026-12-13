@@ -89,15 +89,22 @@ describe("Gmail write adapters", () => {
     });
   });
 
-  it("keeps a display-name comma inside one recipient", () => {
+  it("keeps a quoted display-name comma inside one recipient", () => {
     expect(
       draftsCreate.mapArgs({ to: '"Doe, Jane" <j@example.com>, b@example.com' }),
     ).toMatchObject({
       to: ['"Doe, Jane" <j@example.com>', "b@example.com"],
     });
-    expect(draftsCreate.mapArgs({ to: ["Doe, Jane <j@example.com>"] })).toMatchObject({
-      to: ["Doe, Jane <j@example.com>"],
+    // An array entry holding a list splits, matching the local header join.
+    expect(draftsCreate.mapArgs({ to: ["a@example.com, b@example.com"] })).toMatchObject({
+      to: ["a@example.com", "b@example.com"],
     });
+  });
+
+  it("refuses an empty thread id instead of starting a new conversation", () => {
+    expect(() => send.mapArgs({ threadId: "  " })).toThrow(/threadId must not be empty/);
+    expect(() => reply.mapArgs({ threadId: "  " })).toThrow(/threadId must not be empty/);
+    expect(() => draftsUpdate.mapArgs({ threadId: "" })).toThrow(/thread field/);
   });
 
   it("refuses local attachments and header overrides the upstream schema lacks", () => {
@@ -184,6 +191,9 @@ describe("Gmail write adapters", () => {
       labelId: "Label_1",
       displayName: "Renamed",
     });
+    expect(
+      labelsUpdate.mapArgs({ id: "Label_1", labelListVisibility: "labelShowIfUnread" }),
+    ).toEqual({ labelId: "Label_1", labelListVisibility: "LABEL_SHOW_IF_UNREAD" });
     expect(() => labelsUpdate.mapArgs({ id: "Label_1" })).toThrow(/Nothing to update/);
     expect(
       labelsCreate.mapResult?.(
@@ -222,8 +232,13 @@ describe("Gmail write adapters", () => {
       addLabelIds: ["STARRED"],
       removeLabelIds: ["UNREAD"],
     });
-    expect(() => modify.mapArgs({ id: "m1", addLabels: ["TRASH"] })).toThrow(/TRASH/);
-    expect(() => modify.mapArgs({ id: "m1", removeLabels: ["SPAM"] })).toThrow(/SPAM/);
+    expect(() => modify.mapArgs({ id: "m1", addLabels: ["TRASH"] })).toThrow(
+      /Use google_gmail_trash/,
+    );
+    expect(() => modify.mapArgs({ id: "m1", removeLabels: ["TRASH"] })).toThrow(
+      /Use google_gmail_untrash/,
+    );
+    expect(() => modify.mapArgs({ id: "m1", removeLabels: ["SPAM"] })).toThrow(/--mode rest/);
     expect(() => modify.mapArgs({ id: "m1" })).toThrow(/Nothing to modify/);
     expect(trash.mapResult?.({ messageId: "m1", labelIds: ["TRASH"] }, { id: "m1" })).toEqual({
       id: "m1",

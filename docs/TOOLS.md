@@ -209,7 +209,9 @@ and a `threadId` on a draft update (upstream has no field for them). They also
 refuse `TRASH` through `google_gmail_modify` (use the trash or untrash tool) and
 `SPAM` (no bridged tool sets it; use `--mode rest`). `google_gmail_reply` does
 not forward its required `threadId`: upstream derives the thread from
-`messageId`, and a message belongs to one thread.
+`messageId`. An empty `threadId` is refused; a non-empty one that names a
+different thread is not detected, and the reply still lands in the message's
+own thread.
 
 ## Paginated lists
 

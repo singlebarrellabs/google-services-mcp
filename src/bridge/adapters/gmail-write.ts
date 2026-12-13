@@ -46,12 +46,26 @@ function optionalString(args: Record<string, unknown>, key: string): string | un
  * with a comma (`"Doe, Jane" <j@x>`) stays one recipient.
  */
 function addresses(value: unknown): string[] | undefined {
-  // An array is already a recipient list: each entry is one recipient and is
-  // not re-split, which matches the local handler.
-  const out = Array.isArray(value)
-    ? value.map((entry) => (typeof entry === "string" ? entry.trim() : "")).filter(Boolean)
-    : splitAddressList(typeof value === "string" ? value : undefined);
+  // The local handler joins an array into one header, so an entry that holds a
+  // list splits the same way a string does.
+  const out = (Array.isArray(value) ? value : [value]).flatMap((entry) =>
+    typeof entry === "string" ? splitAddressList(entry) : [],
+  );
   return out.length > 0 ? out : undefined;
+}
+
+/**
+ * A supplied thread id, trimmed. The local send rejects an empty id instead of
+ * silently starting a new conversation, so this does too.
+ */
+function suppliedThreadId(args: Record<string, unknown>): string | undefined {
+  const value = args.threadId;
+  if (value === undefined || value === null) return undefined;
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (trimmed === "") {
+    throw new Error("threadId must not be empty. Pass a Gmail thread ID, or omit threadId.");
+  }
+  return trimmed;
 }
 
 /**
@@ -144,6 +158,7 @@ function labelVisibility(value: unknown, kind: "message" | "label"): string | un
   } else {
     if (normalized === "labelshow") return "LABEL_SHOW";
     if (normalized === "labelhide") return "LABEL_HIDE";
+    if (normalized === "labelshowifunread") return "LABEL_SHOW_IF_UNREAD";
   }
   return value;
 }
@@ -154,14 +169,14 @@ function rejectGatedLabels(args: Record<string, unknown>, key: "addLabels" | "re
   for (const value of values) {
     if (value === "TRASH") {
       throw new Error(
-        `${key} cannot contain TRASH: Google's update_message_labels rejects it. ` +
+        `This bridge refuses TRASH in ${key}. ` +
           `Use google_gmail_${key === "addLabels" ? "trash" : "untrash"}, or --mode rest.`,
       );
     }
     if (value === "SPAM") {
       throw new Error(
-        `${key} cannot contain SPAM: Google's update_message_labels rejects it, and no ` +
-          "bridged tool sets SPAM. Use --mode rest.",
+        `This bridge refuses SPAM in ${key}: no bridged tool changes spam status. ` +
+          "Use --mode rest.",
       );
     }
   }
@@ -201,8 +216,9 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       rejectAttachments(args);
       rejectHeaderOverrides(args);
       // Upstream's update_draft has no thread field. Refuse rather than drop:
-      // the caller asked for a thread association this backend cannot apply.
-      if (optionalString(args, "threadId") !== undefined) {
+      // the caller asked for a thread association this backend cannot apply,
+      // including an empty one.
+      if (args.threadId !== undefined && args.threadId !== null) {
         throw new Error(
           "Google's update_draft has no thread field, so it cannot apply threadId. " +
             "Remove threadId, or use --mode rest.",
@@ -243,7 +259,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       if (cc !== undefined) mapped.cc = cc;
       const bcc = addresses(args.bcc);
       if (bcc !== undefined) mapped.bcc = bcc;
-      const threadId = optionalString(args, "threadId");
+      const threadId = suppliedThreadId(args);
       if (threadId !== undefined) mapped.replyThreadId = threadId;
       return mapped;
     },
@@ -268,9 +284,11 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       const bcc = addresses(args.bcc);
       if (bcc !== undefined) mapped.bcc = bcc;
       if (args.replyAll === true) mapped.replyAll = true;
-      // Upstream derives the thread from messageId, and a message belongs to
-      // exactly one thread, so the required local threadId adds nothing here.
-      // A threadId that does not contain the message is not a valid request.
+      // Upstream derives the thread from messageId, so the required local
+      // threadId is not forwarded. An empty one is refused; a non-empty one
+      // that names a different thread cannot be checked here, and the reply
+      // still lands in the message's own thread.
+      suppliedThreadId(args);
       return mapped;
     },
     mapResult: (raw) => sentSummary(raw),

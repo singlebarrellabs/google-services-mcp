@@ -74,8 +74,47 @@ describe("mappedToolNames", () => {
 
 describe("auditEndpoints", () => {
   it("reports new and missing tools per endpoint", async () => {
-    const v1Upstream = [...mappedToolNames("gmail", "v1"), "list_labels_v2"];
-    const selfUpstream = [...mappedToolNames("gmail", "v1self"), "list_labels_v2", "extra"];
+    // Literal oracle, not mappedToolNames: the fixtures must not be able to
+    // agree with a broken mapping.
+    const v1Upstream = [
+      "create_draft",
+      "get_draft",
+      "list_drafts",
+      "send_message",
+      "update_draft",
+      "create_filter",
+      "list_filters",
+      "get_message",
+      "create_label",
+      "list_labels",
+      "update_label",
+      "update_message_labels",
+      "reply",
+      "get_thread",
+      "search_threads",
+      "trash_message",
+      "untrash_message",
+      "list_labels_v2",
+    ];
+    const selfUpstream = [
+      "create_draft",
+      "get_draft",
+      "list_drafts",
+      "update_draft",
+      "create_filter",
+      "list_filters",
+      "get_message",
+      "create_label",
+      "list_labels",
+      "update_label",
+      "update_message_labels",
+      "get_thread",
+      "search_threads",
+      "trash_message",
+      "untrash_message",
+      "list_labels_v2",
+      "extra",
+    ];
     const report = await auditEndpoints({
       domains: ["gmail"],
       fetchImpl: (async (url: string) =>
