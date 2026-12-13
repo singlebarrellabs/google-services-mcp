@@ -37,7 +37,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-38 bridged (23 read, 15 write), 36 planned-write, 55 rest-only, 5 local.
+42 bridged (23 read, 19 write), 31 planned-write, 56 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -53,7 +53,7 @@ them, and the call needs no confirmation the client cannot render. Three of the
 23 meet that bar: `google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
-different id, or asks for form elicitation. All fifteen bridged writes are
+different id, or asks for form elicitation. All nineteen bridged writes are
 partial today, so `auto` keeps them on REST until a value-level audit passes.
 `planned-write` and `rest-only` tools also stay on REST, and `local` tools run
 in-process.
@@ -99,11 +99,11 @@ in-process.
 | `google_gmail_untrash` | bridged-write |
 | `google_gmail_modify` | bridged-write |
 | `google_gmail_delete` | rest-only |
-| `google_calendar_create_event` | planned-write |
-| `google_calendar_create_meet` | planned-write |
-| `google_calendar_update_event` | planned-write |
-| `google_calendar_delete_event` | planned-write |
-| `google_calendar_respond` | planned-write |
+| `google_calendar_create_event` | bridged-write |
+| `google_calendar_create_meet` | rest-only |
+| `google_calendar_update_event` | bridged-write |
+| `google_calendar_delete_event` | bridged-write |
+| `google_calendar_respond` | bridged-write |
 | `google_drive_upload` | planned-write |
 | `google_drive_update` | planned-write |
 | `google_drive_delete` | planned-write |
@@ -195,10 +195,28 @@ in-process.
 | `google_account_set_default` | local |
 | `google_account_status` | local |
 
-`google_tasks_delete`, `google_gmail_send`, `google_gmail_reply` and
-`google_gmail_drafts_send` exist only on `v1`; `v1self` omits them.
-`google_gmail_filters_create` exists on both variants and asks for confirmation
-either way. The bridge relays the form and retries with the answer.
+`google_tasks_delete`, `google_calendar_delete_event`, `google_gmail_send`,
+`google_gmail_reply` and `google_gmail_drafts_send` exist only on `v1`;
+`v1self` omits them. `google_gmail_filters_create` exists on both variants and
+asks for confirmation either way. The bridge relays the form and retries with
+the answer.
+
+The Calendar writes refuse an attendee replacement and a recurrence change,
+because `update_event` has no field for them. They also refuse an end-only
+update and a date-only start without an end: the upstream tool documents
+duration preservation only for a start given alone, and the local tool derives
+the missing end by reading the event, which a bridge call cannot do. Every
+bridged Calendar write sends `notificationLevel: EXTERNAL_ONLY` when the caller
+does not choose one, which is the REST default; the upstream create and delete
+defaults are `ALL`.
+
+`google_calendar_respond` acts as the signed-in account. Unlike the local tool,
+it does not read the event first to confirm that the account is on the attendee
+list; Google applies its own rule, and an explicit `email` is refused.
+
+`google_calendar_create_meet` stays on REST. The upstream create tool can add a
+Meet link, but its result carries no conference data, so the local tool's
+`hangoutLink` cannot be returned.
 
 `google_tasks_create` forwards a named task list. Update, complete and delete
 find the task by id alone, so a named task list is rejected rather than

@@ -1604,7 +1604,7 @@ export function registerTools(
         sendUpdates: z
           .enum(["all", "externalOnly", "none"])
           .optional()
-          .describe("Who to notify of the change (defaults to none)."),
+          .describe("Who to notify of the change (defaults to externalOnly)."),
         calendarId: z.string().optional().describe("Calendar ID (default primary)."),
         account: z.string().optional().describe("Account nickname to use."),
       },
