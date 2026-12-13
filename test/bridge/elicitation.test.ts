@@ -542,10 +542,10 @@ describe("relay failure is call-scoped", () => {
     const client = new GoogleMcpClient({
       url: mock.url,
       accessToken: "token",
-      timeoutMs: 40,
+      timeoutMs: 60,
       elicit: async () => {
         // Longer than the call's timeout: a human taking their time.
-        await new Promise((resolve) => setTimeout(resolve, 80));
+        await new Promise((resolve) => setTimeout(resolve, 140));
         return { action: "accept", content: { approval_choice: "ALLOW_ONCE" } };
       },
     });
@@ -554,6 +554,67 @@ describe("relay failure is call-scoped", () => {
       const result = await client.callTool("delete_task", { taskId: "t1" });
       expect(JSON.parse((result.content as { text: string }[])[0]?.text ?? "")).toEqual({
         deleted: true,
+      });
+      expect(mock.calls).toHaveLength(2);
+    } finally {
+      await client.close();
+      await mock.close();
+    }
+  });
+
+  it("keeps the same budget for an approval on a serialized client", async () => {
+    const payload = {
+      content: [{ type: "text", text: "input required" }],
+      resultType: "input_required",
+      inputRequests: {
+        approval_choice: {
+          method: "elicitation/create",
+          params: {
+            mode: "form",
+            message: "Approve the delete?",
+            requestedSchema: {
+              type: "object",
+              properties: { approval_choice: { type: "string", enum: ["ALLOW_ONCE"] } },
+              required: ["approval_choice"],
+            },
+          },
+        },
+      },
+      requestState: "state-modern",
+    } as unknown as CallToolResult;
+    let calls = 0;
+    const mock = await startMockGoogleMcp({
+      stateful: true,
+      tools: [
+        {
+          name: "delete_task",
+          handler: (_args, { call }) => {
+            calls += 1;
+            if (calls === 1) return payload;
+            const responses = call()?.inputResponses as Record<string, unknown> | undefined;
+            return {
+              content: [
+                { type: "text", text: JSON.stringify({ retried: responses !== undefined }) },
+              ],
+            };
+          },
+        },
+      ],
+    });
+    const client = new GoogleMcpClient({
+      url: mock.url,
+      accessToken: "token",
+      timeoutMs: 60,
+      elicit: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 140));
+        return { action: "accept", content: { approval_choice: "ALLOW_ONCE" } };
+      },
+    });
+    await client.connect();
+    try {
+      const result = await client.callTool("delete_task", { taskId: "t1" });
+      expect(JSON.parse((result.content as { text: string }[])[0]?.text ?? "")).toEqual({
+        retried: true,
       });
       expect(mock.calls).toHaveLength(2);
     } finally {
@@ -583,13 +644,15 @@ describe("relay failure is call-scoped", () => {
         },
       ],
     });
-    const client = new GoogleMcpClient({ url: mock.url, accessToken: "token", timeoutMs: 40 });
+    const client = new GoogleMcpClient({ url: mock.url, accessToken: "token", timeoutMs: 60 });
     await client.connect();
     try {
       const slow = client.callTool("slow", {});
       const fast = client.callTool("fast", {});
       await expect(slow).rejects.toBeInstanceOf(BridgeTimeoutError);
-      await expect(fast).rejects.toBeInstanceOf(BridgeTimeoutError);
+      // "while queued" is the dispatch guard: without it the call would start
+      // after its deadline and fail with the plain timeout instead.
+      await expect(fast).rejects.toThrow(/while queued/);
       // The queued call never reached the server.
       expect(mock.calls.map((entry) => entry.name)).toEqual(["slow"]);
     } finally {

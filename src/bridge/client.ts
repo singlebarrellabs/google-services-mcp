@@ -37,6 +37,72 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 const MODERN_PROTOCOL_VERSION = "2026-07-28";
 const MAX_ELICITATION_ROUNDS = 3;
 
+/**
+ * One call's time budget, shared by the caller's race and the retry loop.
+ * Pausing while a prompt is live keeps human thinking time out of the budget:
+ * an approval that arrives after `timeoutMs` still gets its retry sent.
+ */
+class CallDeadline {
+  /** Rejects when the budget runs out; the caller races it. */
+  readonly expired: Promise<never>;
+  private at: number;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private rejectExpired: ((error: Error) => void) | undefined;
+  private pausedAt: number | undefined;
+
+  constructor(timeoutMs: number) {
+    this.at = Date.now() + timeoutMs;
+    this.expired = new Promise<never>((_, reject) => {
+      this.rejectExpired = reject;
+    });
+    // Handled by the race that every call installs; keep a rejection from
+    // surfacing if a call throws before it gets there.
+    this.expired.catch(() => undefined);
+    this.arm();
+  }
+
+  remaining(): number {
+    return this.at - Date.now();
+  }
+
+  pause(): void {
+    if (this.pausedAt !== undefined) return;
+    this.pausedAt = Date.now();
+    this.clear();
+  }
+
+  resume(): void {
+    if (this.pausedAt === undefined) return;
+    this.at += Date.now() - this.pausedAt;
+    this.pausedAt = undefined;
+    this.arm();
+  }
+
+  dispose(): void {
+    this.clear();
+  }
+
+  private arm(): void {
+    this.clear();
+    const remaining = this.remaining();
+    if (remaining <= 0) {
+      this.rejectExpired?.(new BridgeTimeoutError("Google MCP did not answer before the timeout"));
+      return;
+    }
+    this.timer = setTimeout(() => {
+      this.rejectExpired?.(new BridgeTimeoutError("Google MCP did not answer before the timeout"));
+    }, remaining);
+    this.timer.unref?.();
+  }
+
+  private clear(): void {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+  }
+}
+
 /** Forward one elicitation request from Google to the downstream host. */
 export type ElicitationHandler = (
   params: ElicitRequestFormParams | ElicitRequestURLParams,
@@ -298,55 +364,46 @@ export class GoogleMcpClient {
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    // The deadline starts when the caller asks, so a queued call cannot wait
-    // past its own timeout and then start with a fresh one.
-    const deadline = Date.now() + this.timeoutMs;
-    if (!this.serialCalls) return this.callToolInner(name, args, deadline);
-    // One call at a time while a server can send its own requests: the refusal
-    // is recorded per client, so overlapping calls could attribute it wrongly.
-    const dispatch = () => {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        throw new BridgeTimeoutError("Google MCP did not answer before the timeout while queued");
-      }
-      return this.callToolInner(name, args, deadline);
-    };
-    const dispatched = this.queue.then(dispatch, dispatch);
-    // The queue tail must never reject, and a call already reported as timed
-    // out must not surface a second rejection when it is finally dispatched.
-    dispatched.catch(() => undefined);
-    this.queue = dispatched.then(
-      () => undefined,
-      () => undefined,
-    );
-    // Do not wait past this call's own deadline for the call ahead of it.
-    return this.withDeadline(dispatched, deadline);
-  }
-
-  /** Reject when the deadline passes, whatever the promise is doing. */
-  private async withDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      throw new BridgeTimeoutError("Google MCP did not answer before the timeout while queued");
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new BridgeTimeoutError("Google MCP did not answer before the timeout while queued"));
-      }, remaining);
-      timer.unref?.();
-    });
+    // The budget starts when the caller asks, so a queued call cannot wait out
+    // its timeout and then start with a fresh one.
+    const deadline = new CallDeadline(this.timeoutMs);
     try {
-      return await Promise.race([promise, expired]);
+      if (!this.serialCalls) {
+        return await Promise.race([this.callToolInner(name, args, deadline), deadline.expired]);
+      }
+      // One call at a time while a server can send its own requests: the
+      // refusal is recorded per client, so overlapping calls could attribute
+      // it wrongly.
+      const dispatch = () => {
+        if (deadline.remaining() <= 0) {
+          throw new BridgeTimeoutError("Google MCP did not answer before the timeout while queued");
+        }
+        return this.callToolInner(name, args, deadline);
+      };
+      const dispatched = this.queue.then(dispatch, dispatch);
+      // The queue tail must never reject, and a call already reported as timed
+      // out must not surface a second rejection when it is finally dispatched.
+      dispatched.catch(() => undefined);
+      this.queue = dispatched.then(
+        () => undefined,
+        () => undefined,
+      );
+      // Do not wait past this call's own deadline for the call ahead of it.
+      // Only the budget's own expiry is labelled as a queue wait; a timeout
+      // from the dispatched call keeps its own message.
+      const expiredQueued = deadline.expired.catch(() => {
+        throw new BridgeTimeoutError("Google MCP did not answer before the timeout while queued");
+      });
+      return await Promise.race([dispatched, expiredQueued]);
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      deadline.dispose();
     }
   }
 
   private async callToolInner(
     name: string,
     args: Record<string, unknown>,
-    deadline: number,
+    deadline: CallDeadline,
   ): Promise<CallToolResult> {
     this.elicitationFailure = undefined;
     this.callActive = true;
@@ -360,7 +417,7 @@ export class GoogleMcpClient {
   private async callToolRounds(
     name: string,
     args: Record<string, unknown>,
-    deadline: number,
+    deadline: CallDeadline,
   ): Promise<CallToolResult> {
     const elicit = this.options.elicit;
     let requestState: string | undefined;
@@ -374,7 +431,7 @@ export class GoogleMcpClient {
       if (requestState !== undefined) params.requestState = requestState;
       if (inputResponses !== undefined) params.inputResponses = inputResponses;
 
-      const remaining = deadline - Date.now();
+      const remaining = deadline.remaining();
       if (remaining <= 0) {
         throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
       }
@@ -410,11 +467,15 @@ export class GoogleMcpClient {
       const responses: Record<string, ElicitResult> = {};
       for (const request of required.requests) {
         // Thrown by this call, so no shared state is needed to explain it.
-        // Human thinking time is not part of the call's budget: extending the
-        // deadline keeps an approved answer from expiring before its retry.
-        const promptedAt = Date.now();
-        responses[request.key] = await elicit(request.params);
-        deadline += Date.now() - promptedAt;
+        // Human thinking time is not part of the call's budget: the deadline
+        // pauses while the prompt is live, so an approval cannot expire before
+        // its retry is sent.
+        deadline.pause();
+        try {
+          responses[request.key] = await elicit(request.params);
+        } finally {
+          deadline.resume();
+        }
       }
       requestState = required.requestState;
       inputResponses = responses;
