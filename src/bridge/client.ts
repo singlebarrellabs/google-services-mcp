@@ -49,6 +49,7 @@ class CallDeadline {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private rejectExpired: ((error: Error) => void) | undefined;
   private pausedAt: number | undefined;
+  private expiredFired = false;
 
   constructor(timeoutMs: number) {
     this.at = Date.now() + timeoutMs;
@@ -65,16 +66,23 @@ class CallDeadline {
     return this.at - Date.now();
   }
 
-  pause(): void {
-    if (this.pausedAt !== undefined) return;
-    this.pausedAt = Date.now();
-    this.clear();
+  /** Stop the clock for a prompt; false when the budget already ran out. */
+  pause(): boolean {
+    if (this.expiredFired) return false;
+    if (this.pausedAt === undefined) {
+      this.pausedAt = Date.now();
+      this.clear();
+    }
+    return true;
   }
 
   resume(): void {
     if (this.pausedAt === undefined) return;
-    this.at += Date.now() - this.pausedAt;
+    const pausedFor = Date.now() - this.pausedAt;
     this.pausedAt = undefined;
+    // A live prompt that started before expiry cannot revive a dead budget.
+    if (this.expiredFired) return;
+    this.at += pausedFor;
     this.arm();
   }
 
@@ -86,10 +94,12 @@ class CallDeadline {
     this.clear();
     const remaining = this.remaining();
     if (remaining <= 0) {
+      this.expiredFired = true;
       this.rejectExpired?.(new BridgeTimeoutError("Google MCP did not answer before the timeout"));
       return;
     }
     this.timer = setTimeout(() => {
+      this.expiredFired = true;
       this.rejectExpired?.(new BridgeTimeoutError("Google MCP did not answer before the timeout"));
     }, remaining);
     this.timer.unref?.();
@@ -469,8 +479,11 @@ export class GoogleMcpClient {
         // Thrown by this call, so no shared state is needed to explain it.
         // Human thinking time is not part of the call's budget: the deadline
         // pauses while the prompt is live, so an approval cannot expire before
-        // its retry is sent.
-        deadline.pause();
+        // its retry is sent. A budget that expired before the prompt is not
+        // revived, so no retry follows a caller that was told the call failed.
+        if (!deadline.pause()) {
+          throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
+        }
         try {
           responses[request.key] = await elicit(request.params);
         } finally {
