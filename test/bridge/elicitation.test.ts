@@ -495,7 +495,7 @@ describe("relay failure is call-scoped", () => {
     try {
       const gated = call(GATED_TOOL);
       await relayFailedPromise;
-      // Issued while the refused call is still in flight.
+      // Issued while the refused call still holds the queue.
       const fast = call("google_docs_get");
       releaseGated();
       expect(await gated).toContain("does not support MCP form elicitation");

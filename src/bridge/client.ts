@@ -39,8 +39,10 @@ const MAX_ELICITATION_ROUNDS = 3;
 
 /**
  * One call's time budget, shared by the caller's race and the retry loop.
- * Pausing while a prompt is live keeps human thinking time out of the budget:
- * an approval that arrives after `timeoutMs` still gets its retry sent.
+ * Pausing keeps human thinking time out of the budget for the retry loop, so an
+ * approval that arrives after `timeoutMs` still gets its retry sent. A prompt a
+ * stateful server sends inside the request itself is still bounded by that
+ * request's timer, which this cannot pause.
  */
 class CallDeadline {
   /** Rejects when the budget runs out; the caller races it. */
@@ -83,11 +85,8 @@ class CallDeadline {
 
   resume(): void {
     if (this.pausedAt === undefined) return;
-    const pausedFor = Date.now() - this.pausedAt;
+    this.at += Date.now() - this.pausedAt;
     this.pausedAt = undefined;
-    // A live prompt that started before expiry cannot revive a dead budget.
-    if (this.expiredFired) return;
-    this.at += pausedFor;
     this.arm();
   }
 
@@ -485,9 +484,12 @@ export class GoogleMcpClient {
       const responses: Record<string, ElicitResult> = {};
       for (const request of required.requests) {
         // Human thinking time is not part of the call's budget: the deadline
-        // pauses while the prompt is live, so an approval cannot expire before
+        // pauses while this prompt is live, so an approval cannot expire before
         // its retry is sent. A budget that expired before the prompt is not
         // revived, so no retry follows a caller that was told the call failed.
+        // This covers a prompt returned with an input-required result; a
+        // prompt a stateful server sends inside the request keeps that
+        // request's own timer.
         if (!deadline.pause()) {
           throw new BridgeTimeoutError("Google MCP did not answer before the timeout");
         }
