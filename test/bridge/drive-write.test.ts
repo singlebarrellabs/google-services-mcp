@@ -61,6 +61,16 @@ describe("Drive write adapters", () => {
     });
   });
 
+  it("refuses content on a Google-native type", () => {
+    expect(() =>
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        content: "text",
+      }),
+    ).toThrow(/no uploaded content/);
+  });
+
   it("refuses a local path because upstream takes inline content", () => {
     expect(() =>
       upload.mapArgs({ name: "x", mimeType: "text/plain", path: "/tmp/file.txt" }),

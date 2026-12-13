@@ -223,7 +223,10 @@ blob's content, copy, trash and create folders. They refuse a local `path`
 (upstream takes inline content), a combined rename and content replacement, a
 type-only change, and an add-only move: `update_file` with `parentId` was
 measured to move the file, so only a true move (`removeParentFolderId` given)
-is bridged. Permanent delete, restore and permission changes stay on REST.
+is bridged. A true move sets the destination as the file's only parent, so a
+file that had several loses the others. A content replacement uses a
+`v1`-only upstream tool, so it is unavailable on `v1self`. Permanent delete,
+restore and permission changes stay on REST.
 
 `google_tasks_create` forwards a named task list. Update, complete and delete
 find the task by id alone, so a named task list is rejected rather than

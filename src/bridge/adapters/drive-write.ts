@@ -20,7 +20,13 @@
 //
 // `/mcp/v1self` was listed on 2026-12-13 and serves create_file, copy_file,
 // trash_file and update_file; share_file, upload_file_revision, request_access
-// and the comment tools are v1-only.
+// and the comment tools are v1-only. A content replacement through
+// google_drive_update therefore fails on v1self with an unknown-tool error.
+//
+// A true move sets one destination parent. The local tool removes only
+// `removeParentFolderId` and keeps other parents; upstream replaces all of
+// them. A file with several parents loses the others, which this adapter
+// cannot detect without a read.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom } from "./wire-shape.js";
@@ -70,13 +76,17 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
       rejectLocalPath(args);
       const mapped: Args = { title: args.name, mimeType: args.mimeType };
       if (args.content !== undefined) {
+        if (String(args.mimeType).startsWith("application/vnd.google-apps.")) {
+          throw new Error(
+            "A Google-native file takes no uploaded content; create it blank and write to it " +
+              "with the app's own tool.",
+          );
+        }
         mapped.textContent = args.content;
         mapped.contentMimeType = args.mimeType;
         // Keep a blob a blob: the upstream default converts known text types
         // to Google-native files, which the local upload does not.
-        if (!String(args.mimeType).startsWith("application/vnd.google-apps.")) {
-          mapped.disableConversionToGoogleType = true;
-        }
+        mapped.disableConversionToGoogleType = true;
       }
       if (args.parentFolderId !== undefined) mapped.parentId = args.parentFolderId;
       return mapped;
