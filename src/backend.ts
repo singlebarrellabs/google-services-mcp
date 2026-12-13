@@ -1,8 +1,9 @@
 // Which backend serves a tool, derived from the adapter registry.
 //
 // `rest` keeps every tool on the Google APIs. `auto` registers every tool and
-// sends a call to Google MCP only when its adapter is exact or additive;
-// everything else keeps its REST handler. `google-mcp` is the strict surface:
+// sends a call to Google MCP only when its adapter is exact or additive and is
+// not held from auto by a pending audit; everything else keeps its REST
+// handler. `google-mcp` is the strict surface:
 // anything without an adapter is absent rather than quietly served over REST.
 
 import { getBridgedAdapter } from "./bridge/registry.js";

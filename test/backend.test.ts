@@ -41,7 +41,7 @@ describe("backendFor", () => {
     }
   });
 
-  it("routes exact and additive adapters to Google MCP in auto mode", () => {
+  it("routes unheld exact and additive adapters to Google MCP in auto mode", () => {
     const adapted = new Set(listBridgedToolNames());
     for (const name of names) {
       const adapter = getBridgedAdapter(name);

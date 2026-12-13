@@ -24,12 +24,19 @@ describe("Workspace write adapters", () => {
       ["google_slides_batch_update", "update_presentation"],
     ]);
     expect(WorkspaceWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
-    // Shape-additive batch tools stay on REST until a value-level audit.
-    expect(
-      WorkspaceWriteAdapters.every(
-        (entry) => entry.parity === "partial" || entry.holdFromAuto === true,
-      ),
-    ).toBe(true);
+    // The value writers cannot honor RAW; the batch tools are shape-additive
+    // but stay on REST until a value-level audit.
+    for (const name of ["google_sheets_write", "google_sheets_append"]) {
+      expect(byLocalName(name).parity, name).toBe("partial");
+    }
+    for (const name of [
+      "google_sheets_batch_update",
+      "google_docs_batch_update",
+      "google_slides_batch_update",
+    ]) {
+      expect(byLocalName(name).parity, name).toBe("additive");
+      expect(byLocalName(name).holdFromAuto, name).toBe(true);
+    }
   });
 
   it("maps the value writers and refuses RAW", () => {
