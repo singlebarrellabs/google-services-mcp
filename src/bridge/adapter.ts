@@ -27,7 +27,15 @@ export interface BridgedToolAdapter {
    * this field, because its purpose is to avoid REST entirely.
    */
   parity: "exact" | "additive" | "partial";
-  mapArgs: (args: Record<string, unknown>) => Record<string, unknown>;
+  /**
+   * Shape the upstream arguments. The variant is supplied for the rare tool
+   * whose upstream name exists on both surfaces but whose capability does not,
+   * so the refusal can name the variant instead of failing upstream.
+   */
+  mapArgs: (
+    args: Record<string, unknown>,
+    context?: { variant: McpVariant },
+  ) => Record<string, unknown>;
   mapResult?: (raw: unknown, args: Record<string, unknown>) => unknown | Promise<unknown>;
 }
 
@@ -71,7 +79,7 @@ export async function executeBridgedTool(
     const endpointUrl = getEndpointUrl(adapter.domain, deps.variant);
     const upstreamName =
       typeof adapter.googleTool === "function" ? adapter.googleTool(args) : adapter.googleTool;
-    const mappedArgs = adapter.mapArgs(args);
+    const mappedArgs = adapter.mapArgs(args, { variant: deps.variant });
     const result = await deps.pool.callTool(accountName, endpointUrl, upstreamName, mappedArgs);
     const raw = parseContent(result.content);
     if (adapter.mapResult !== undefined) {

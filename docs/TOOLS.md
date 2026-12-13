@@ -37,7 +37,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-42 bridged (23 read, 19 write), 31 planned-write, 56 rest-only, 5 local.
+47 bridged (23 read, 24 write), 24 planned-write, 58 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -53,7 +53,7 @@ them, and the call needs no confirmation the client cannot render. Three of the
 23 meet that bar: `google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
-different id, or asks for form elicitation. All nineteen bridged writes are
+different id, or asks for form elicitation. All twenty-four bridged writes are
 partial today, so `auto` keeps them on REST until a value-level audit passes.
 `planned-write` and `rest-only` tools also stay on REST, and `local` tools run
 in-process.
@@ -104,13 +104,13 @@ in-process.
 | `google_calendar_update_event` | bridged-write |
 | `google_calendar_delete_event` | bridged-write |
 | `google_calendar_respond` | bridged-write |
-| `google_drive_upload` | planned-write |
-| `google_drive_update` | planned-write |
-| `google_drive_delete` | planned-write |
-| `google_drive_trash` | planned-write |
-| `google_drive_create_folder` | planned-write |
-| `google_drive_copy` | planned-write |
-| `google_drive_move` | planned-write |
+| `google_drive_upload` | bridged-write |
+| `google_drive_update` | bridged-write |
+| `google_drive_delete` | rest-only |
+| `google_drive_trash` | bridged-write |
+| `google_drive_create_folder` | bridged-write |
+| `google_drive_copy` | bridged-write |
+| `google_drive_move` | rest-only |
 | `google_tasks_delete_list` | planned-write |
 | `google_sheets_write` | planned-write |
 | `google_sheets_append` | planned-write |
@@ -217,6 +217,19 @@ list; Google applies its own rule, and an explicit `email` is refused.
 `google_calendar_create_meet` stays on REST. The upstream create tool can add a
 Meet link, but its result carries no conference data, so the local tool's
 `hangoutLink` cannot be returned.
+
+The Drive writes upload inline text or blank native files, rename, replace a
+blob's content, copy, trash and create folders. They refuse a local `path`
+(upstream takes inline content), a combined rename and content replacement, a
+type-only change. A content replacement uses a `v1`-only upstream tool and is
+refused on `v1self`. A content update's result omits `name` and `parents`,
+because the revision tool returns neither, and it sends the content type only:
+the file's stored `mimeType` is not changed. Use `--mode rest` to change it.
+
+`google_drive_move` stays on REST:
+`update_file` with `parentId` was measured to make the destination the only
+parent, while the local tool removes just the named one. Permanent delete,
+restore and permission changes also stay on REST.
 
 `google_tasks_create` forwards a named task list. Update, complete and delete
 find the task by id alone, so a named task list is rejected rather than

@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import type { BridgedToolAdapter } from "../../src/bridge/adapter.js";
+import { DriveWriteAdapters } from "../../src/bridge/adapters/drive-write.js";
+
+function byLocalName(localName: string): BridgedToolAdapter {
+  const found = DriveWriteAdapters.find((candidate) => candidate.localName === localName);
+  if (found === undefined) throw new Error(`Adapter ${localName} is not exported`);
+  return found;
+}
+
+const upload = byLocalName("google_drive_upload");
+const update = byLocalName("google_drive_update");
+const trash = byLocalName("google_drive_trash");
+const copy = byLocalName("google_drive_copy");
+const createFolder = byLocalName("google_drive_create_folder");
+
+function toolName(adapter: BridgedToolAdapter, args: Record<string, unknown>): string {
+  return typeof adapter.googleTool === "function" ? adapter.googleTool(args) : adapter.googleTool;
+}
+
+describe("Drive write adapters", () => {
+  it("exports the mapped writes", () => {
+    expect(DriveWriteAdapters.map((entry) => [entry.localName, toolName(entry, {})])).toEqual([
+      ["google_drive_upload", "create_file"],
+      ["google_drive_update", "update_file"],
+      ["google_drive_trash", "trash_file"],
+      ["google_drive_copy", "copy_file"],
+      ["google_drive_create_folder", "create_file"],
+    ]);
+    expect(DriveWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial")).toBe(
+      true,
+    );
+  });
+
+  it("uploads text content as a blob without conversion", () => {
+    expect(
+      upload.mapArgs({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        content: "hello",
+        parentFolderId: "folder-1",
+      }),
+    ).toEqual({
+      title: "notes.txt",
+      mimeType: "text/plain",
+      textContent: "hello",
+      contentMimeType: "text/plain",
+      disableConversionToGoogleType: true,
+      parentId: "folder-1",
+    });
+  });
+
+  it("creates a blank Google-native file without the conversion flag", () => {
+    expect(
+      upload.mapArgs({ name: "Doc", mimeType: "application/vnd.google-apps.document" }),
+    ).toEqual({
+      title: "Doc",
+      mimeType: "application/vnd.google-apps.document",
+    });
+  });
+
+  it("refuses content on a Google-native type", () => {
+    expect(() =>
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: " Application/VND.google-apps.document ",
+        content: "text",
+      }),
+    ).toThrow(/no uploaded content/);
+  });
+
+  it("refuses a local path because upstream takes inline content", () => {
+    expect(() =>
+      upload.mapArgs({ name: "x", mimeType: "text/plain", path: "/tmp/file.txt" }),
+    ).toThrow(/inline content/);
+    expect(() => update.mapArgs({ fileId: "f1", path: "/tmp/file.txt" })).toThrow(/inline content/);
+  });
+
+  it("routes a content replacement to the revision tool", () => {
+    expect(toolName(update, { fileId: "f1", content: "new" })).toBe("upload_file_revision");
+    expect(() => update.mapArgs({ fileId: "f1", content: "new" }, { variant: "v1self" })).toThrow(
+      /only on v1/,
+    );
+    expect(update.mapArgs({ fileId: "f1", content: "new" })).toEqual({
+      fileId: "f1",
+      textContent: "new",
+      contentMimeType: "text/plain",
+    });
+    expect(toolName(update, { fileId: "f1", name: "Renamed" })).toBe("update_file");
+    expect(update.mapArgs({ fileId: "f1", name: "Renamed" })).toEqual({
+      fileId: "f1",
+      title: "Renamed",
+    });
+  });
+
+  it("refuses a combined rename and content replacement, and a type-only change", () => {
+    expect(() => update.mapArgs({ fileId: "f1", name: "n", content: "c" })).toThrow(/two calls/);
+    expect(() => update.mapArgs({ fileId: "f1", mimeType: "text/html" })).toThrow(/no mimeType/);
+  });
+
+  it("reports a trashed file even though upstream returns nothing", () => {
+    expect(trash.mapArgs({ fileId: "f1" })).toEqual({ fileId: "f1" });
+    expect(trash.mapResult?.("", { fileId: "f1" })).toEqual({
+      status: "trashed",
+      fileId: "f1",
+      trashed: true,
+    });
+  });
+
+  it("maps copy titles and folder creation", () => {
+    expect(copy.mapArgs({ fileId: "f1", name: "Copy" })).toEqual({ fileId: "f1", title: "Copy" });
+    expect(copy.mapArgs({ fileId: "f1" })).toEqual({ fileId: "f1" });
+    expect(copy.mapArgs({ fileId: "f1", name: "" })).toEqual({ fileId: "f1" });
+    expect(createFolder.mapArgs({ name: "Folder", parentFolderId: "p1" })).toEqual({
+      title: "Folder",
+      mimeType: "application/vnd.google-apps.folder",
+      parentId: "p1",
+    });
+  });
+
+  it("normalizes the upstream File keys to the local record", () => {
+    expect(
+      upload.mapResult?.({
+        id: "f1",
+        title: "notes.txt",
+        mimeType: "text/plain",
+        fileSize: "12",
+        createdTime: "2026-12-13T00:00:00Z",
+        modifiedTime: "2026-12-13T00:00:00Z",
+        viewUrl: "https://drive.google.com/file/d/f1",
+        parentId: "folder-1",
+        trashed: false,
+      }),
+    ).toEqual({
+      id: "f1",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      size: "12",
+      createdTime: "2026-12-13T00:00:00Z",
+      modifiedTime: "2026-12-13T00:00:00Z",
+      webViewLink: "https://drive.google.com/file/d/f1",
+      parents: ["folder-1"],
+      trashed: false,
+    });
+  });
+});
