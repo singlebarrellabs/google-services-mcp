@@ -11,16 +11,18 @@ and reply ids differ per run and are not compared.
 
 ## Results
 
-| Tool | Effect compared | Effect | Result keys | Decision |
-| --- | --- | --- | --- | --- |
-| `google_sheets_write` | cell values | equal | REST keys plus `status` | `partial`: `RAW` is refused |
-| `google_sheets_append` | cell values | equal | REST keys plus `status` | `partial`: `RAW` is refused |
-| `google_sheets_batch_update` | sheet tabs, added-sheet reply title | equal | REST keys plus `status` | `additive`; routed in `auto` |
-| `google_docs_batch_update` | document text | equal | omits `commentUpdateState`, `suggestionResponses` | `partial` |
-| `google_slides_batch_update` | slide count | equal | omits `commentUpdateState` and `writeControl` | `partial` |
+| Tool | Effect | Result keys | Decision |
+| --- | --- | --- | --- |
+| sheets write | cell values | REST keys + status | partial: RAW refused |
+| sheets append | cell values | REST keys + status | partial: RAW refused |
+| sheets batch | tabs, reply title | REST keys + status | additive, routed |
+| docs batch | document text | 2 keys missing | partial |
+| slides batch | slide count | 2 keys missing | partial |
 
 The two value writers also stored `=1+1` as `2` with no option on both paths,
-which matches USER_ENTERED.
+which matches USER_ENTERED. The Docs batch omits `commentUpdateState` and
+`suggestionResponses`; the Slides batch omits `commentUpdateState` and
+`writeControl`.
 
 ## Consequence
 
