@@ -10,6 +10,8 @@
 //                  attendees[{email}], timeZone, colorId, recurrenceData[],
 //                  overrideReminders[{method, minutes}], useDefaultReminders,
 //                  notificationLevel, availability, calendarId, addGoogleMeetUrl
+//                  the result carries no conference data, so a Meet link
+//                  cannot be returned; google_calendar_create_meet stays REST
 //   update_event:  eventId, summary, startTime, endTime, allDay, description,
 //                  location, timeZone, colorId, overrideReminders,
 //                  useDefaultReminders, notificationLevel, availability,
@@ -67,8 +69,7 @@ function attendeeArgs(args: Args): Args {
   };
 }
 
-/** Create-event arguments shared by create_event and create_meet. */
-function createArgs(args: Args, meet: boolean): Args {
+function createArgs(args: Args): Args {
   const start = stringArg(args, "start");
   const end = stringArg(args, "end");
   if (start === undefined || end === undefined) {
@@ -102,7 +103,6 @@ function createArgs(args: Args, meet: boolean): Args {
     mapped.availability = AVAILABILITY[args.transparency];
   }
   if (args.calendarId !== undefined) mapped.calendarId = args.calendarId;
-  if (meet) mapped.addGoogleMeetUrl = true;
   return mapped;
 }
 
@@ -181,6 +181,17 @@ function eventRange(value: unknown, timeZone: unknown): Args | undefined {
   return { dateTime: value, ...(typeof timeZone === "string" ? { timeZone } : {}) };
 }
 
+/** Meet links arrive as conference data entry points, not `hangoutLink`. */
+function videoLink(event: Args): string | undefined {
+  const conference = recordFrom(event.conferenceData);
+  if (!Array.isArray(conference.entryPoints)) return undefined;
+  for (const point of conference.entryPoints) {
+    const entry = recordFrom(point);
+    if (entry.entryPointType === "video" && typeof entry.uri === "string") return entry.uri;
+  }
+  return undefined;
+}
+
 /** The local write tools return `EventSummary`. */
 function eventSummary(raw: unknown): Args {
   const record = recordFrom(raw);
@@ -202,7 +213,7 @@ function eventSummary(raw: unknown): Args {
     location: event.location,
     start: event.start ?? eventRange(event.startTime, timeZone),
     end: event.end ?? eventRange(event.endTime, timeZone),
-    hangoutLink: event.hangoutLink ?? event.meetUrl,
+    hangoutLink: event.hangoutLink ?? event.meetUrl ?? videoLink(event),
     htmlLink: event.htmlLink,
     attendees: event.attendees,
     recurrence: event.recurrence ?? event.recurrenceData,
@@ -222,16 +233,7 @@ export const CalendarWriteAdapters: BridgedToolAdapter[] = [
     googleTool: "create_event",
     readOnly: false,
     parity: "partial",
-    mapArgs: (args) => createArgs(args, false),
-    mapResult: (raw) => eventSummary(raw),
-  },
-  {
-    localName: "google_calendar_create_meet",
-    domain: "calendar",
-    googleTool: "create_event",
-    readOnly: false,
-    parity: "partial",
-    mapArgs: (args) => createArgs(args, true),
+    mapArgs: createArgs,
     mapResult: (raw) => eventSummary(raw),
   },
   {

@@ -245,8 +245,8 @@ What registers in this mode:
 
 | Variant | Tools | Contents |
 | --- | --- | --- |
-| `v1self` (default) | 42 | 22 forwarded read tools + 15 write tools + 5 local `account_*` tools |
-| `v1` | 48 | adds Contacts search, Tasks and Calendar delete, and the three Gmail send tools |
+| `v1self` (default) | 41 | 22 forwarded read tools + 14 write tools + 5 local `account_*` tools |
+| `v1` | 47 | adds Contacts search, Tasks and Calendar delete, and the three Gmail send tools |
 
 `--mcp-variant v1self` leaves out the tools Google serves only on `v1`. Any
 bridged call can ask for confirmation, and the prompt is relayed to the client

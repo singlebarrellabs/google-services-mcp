@@ -9,7 +9,6 @@ function byLocalName(localName: string): BridgedToolAdapter {
 }
 
 const create = byLocalName("google_calendar_create_event");
-const createMeet = byLocalName("google_calendar_create_meet");
 const update = byLocalName("google_calendar_update_event");
 const remove = byLocalName("google_calendar_delete_event");
 const respond = byLocalName("google_calendar_respond");
@@ -18,7 +17,6 @@ describe("Calendar write adapters", () => {
   it("exports the mapped writes and marks delete v1-only", () => {
     expect(CalendarWriteAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_calendar_create_event", "create_event"],
-      ["google_calendar_create_meet", "create_event"],
       ["google_calendar_update_event", "update_event"],
       ["google_calendar_delete_event", "delete_event"],
       ["google_calendar_respond", "respond_to_event"],
@@ -96,16 +94,6 @@ describe("Calendar write adapters", () => {
     ).toThrow(/timeZone/);
   });
 
-  it("adds the Meet flag for create_meet", () => {
-    expect(
-      createMeet.mapArgs({
-        summary: "Sync",
-        start: "2026-12-14T10:00:00-07:00",
-        end: "2026-12-14T10:30:00-07:00",
-      }),
-    ).toMatchObject({ addGoogleMeetUrl: true, summary: "Sync" });
-  });
-
   it("maps an update without a full attendee list or recurrence", () => {
     expect(
       update.mapArgs({
@@ -156,6 +144,20 @@ describe("Calendar write adapters", () => {
     expect(() =>
       respond.mapArgs({ eventId: "e1", responseStatus: "accepted", email: "a@example.com" }),
     ).toThrow(/attendee/);
+  });
+
+  it("reads a Meet link out of conference data when the result carries it", () => {
+    expect(
+      create.mapResult?.({
+        id: "e1",
+        conferenceData: {
+          entryPoints: [
+            { entryPointType: "phone", uri: "tel:+1" },
+            { entryPointType: "video", uri: "https://meet.google.com/abc-defg-hij" },
+          ],
+        },
+      }),
+    ).toMatchObject({ hangoutLink: "https://meet.google.com/abc-defg-hij" });
   });
 
   it("normalizes upstream range and reminder fields to the local summary", () => {

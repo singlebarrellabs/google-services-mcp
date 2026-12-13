@@ -37,7 +37,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-43 bridged (23 read, 20 write), 31 planned-write, 55 rest-only, 5 local.
+42 bridged (23 read, 19 write), 31 planned-write, 56 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -100,7 +100,7 @@ in-process.
 | `google_gmail_modify` | bridged-write |
 | `google_gmail_delete` | rest-only |
 | `google_calendar_create_event` | bridged-write |
-| `google_calendar_create_meet` | bridged-write |
+| `google_calendar_create_meet` | rest-only |
 | `google_calendar_update_event` | bridged-write |
 | `google_calendar_delete_event` | bridged-write |
 | `google_calendar_respond` | bridged-write |
@@ -205,6 +205,10 @@ The Calendar writes refuse an attendee replacement, a recurrence change, or an
 end-only update, because `update_event` has no field for them; delete and
 respond send no attendee notification by default, matching the local tools,
 while the upstream defaults would notify.
+
+`google_calendar_create_meet` stays on REST. The upstream create tool can add a
+Meet link, but its result carries no conference data, so the local tool's
+`hangoutLink` cannot be returned.
 
 `google_tasks_create` forwards a named task list. Update, complete and delete
 find the task by id alone, so a named task list is rejected rather than
