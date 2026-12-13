@@ -81,7 +81,7 @@ describe("backendFor", () => {
     registerBridgeAdapter({
       localName: "google_drive_held_probe",
       domain: "drive",
-      googleTool: "get_file_metadata",
+      googleTool: "audit_probe",
       readOnly: false,
       parity: "additive",
       holdFromAuto: true,
