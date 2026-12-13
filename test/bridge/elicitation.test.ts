@@ -425,7 +425,7 @@ describe("relay failure is call-scoped", () => {
     resetBridgeRegistry();
   });
 
-  it("does not fail an unrelated concurrent call", async () => {
+  it("does not fail a call issued while a refused prompt is in flight", async () => {
     let relayFailed!: () => void;
     const relayFailedPromise = new Promise<void>((resolve) => {
       relayFailed = resolve;

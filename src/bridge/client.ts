@@ -250,7 +250,11 @@ export class GoogleMcpClient {
         try {
           return await elicit(request.params);
         } catch (error) {
-          if (error instanceof BridgeElicitationUnsupportedError) this.elicitationFailure = error;
+          // Only a serialized client reads this field; setting it elsewhere
+          // would let a concurrent call pick up another call's refusal.
+          if (error instanceof BridgeElicitationUnsupportedError && this.serialCalls) {
+            this.elicitationFailure = error;
+          }
           throw error;
         }
       });
@@ -290,6 +294,8 @@ export class GoogleMcpClient {
     if (!this.serialCalls) return this.callToolInner(name, args);
     // One call at a time while a server can send its own requests: the refusal
     // is recorded per client, so overlapping calls could attribute it wrongly.
+    // A queued call waits for the one ahead of it, which is bounded by that
+    // call's own timeout.
     const run = this.queue.then(
       () => this.callToolInner(name, args),
       () => this.callToolInner(name, args),
@@ -310,7 +316,9 @@ export class GoogleMcpClient {
     let requestState: string | undefined;
     let inputResponses: Record<string, ElicitResult> | undefined;
 
-    for (let round = 0; round < MAX_ELICITATION_ROUNDS; round += 1) {
+    // Unbounded only in form: an input-required result at the last allowed
+    // round throws below, so the loop always returns or throws.
+    for (let round = 0; ; round += 1) {
       const params: Record<string, unknown> = { name, arguments: args };
       if (elicit !== undefined) params._meta = this.requestMeta();
       if (requestState !== undefined) params.requestState = requestState;
@@ -347,20 +355,12 @@ export class GoogleMcpClient {
 
       const responses: Record<string, ElicitResult> = {};
       for (const request of required.requests) {
-        try {
-          responses[request.key] = await elicit(request.params);
-        } catch (error) {
-          // Thrown by this call, so no shared state is needed to explain it.
-          throw error;
-        }
+        // Thrown by this call, so no shared state is needed to explain it.
+        responses[request.key] = await elicit(request.params);
       }
       requestState = required.requestState;
       inputResponses = responses;
     }
-
-    throw new BridgeToolError(
-      `Google asked for confirmation ${MAX_ELICITATION_ROUNDS} times; the call was not completed.`,
-    );
   }
 
   /** Version and capability metadata Google reads on every stateless request. */
