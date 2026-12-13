@@ -314,7 +314,11 @@ export class GoogleMcpClient {
    * this field stays unused.
    */
   private elicitationFailure: BridgeElicitationUnsupportedError | undefined;
-  /** True when the server can send requests of its own on a session. */
+  /**
+   * True when the server can send requests of its own on a session. Set after
+   * `connect()`; the pool connects a client before any call uses it, and a
+   * client that never connected has no handler to record a refusal from.
+   */
   private serialCalls = false;
   /** Tail of the queue used while `serialCalls` is set. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -411,11 +415,12 @@ export class GoogleMcpClient {
       // Only an expiry before dispatch is a queue wait; one that lands while
       // the call is running keeps the plain timeout message.
       const expiredQueued = deadline.expired.catch(() => {
-        throw new BridgeTimeoutError(
-          started
-            ? "Google MCP did not answer before the timeout"
-            : "Google MCP did not answer before the timeout while queued",
-        );
+        throw started
+          ? new BridgeTimeoutError("Google MCP did not answer before the timeout")
+          : new BridgeTimeoutError(
+              "Google MCP did not answer before the timeout while queued",
+              true,
+            );
       });
       return await Promise.race([dispatched, expiredQueued]);
     } finally {
@@ -487,15 +492,19 @@ export class GoogleMcpClient {
         );
       }
 
-      // Null prototype: an upstream key of `__proto__` would otherwise set the
-      // prototype and hide its own response from any later inspection.
-      const responses: Record<string, ElicitResult> = Object.create(null);
+      // Scan before any prompt is shown, so a refused batch never asks the
+      // user to answer part of it.
       for (const request of required.requests) {
         if (UNSAFE_REQUEST_KEYS.has(request.key)) {
           throw new BridgeToolError(
             "Google sent a confirmation request with an unsupported key, so the call was not completed.",
           );
         }
+      }
+      // Null prototype: an upstream key of `__proto__` would otherwise set the
+      // prototype and hide its own response from any later inspection.
+      const responses: Record<string, ElicitResult> = Object.create(null);
+      for (const request of required.requests) {
         // Human thinking time is not part of the call's budget: the deadline
         // pauses while this prompt is live, so an approval cannot expire before
         // its retry is sent. A budget that expired before the prompt is not
@@ -514,8 +523,10 @@ export class GoogleMcpClient {
           deadline.resume();
         }
         // Fail closed locally on anything but an explicit approval, before the
-        // answer is stored: forwarding a decline would ask the upstream write
-        // endpoint to decide, and a refused write must not depend on that.
+        // answer is stored: on this retry path a follow-up call would ask the
+        // upstream write endpoint to honour the decline, and a refused write
+        // must not depend on that. (A request the server sends inside a call is
+        // a different path: its answer is the protocol's reply to that server.)
         if (response.action !== "accept") {
           throw new BridgeToolError(
             "The confirmation was not approved, so the call was not sent upstream again.",

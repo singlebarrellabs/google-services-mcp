@@ -27,6 +27,15 @@ describe("formatBridgeError", () => {
     expect(formatBridgeError("gmail", new BridgeHttpError(403))).toMatch(/admin/i);
   });
 
+  it("distinguishes a queued timeout from one that may have run", () => {
+    expect(
+      formatBridgeError("tasks", new BridgeTimeoutError("did not answer before the timeout", true)),
+    ).toMatch(/was not sent/);
+    expect(formatBridgeError("tasks", new BridgeTimeoutError())).toMatch(
+      /may still have completed/,
+    );
+  });
+
   it("explains 429 as a project quota", () => {
     const message = formatBridgeError("drive", new BridgeHttpError(429));
     expect(message).toMatch(/429/);

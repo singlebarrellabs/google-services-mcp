@@ -18,9 +18,13 @@ export class BridgeHttpError extends Error {
 
 /** No answer within the configured timeout. */
 export class BridgeTimeoutError extends Error {
-  constructor(message = "Google MCP did not answer before the timeout") {
+  /** True when the call never reached the server, so no write can have run. */
+  readonly notSent: boolean;
+
+  constructor(message = "Google MCP did not answer before the timeout", notSent = false) {
     super(message);
     this.name = "BridgeTimeoutError";
+    this.notSent = notSent;
   }
 }
 
@@ -147,6 +151,12 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
   }
 
   if (looksLikeTimeout(error)) {
+    if (error instanceof BridgeTimeoutError && error.notSent) {
+      return (
+        `Google ${domain} MCP did not answer before the timeout while queued. ` +
+        "The call was not sent, so retrying is safe."
+      );
+    }
     return (
       `Google ${domain} MCP did not answer before the timeout. The request may still have ` +
       "completed: check the resource before retrying, or raise the client timeout."
