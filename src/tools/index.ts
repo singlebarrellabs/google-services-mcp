@@ -5,7 +5,8 @@ import { authManager } from "../auth/manager.js";
 import { backendFor } from "../backend.js";
 import { executeBridgedTool } from "../bridge/adapter.js";
 import { registerAllBridgeAdapters } from "../bridge/adapters/index.js";
-import { BridgeClientPool } from "../bridge/client.js";
+import { BridgeClientPool, type ElicitationHandler } from "../bridge/client.js";
+import { BridgeElicitationUnsupportedError } from "../bridge/errors.js";
 import { getBridgedAdapter } from "../bridge/registry.js";
 import { DEFAULT_MCP_VARIANT, DEFAULT_MODE, type McpVariant, type ServerMode } from "../mode.js";
 import {
@@ -171,18 +172,43 @@ async function withClient<T>(
   }
 }
 
-type ToolRegistrar = Pick<McpServer, "registerTool">;
+/**
+ * The SDK registrar. `server` is the low-level instance, used only for the
+ * elicitation relay; a recording stub in tests may omit it.
+ */
+type ToolRegistrar = Pick<McpServer, "registerTool"> & Partial<Pick<McpServer, "server">>;
 
 export interface RegisterToolsOptions {
   services?: ReadonlySet<ServiceName>;
   mode?: ServerMode;
   mcpVariant?: McpVariant;
-  /** Reuse an existing pool; one is created when omitted. */
+  /**
+   * Reuse an existing pool; one is created when omitted. A supplied pool keeps
+   * its own configuration, including whether it can relay elicitation.
+   */
   bridgePool?: BridgeClientPool;
+  /** Receives a freshly created pool so the caller can close it on shutdown. */
+  onBridgePool?: (pool: BridgeClientPool) => void;
 }
 
 function isServicesSet(value: unknown): value is ReadonlySet<ServiceName> {
   return value instanceof Set;
+}
+
+/**
+ * Forward a Google elicitation request to the connected host. Capabilities are
+ * read at call time: registration happens before the transport initializes, so
+ * they are not known yet when the server is built.
+ */
+function elicitationRelay(server: ToolRegistrar): ElicitationHandler | undefined {
+  const lowLevel = server.server;
+  if (lowLevel === undefined) return undefined;
+  return async (params) => {
+    if (lowLevel.getClientCapabilities()?.elicitation?.form === undefined) {
+      throw new BridgeElicitationUnsupportedError();
+    }
+    return lowLevel.elicitInput(params);
+  };
 }
 
 export function registerTools(
@@ -194,20 +220,27 @@ export function registerTools(
   const mode = opts.mode ?? DEFAULT_MODE;
   const mcpVariant = opts.mcpVariant ?? DEFAULT_MCP_VARIANT;
 
+  const bridgePool =
+    mode === "rest"
+      ? undefined
+      : (opts.bridgePool ??
+        new BridgeClientPool({
+          getAccessToken: (name, tokenOptions) => authManager.getAccessToken(name, tokenOptions),
+          elicit: elicitationRelay(server),
+        }));
+  if (bridgePool !== undefined && opts.bridgePool === undefined) {
+    opts.onBridgePool?.(bridgePool);
+  }
+
   const bridgeDeps =
-    mode !== "rest"
-      ? {
-          pool:
-            opts.bridgePool ??
-            new BridgeClientPool({
-              getAccessToken: (name, tokenOptions) =>
-                authManager.getAccessToken(name, tokenOptions),
-            }),
+    bridgePool === undefined
+      ? undefined
+      : {
+          pool: bridgePool,
           variant: mcpVariant,
           resolveAccountName: async (requested?: string) =>
             (await authManager.resolveAccount(requested)).name,
-        }
-      : undefined;
+        };
 
   if (bridgeDeps !== undefined) registerAllBridgeAdapters();
 

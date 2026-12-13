@@ -1,6 +1,7 @@
 # Execution Stories: Google Workspace MCP Migration (2026–2027)
 
-Status: active backlog (Track C done 2026-12-11; Track D gated). Updated: 2026-12-11.
+Status: active backlog (Track C done 2026-12-11; Track D elicitation relay
+landed 2026-12-12, write pass next). Updated: 2026-12-12.
 Parent plan: `docs/PLAN-google-mcp-2027.md`.
 Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`,
 `docs/research/google-api-baseline.md`.
@@ -745,8 +746,9 @@ Design spec:
   `GoogleMcpClient`.
 - Check downstream client capabilities first: if the downstream host does not
   advertise `elicitation`, fail immediately with an actionable error telling
-  the user to pass `--mcp-variant v1self` (never hang waiting for a prompt the
-  host cannot show).
+  the user to pass `--mode rest` (never hang waiting for a prompt the host
+  cannot show). `--mcp-variant v1self` is not the answer: docs, sheets and
+  slides reads exist there and can still ask for confirmation.
 - Forward accept, decline, and cancel responses verbatim upstream.
 
 Acceptance criteria:
@@ -756,6 +758,12 @@ Acceptance criteria:
 - Live: one approval-gated read through opencode shows the prompt and returns
   the decision the user made.
 - `npm run check` passes.
+
+Implementation: the relay and its four mock tests landed 2026-12-12. The mock
+runs one stateful session, because a stateless JSON endpoint cannot carry a
+server-initiated request. Live reads probed so far (Docs read, Drive export,
+Drive `read_file_content`, Sheets read) did not ask for elicitation, so the
+host-rendering half is still open.
 
 ### STORY-16: Bridge write adapters (direct and `batchUpdate` composites)
 

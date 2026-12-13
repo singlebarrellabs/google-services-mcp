@@ -9,9 +9,16 @@ import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import type {
+  CallToolResult,
+  ElicitRequestFormParams,
+  ElicitRequestURLParams,
+  ElicitResult,
+  Tool,
+} from "@modelcontextprotocol/sdk/types.js";
+import { ElicitRequestSchema, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import {
+  BridgeElicitationUnsupportedError,
   BridgeHttpError,
   BridgeJsonRpcError,
   BridgeTimeoutError,
@@ -21,10 +28,20 @@ import {
 const CLIENT_INFO = { name: "google-services-mcp-bridge", version: "1.0.0" } as const;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+/** Forward one elicitation request from Google to the downstream host. */
+export type ElicitationHandler = (
+  params: ElicitRequestFormParams | ElicitRequestURLParams,
+) => Promise<ElicitResult>;
+
 export interface GoogleMcpClientOptions {
   url: string;
   accessToken: string;
   timeoutMs?: number;
+  /**
+   * Relay Google's elicitation requests to the connected host. When omitted,
+   * the client declares no elicitation capability, so Google cannot ask.
+   */
+  elicit?: ElicitationHandler;
 }
 
 function isTimeoutError(error: unknown): boolean {
@@ -68,9 +85,37 @@ function extractText(content: unknown): string {
 export class GoogleMcpClient {
   private readonly client: Client;
   private readonly timeoutMs: number;
+  /**
+   * Set by the relay when the host cannot render the request. Surfaced in
+   * place of Google's follow-on error, which only reports that the call
+   * failed. Cleared at the start of every call; concurrent calls on one
+   * account and endpoint are rare and would at worst share this message.
+   */
+  private elicitationFailure: BridgeElicitationUnsupportedError | undefined;
 
   constructor(private readonly options: GoogleMcpClientOptions) {
-    this.client = new Client(CLIENT_INFO, { capabilities: {} });
+    // Declaring form elicitation is honest for the bridge: it always registers
+    // the relay below. Whether the downstream host can render the form is a
+    // separate check, and failing it produces the actionable error.
+    this.client = new Client(
+      CLIENT_INFO,
+      options.elicit === undefined
+        ? { capabilities: {} }
+        : { capabilities: { elicitation: { form: {} } } },
+    );
+    if (options.elicit !== undefined) {
+      const elicit = options.elicit;
+      this.client.setRequestHandler(ElicitRequestSchema, async (request) => {
+        try {
+          return await elicit(request.params);
+        } catch (error) {
+          if (error instanceof BridgeElicitationUnsupportedError) {
+            this.elicitationFailure = error;
+          }
+          throw error;
+        }
+      });
+    }
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
@@ -95,14 +140,19 @@ export class GoogleMcpClient {
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+    this.elicitationFailure = undefined;
     let result: CallToolResult;
     try {
       result = (await this.client.callTool({ name, arguments: args }, undefined, {
         timeout: this.timeoutMs,
       })) as CallToolResult;
     } catch (error) {
+      if (this.elicitationFailure !== undefined) throw this.elicitationFailure;
       throw normalize(error);
     }
+    // Google can finish the call anyway after the relay refused; the refusal
+    // remains the actionable cause.
+    if (this.elicitationFailure !== undefined) throw this.elicitationFailure;
     if (result.isError === true) throw new BridgeToolError(extractText(result.content));
     return result;
   }
@@ -119,6 +169,8 @@ export class GoogleMcpClient {
 export interface BridgeClientPoolOptions {
   getAccessToken: (accountName: string, options?: { forceRefresh?: boolean }) => Promise<string>;
   timeoutMs?: number;
+  /** Relayed to every client the pool opens; omitted when the host cannot ask. */
+  elicit?: ElicitationHandler;
 }
 
 interface PoolEntry {
@@ -272,6 +324,7 @@ export class BridgeClientPool {
         url,
         accessToken: token,
         timeoutMs: this.options.timeoutMs,
+        elicit: this.options.elicit,
       });
       await client.connect();
       const entry: PoolEntry = { client, token, inFlight: 0, closeWhenIdle: false, retired: false };

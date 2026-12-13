@@ -32,6 +32,8 @@ export interface CreateServerOptions {
   mcpVariant?: McpVariant;
   /** Caller-owned pool, so shutdown can close it. One is created when omitted. */
   bridgePool?: BridgeClientPool;
+  /** Receives the pool when this call creates it, so shutdown can close it. */
+  onBridgePool?: (pool: BridgeClientPool) => void;
 }
 
 export function createServer(options: CreateServerOptions = {}): McpServer {
@@ -46,6 +48,7 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
     mode: options.mode,
     mcpVariant: options.mcpVariant,
     bridgePool: options.bridgePool,
+    onBridgePool: options.onBridgePool,
   });
   return server;
 }

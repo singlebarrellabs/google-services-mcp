@@ -4,15 +4,27 @@
 //
 // Google's endpoints answer statelessly: no `Mcp-Session-Id`, JSON responses
 // rather than SSE (measured in docs/research/google-mcp-spike.md). The mock
-// mirrors that so a test cannot pass against behaviour the live endpoints do
-// not have.
+// mirrors that by default so a test cannot pass against behaviour the live
+// endpoints do not have.
+//
+// Elicitation is the exception: a server-initiated request needs a live SSE
+// stream and the client capabilities from `initialize`, neither of which a
+// stateless per-request server has. `stateful: true` switches to one session
+// for the whole mock so elicitation tests can exercise the relay. Every other
+// test keeps the stateless path.
 
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { type ZodRawShape, z } from "zod";
+
+export interface MockToolContext {
+  /** The low-level server, so a tool can send `elicitation/create`. */
+  server: McpServer;
+}
 
 export interface MockToolCall {
   name: string;
@@ -24,7 +36,10 @@ export interface MockGoogleMcpTool {
   name: string;
   description?: string;
   inputSchema?: ZodRawShape;
-  handler: (args: Record<string, unknown>) => CallToolResult | Promise<CallToolResult>;
+  handler: (
+    args: Record<string, unknown>,
+    context: MockToolContext,
+  ) => CallToolResult | Promise<CallToolResult>;
 }
 
 export interface MockGoogleMcpOptions {
@@ -37,6 +52,8 @@ export interface MockGoogleMcpOptions {
   delayMs?: number;
   /** Answer every request with a JSON-RPC error object at HTTP 200. */
   forceJsonRpcError?: { code: number; message: string };
+  /** One MCP session for all requests, required for server-initiated requests. */
+  stateful?: boolean;
 }
 
 export interface MockGoogleMcp {
@@ -71,12 +88,40 @@ function writeJson(
   res.end(JSON.stringify(body));
 }
 
+/** Register the mock tools on a server. Shared by both transport modes. */
+function registerMockTools(server: McpServer, tools: MockGoogleMcpTool[]): void {
+  for (const tool of tools) {
+    // A declared shape validates; no shape accepts any argument, so a test
+    // tool can echo whatever the caller sent.
+    const inputSchema =
+      tool.inputSchema === undefined ? z.looseObject({}) : z.object(tool.inputSchema);
+    server.registerTool(
+      tool.name,
+      { description: tool.description, inputSchema },
+      (args: Record<string, unknown>) => tool.handler(args, { server }),
+    );
+  }
+}
+
 export async function startMockGoogleMcp(
   options: MockGoogleMcpOptions = {},
 ): Promise<MockGoogleMcp> {
   const calls: MockToolCall[] = [];
   let connects = 0;
   let baseUrl = "";
+
+  // Stateful mode owns one server and transport for the whole mock, so the
+  // client capabilities from `initialize` survive into later tool calls.
+  const sessionServer = new McpServer({ name: "mock-google-mcp", version: "0.0.0" });
+  let sessionTransport: StreamableHTTPServerTransport | undefined;
+  if (options.stateful === true) {
+    registerMockTools(sessionServer, options.tools ?? []);
+    sessionTransport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      enableJsonResponse: false,
+    });
+    await sessionServer.connect(sessionTransport);
+  }
 
   const httpServer = createServer((req, res) => {
     void (async () => {
@@ -142,20 +187,16 @@ export async function startMockGoogleMcp(
         });
       }
 
-      // One server and transport per request: a fresh instance cannot leak
-      // state between tests, and it matches how a stateless endpoint behaves.
-      const server = new McpServer({ name: "mock-google-mcp", version: "0.0.0" });
-      for (const tool of options.tools ?? []) {
-        // A declared shape validates; no shape accepts any argument, so a test
-        // tool can echo whatever the caller sent.
-        const inputSchema =
-          tool.inputSchema === undefined ? z.looseObject({}) : z.object(tool.inputSchema);
-        server.registerTool(
-          tool.name,
-          { description: tool.description, inputSchema },
-          (args: Record<string, unknown>) => tool.handler(args),
-        );
+      if (sessionTransport !== undefined) {
+        await sessionTransport.handleRequest(req, res, parsedBody);
+        return;
       }
+
+      // Stateless mode: one server and transport per request. A fresh instance
+      // cannot leak state between tests, and it matches how the live endpoints
+      // behave.
+      const server = new McpServer({ name: "mock-google-mcp", version: "0.0.0" });
+      registerMockTools(server, options.tools ?? []);
 
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
@@ -201,6 +242,7 @@ export async function startMockGoogleMcp(
       await new Promise<void>((resolve, reject) => {
         httpServer.close((error) => (error ? reject(error) : resolve()));
       });
+      if (options.stateful === true) await sessionServer.close();
     },
   };
 }

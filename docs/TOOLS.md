@@ -36,9 +36,11 @@ equivalently. Each tool has one status:
 23 bridged, 52 planned-write, 54 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
-`google_drive_export` can return a form-elicitation error for files the app
-cannot open directly. There is no elicitation relay yet, so `rest` is the
-reliable path for those files.
+`google_drive_export` can ask for confirmation through MCP form elicitation
+for files the app cannot open directly. The bridge relays the prompt to the
+connected client and returns its answer. A client that does not advertise form
+elicitation gets an error naming `--mode rest` instead of waiting for a prompt
+it cannot show.
 
 In `auto` mode every tool stays registered and the status below also names the
 backend, with one rule on top: a `bridged-read` tool moves to Google MCP only

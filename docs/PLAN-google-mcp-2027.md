@@ -260,7 +260,9 @@ If Phases 1 and 4 ship together, that is one publish, not two.
 - **K-7. Google's tool tables changed during this work.** An early read listed
   ten Gmail tools, the same page later listed 30. Enumerate with `tools/list`
   before every planning pass; never snapshot counts into code.
-- **K-3. OpenCode lacks form elicitation.** Default to `/mcp/v1self`.
+- **K-3. Hosts may lack form elicitation.** Default to `/mcp/v1self`. The
+  strict surface relays form elicitation when the host advertises it, and a
+  host that does not gets an error naming `--mode rest`.
 - **K-4. Docs drift as Google extends tiers to more APIs.** Monthly release
   notes check; the review-date line makes staleness visible.
 - **K-5. Splitting README and `--services` into two releases burns a version.**
@@ -283,7 +285,9 @@ If Phases 1 and 4 ship together, that is one publish, not two.
   2026-12-10: shared multi-scope token works across Gmail, Calendar, Drive, and
   People without `resource=`).
 - **Q-2.** Do OpenCode and Claude Code render Google's approval prompts?
-  Deferred to Track D (`STORY-15`); `/mcp/v1self` accepted as default.
+  OpenCode 2.5.1 declares form and URL elicitation and carries the schemas;
+  the bridge relay landed 2026-12-12. A live prompt render is still pending
+  (`STORY-15`). `/mcp/v1self` remains the default.
 - **Q-3.** Are consumer `@gmail.com` accounts eligible? **Yes** (`P0-4` /
   `S-2b`, 2026-12-10: consumer and Workspace accounts both work).
 - **Q-4.** Will Forms or admin surfaces get a Google MCP in 2027? Monthly
