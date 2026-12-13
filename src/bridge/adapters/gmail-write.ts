@@ -1,0 +1,407 @@
+// Gmail write adapters. All are partial: the upstream tools take structured
+// fields and arrays of addresses, while the local tools accept local attachment
+// paths, a send-as `from`, and a `Reply-To` header the upstream schema does not
+// expose. Those arguments fail closed. Results are normalized to the local
+// summary shapes measured against the REST service.
+//
+// Measured 2026-12-12 with an unauthenticated `tools/list` POST to
+// https://gmailmcp.googleapis.com/mcp/v1:
+//
+//   create_draft:  to[], cc[], bcc[], subject, body, htmlBody, attachments[],
+//                  includeSignature, replyToMessageId
+//   update_draft:  draftId, to[], cc[], bcc[], subject, body, htmlBody,
+//                  attachments[]
+//   send_message:  to[], cc[], bcc[], subject, body, htmlBody, attachments[],
+//                  includeSignature, replyToMessageId, replyThreadId, draftId
+//   reply:         messageId, to[], cc[], bcc[], body, htmlBody, attachments[],
+//                  includeSignature, replyAll
+//   create_label:  displayName, messageListVisibility, labelListVisibility,
+//                  colorPreset, autoCreateParentLabels
+//   update_label:  labelId, displayName, messageListVisibility,
+//                  labelListVisibility, colorPreset
+//   create_filter: criteria, action   (approval-gated even on v1self)
+//   trash_message, untrash_message: messageId
+//   update_message_labels: messageId, addLabelIds[], removeLabelIds[]
+//
+// Result shapes measured live 2026-12-12:
+//   create_label  -> labelId, name, messageListVisibility, labelListVisibility
+//   create_draft  -> id, threadId, messageId, viewUrl
+//   update_draft  -> id, threadId, messageId, viewUrl
+// `send_message`, `reply`, `trash_message`, `untrash_message` and
+// `update_message_labels` return a message-shaped result; the normalizer
+// accepts `id` or `messageId`.
+
+import { plainTextToHtml, splitAddressList } from "../../services/gmail.js";
+import type { BridgedToolAdapter } from "../adapter.js";
+import { compact, recordFrom } from "./wire-shape.js";
+
+function optionalString(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/**
+ * An address string, or an array of recipients, as plain addresses. The local
+ * tools accept the same forms, and the local parser is reused so a display name
+ * with a comma (`"Doe, Jane" <j@x>`) stays one recipient.
+ */
+function addresses(value: unknown): string[] | undefined {
+  // The local handler joins an array into one header, so an entry that holds a
+  // list splits the same way a string does.
+  const out = (Array.isArray(value) ? value : [value]).flatMap((entry) =>
+    typeof entry === "string" ? splitAddressList(entry) : [],
+  );
+  return out.length > 0 ? out : undefined;
+}
+
+/**
+ * A supplied thread id, trimmed. The local send rejects an empty id instead of
+ * silently starting a new conversation, so this does too.
+ */
+function suppliedThreadId(args: Record<string, unknown>): string | undefined {
+  const value = args.threadId;
+  if (value === undefined || value === null) return undefined;
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (trimmed === "") {
+    throw new Error("threadId must not be empty. Pass the Gmail thread ID of the conversation.");
+  }
+  return trimmed;
+}
+
+/**
+ * Mirror the REST body rules: `text` is sent as plain text, `html` is sent
+ * as-is, and an omitted `bodyType` is escaped and converted to HTML, exactly as
+ * the local handler does.
+ */
+function bodyFields(args: Record<string, unknown>): { body?: string; htmlBody?: string } {
+  const body = typeof args.body === "string" ? args.body : "";
+  if (args.bodyType === "text") return { body };
+  if (args.bodyType === "html") return { htmlBody: body };
+  return { htmlBody: plainTextToHtml(body) };
+}
+
+function rejectAttachments(args: Record<string, unknown>): void {
+  const attachments = args.attachments;
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    throw new Error(
+      "Google's Gmail MCP takes inline base64 attachments, not local paths, so this bridge cannot attach them. " +
+        "Remove attachments, or use --mode rest to attach local files.",
+    );
+  }
+  const driveFileIds = args.driveFileIds;
+  if (Array.isArray(driveFileIds) && driveFileIds.length > 0) {
+    throw new Error(
+      "Google's Gmail MCP cannot attach Drive file IDs by reference. Remove driveFileIds, or use --mode rest.",
+    );
+  }
+}
+
+function rejectHeaderOverrides(args: Record<string, unknown>): void {
+  for (const key of ["from", "replyTo"] as const) {
+    if (optionalString(args, key) !== undefined) {
+      throw new Error(
+        `Google's Gmail MCP has no ${key} field, so the header cannot be honored. Remove ${key}, or use --mode rest.`,
+      );
+    }
+  }
+}
+
+function draftSummary(raw: unknown): Record<string, unknown> {
+  const record = recordFrom(raw);
+  const draft = record.draft === undefined ? record : recordFrom(record.draft);
+  return compact({ id: draft.id, messageId: draft.messageId, threadId: draft.threadId });
+}
+
+function sentSummary(raw: unknown): Record<string, unknown> {
+  const record = recordFrom(raw);
+  const message = record.message === undefined ? record : recordFrom(record.message);
+  return compact({ id: message.id ?? message.messageId, threadId: message.threadId });
+}
+
+function messageSummary(raw: unknown, args: Record<string, unknown>): Record<string, unknown> {
+  const record = recordFrom(raw);
+  const message = record.message === undefined ? record : recordFrom(record.message);
+  return compact({
+    id: message.id ?? message.messageId ?? args.id,
+    labelIds: message.labelIds,
+  });
+}
+
+function labelSummary(raw: unknown): Record<string, unknown> {
+  const record = recordFrom(raw);
+  const label = record.label === undefined ? record : recordFrom(record.label);
+  return compact({
+    id: label.labelId ?? label.id,
+    name: label.name,
+    messageListVisibility: label.messageListVisibility,
+    labelListVisibility: label.labelListVisibility,
+  });
+}
+
+function filterSummary(raw: unknown): Record<string, unknown> {
+  const record = recordFrom(raw);
+  const filter = record.filter === undefined ? record : recordFrom(record.filter);
+  return compact({
+    id: filter.id ?? filter.filterId,
+    criteria: filter.criteria,
+    action: filter.action,
+  });
+}
+
+/** Local label visibility values are the REST spellings; upstream is caps. */
+function labelVisibility(value: unknown, kind: "message" | "label"): string | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
+  const normalized = value.toLowerCase();
+  if (kind === "message") {
+    if (normalized === "show") return "SHOW";
+    if (normalized === "hide") return "HIDE";
+  } else {
+    if (normalized === "labelshow") return "LABEL_SHOW";
+    if (normalized === "labelhide") return "LABEL_HIDE";
+    if (normalized === "labelshowifunread") return "LABEL_SHOW_IF_UNREAD";
+  }
+  return value;
+}
+
+function rejectGatedLabels(args: Record<string, unknown>, key: "addLabels" | "removeLabels"): void {
+  const values = args[key];
+  if (!Array.isArray(values)) return;
+  for (const value of values) {
+    if (value === "TRASH") {
+      throw new Error(
+        `This bridge refuses TRASH in ${key}. ` +
+          `Use google_gmail_${key === "addLabels" ? "trash" : "untrash"}, or --mode rest.`,
+      );
+    }
+    if (value === "SPAM") {
+      throw new Error(
+        `This bridge refuses SPAM in ${key}: no bridged tool changes spam status. ` +
+          "Use --mode rest.",
+      );
+    }
+  }
+}
+
+export const GmailWriteAdapters: BridgedToolAdapter[] = [
+  {
+    localName: "google_gmail_drafts_create",
+    domain: "gmail",
+    googleTool: "create_draft",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      rejectAttachments(args);
+      rejectHeaderOverrides(args);
+      const mapped: Record<string, unknown> = {
+        subject: args.subject,
+        ...bodyFields(args),
+      };
+      const to = addresses(args.to);
+      if (to !== undefined) mapped.to = to;
+      const cc = addresses(args.cc);
+      if (cc !== undefined) mapped.cc = cc;
+      const bcc = addresses(args.bcc);
+      if (bcc !== undefined) mapped.bcc = bcc;
+      return mapped;
+    },
+    mapResult: (raw) => draftSummary(raw),
+  },
+  {
+    localName: "google_gmail_drafts_update",
+    domain: "gmail",
+    googleTool: "update_draft",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      rejectAttachments(args);
+      rejectHeaderOverrides(args);
+      // Upstream's update_draft has no thread field. Refuse rather than drop:
+      // the caller asked for a thread association this backend cannot apply,
+      // including an empty one.
+      if (args.threadId !== undefined && args.threadId !== null) {
+        throw new Error(
+          "Google's update_draft has no thread field, so it cannot apply threadId. " +
+            "Remove threadId, or use --mode rest.",
+        );
+      }
+      const mapped: Record<string, unknown> = {
+        draftId: args.id,
+        subject: args.subject,
+        ...bodyFields(args),
+      };
+      const to = addresses(args.to);
+      if (to !== undefined) mapped.to = to;
+      const cc = addresses(args.cc);
+      if (cc !== undefined) mapped.cc = cc;
+      const bcc = addresses(args.bcc);
+      if (bcc !== undefined) mapped.bcc = bcc;
+      return mapped;
+    },
+    mapResult: (raw) => draftSummary(raw),
+  },
+  {
+    localName: "google_gmail_send",
+    domain: "gmail",
+    googleTool: "send_message",
+    readOnly: false,
+    v1Only: true,
+    parity: "partial",
+    mapArgs: (args) => {
+      rejectAttachments(args);
+      rejectHeaderOverrides(args);
+      const mapped: Record<string, unknown> = {
+        subject: args.subject,
+        ...bodyFields(args),
+      };
+      const to = addresses(args.to);
+      if (to !== undefined) mapped.to = to;
+      const cc = addresses(args.cc);
+      if (cc !== undefined) mapped.cc = cc;
+      const bcc = addresses(args.bcc);
+      if (bcc !== undefined) mapped.bcc = bcc;
+      const threadId = suppliedThreadId(args);
+      if (threadId !== undefined) mapped.replyThreadId = threadId;
+      return mapped;
+    },
+    mapResult: (raw) => sentSummary(raw),
+  },
+  {
+    localName: "google_gmail_reply",
+    domain: "gmail",
+    googleTool: "reply",
+    readOnly: false,
+    v1Only: true,
+    parity: "partial",
+    mapArgs: (args) => {
+      rejectAttachments(args);
+      rejectHeaderOverrides(args);
+      const mapped: Record<string, unknown> = {
+        messageId: args.messageId,
+        ...bodyFields(args),
+      };
+      const cc = addresses(args.cc);
+      if (cc !== undefined) mapped.cc = cc;
+      const bcc = addresses(args.bcc);
+      if (bcc !== undefined) mapped.bcc = bcc;
+      if (args.replyAll === true) mapped.replyAll = true;
+      // Upstream derives the thread from messageId, so the required local
+      // threadId is not forwarded. An empty one is refused; a non-empty one
+      // that names a different thread cannot be checked here, and the reply
+      // still lands in the message's own thread.
+      suppliedThreadId(args);
+      return mapped;
+    },
+    mapResult: (raw) => sentSummary(raw),
+  },
+  {
+    localName: "google_gmail_drafts_send",
+    domain: "gmail",
+    googleTool: "send_message",
+    readOnly: false,
+    v1Only: true,
+    parity: "partial",
+    mapArgs: (args) => ({ draftId: args.id }),
+    mapResult: (raw) => sentSummary(raw),
+  },
+  {
+    localName: "google_gmail_labels_create",
+    domain: "gmail",
+    googleTool: "create_label",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      const mapped: Record<string, unknown> = { displayName: args.name };
+      const messageListVisibility = labelVisibility(args.messageListVisibility, "message");
+      if (messageListVisibility !== undefined) {
+        mapped.messageListVisibility = messageListVisibility;
+      }
+      const labelListVisibility = labelVisibility(args.labelListVisibility, "label");
+      if (labelListVisibility !== undefined) mapped.labelListVisibility = labelListVisibility;
+      return mapped;
+    },
+    mapResult: (raw) => labelSummary(raw),
+  },
+  {
+    localName: "google_gmail_labels_update",
+    domain: "gmail",
+    googleTool: "update_label",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      const mapped: Record<string, unknown> = { labelId: args.id };
+      const name = optionalString(args, "name");
+      if (name !== undefined) mapped.displayName = name;
+      const messageListVisibility = labelVisibility(args.messageListVisibility, "message");
+      if (messageListVisibility !== undefined) {
+        mapped.messageListVisibility = messageListVisibility;
+      }
+      const labelListVisibility = labelVisibility(args.labelListVisibility, "label");
+      if (labelListVisibility !== undefined) mapped.labelListVisibility = labelListVisibility;
+      if (Object.keys(mapped).length === 1) {
+        throw new Error(
+          "Nothing to update: provide name, messageListVisibility, or labelListVisibility.",
+        );
+      }
+      return mapped;
+    },
+    mapResult: (raw) => labelSummary(raw),
+  },
+  {
+    localName: "google_gmail_filters_create",
+    domain: "gmail",
+    googleTool: "create_filter",
+    readOnly: false,
+    // Observed live 2026-12-12: filter creation asks for confirmation even on
+    // /mcp/v1self, so approval is not a variant rule.
+    parity: "partial",
+    mapArgs: (args) => {
+      if (args.criteria === undefined || args.criteria === null) {
+        throw new Error("create_filter needs criteria.");
+      }
+      if (args.action === undefined || args.action === null) {
+        throw new Error("create_filter needs action.");
+      }
+      return { criteria: args.criteria, action: args.action };
+    },
+    mapResult: (raw) => filterSummary(raw),
+  },
+  {
+    localName: "google_gmail_trash",
+    domain: "gmail",
+    googleTool: "trash_message",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => ({ messageId: args.id }),
+    mapResult: (raw, args) => messageSummary(raw, args),
+  },
+  {
+    localName: "google_gmail_untrash",
+    domain: "gmail",
+    googleTool: "untrash_message",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => ({ messageId: args.id }),
+    mapResult: (raw, args) => messageSummary(raw, args),
+  },
+  {
+    localName: "google_gmail_modify",
+    domain: "gmail",
+    googleTool: "update_message_labels",
+    readOnly: false,
+    parity: "partial",
+    mapArgs: (args) => {
+      rejectGatedLabels(args, "addLabels");
+      rejectGatedLabels(args, "removeLabels");
+      const add = Array.isArray(args.addLabels) ? args.addLabels : [];
+      const remove = Array.isArray(args.removeLabels) ? args.removeLabels : [];
+      if (add.length === 0 && remove.length === 0) {
+        throw new Error("Nothing to modify: provide addLabels or removeLabels.");
+      }
+      const mapped: Record<string, unknown> = { messageId: args.id };
+      if (add.length > 0) mapped.addLabelIds = add;
+      if (remove.length > 0) mapped.removeLabelIds = remove;
+      return mapped;
+    },
+    mapResult: (raw, args) => messageSummary(raw, args),
+  },
+];

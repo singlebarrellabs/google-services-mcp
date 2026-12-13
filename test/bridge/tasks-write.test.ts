@@ -27,7 +27,7 @@ const TASK = {
 };
 
 describe("Tasks write adapters", () => {
-  it("exports four partial write adapters and gates delete on approval", () => {
+  it("exports four partial write adapters and marks delete v1-only", () => {
     expect(TasksWriteAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_tasks_create", "create_task"],
       ["google_tasks_update", "update_task"],
@@ -37,10 +37,8 @@ describe("Tasks write adapters", () => {
     expect(TasksWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial")).toBe(
       true,
     );
-    expect(deleteTask.requiresElicitation).toBe(true);
-    expect(TasksWriteAdapters.filter((entry) => entry.requiresElicitation === true)).toHaveLength(
-      1,
-    );
+    expect(deleteTask.v1Only).toBe(true);
+    expect(TasksWriteAdapters.filter((entry) => entry.v1Only === true)).toHaveLength(1);
   });
 
   it("maps create_task and leaves the default list implicit", () => {

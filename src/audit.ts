@@ -47,9 +47,9 @@ export function mappedToolNames(domain: BridgeDomain, variant: McpVariant = "v1"
   for (const localName of listBridgedToolNames()) {
     const adapter = getBridgedAdapter(localName);
     if (adapter === undefined || adapter.domain !== domain) continue;
-    // `/mcp/v1self` omits approval-gated tools; their adapters are absent by
-    // design, not because Google dropped the name.
-    if (variant === "v1self" && adapter.requiresElicitation === true) continue;
+    // `/mcp/v1self` omits some tools; their adapters are absent by design,
+    // not because Google dropped the name.
+    if (variant === "v1self" && adapter.v1Only === true) continue;
     if (typeof adapter.googleTool === "string") {
       names.add(adapter.googleTool);
       continue;

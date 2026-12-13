@@ -125,7 +125,7 @@ function joinRecipients(r: string | string[] | undefined): string {
  * reliable separator: display names contain them (`"Doe, Jane" <j@x>`), so
  * commas inside quotes or angle brackets never split.
  */
-function splitAddressList(value: string | undefined): string[] {
+export function splitAddressList(value: string | undefined): string[] {
   if (!value) return [];
   const out: string[] = [];
   let current = "";

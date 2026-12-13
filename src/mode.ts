@@ -27,9 +27,11 @@ export const DEFAULT_MODE: ServerMode = "rest";
 export const VALID_MCP_VARIANTS = ["v1", "v1self"] as const satisfies readonly McpVariant[];
 
 /**
- * `/mcp/v1self` omits approval-gated tools and was accepted as the bridge
- * default by the decision gate (docs/research/google-mcp-spike.md). Never
- * silently downgrade a variant: it changes which tools a host can see.
+ * `/mcp/v1self` omits the tools Google serves only on `v1` and was accepted as
+ * the bridge default by the decision gate (docs/research/google-mcp-spike.md).
+ * Approval is per call and does not decide variant: filter creation prompts on
+ * both surfaces. Never silently downgrade a variant: it changes which tools a
+ * host can see.
  */
 export const DEFAULT_MCP_VARIANT: McpVariant = "v1self";
 

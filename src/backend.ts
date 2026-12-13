@@ -17,9 +17,9 @@ export function backendFor(name: string, mode: ServerMode, mcpVariant: McpVarian
 
   const adapter = getBridgedAdapter(name);
   if (adapter === undefined) return mode === "auto" ? "rest" : "absent";
-  // `/mcp/v1self` omits Google's approval-gated tools. Auto still serves the
-  // tool from REST; the strict surface has no backend for it.
-  if (adapter.requiresElicitation === true && mcpVariant === "v1self") {
+  // `/mcp/v1self` omits a few tools entirely. Auto still serves them from
+  // REST; the strict surface has no backend for them.
+  if (adapter.v1Only === true && mcpVariant === "v1self") {
     return mode === "auto" ? "rest" : "absent";
   }
   // Auto keeps a tool on REST when the bridged result cannot stand in for the

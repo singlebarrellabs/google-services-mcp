@@ -7,6 +7,7 @@ import { ContactsReadAdapters } from "./contacts-read.js";
 import { DocsReadAdapters } from "./docs-read.js";
 import { DriveReadAdapters } from "./drive-read.js";
 import { GmailReadAdapters } from "./gmail-read.js";
+import { GmailWriteAdapters } from "./gmail-write.js";
 import { SheetsReadAdapters } from "./sheets-read.js";
 import { SlidesReadAdapters } from "./slides-read.js";
 import { TasksReadAdapters } from "./tasks-read.js";
@@ -18,6 +19,7 @@ const ALL = [
   ...DocsReadAdapters,
   ...DriveReadAdapters,
   ...GmailReadAdapters,
+  ...GmailWriteAdapters,
   ...SheetsReadAdapters,
   ...SlidesReadAdapters,
   ...TasksReadAdapters,
