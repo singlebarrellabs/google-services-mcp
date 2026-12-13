@@ -63,7 +63,7 @@ describe("Drive write adapters", () => {
     expect(() =>
       upload.mapArgs({
         name: "Doc",
-        mimeType: "application/vnd.google-apps.document",
+        mimeType: " Application/VND.google-apps.document ",
         content: "text",
       }),
     ).toThrow(/no uploaded content/);

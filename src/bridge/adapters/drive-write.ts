@@ -74,7 +74,7 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
       rejectLocalPath(args);
       const mapped: Args = { title: args.name, mimeType: args.mimeType };
       if (args.content !== undefined) {
-        if (String(args.mimeType).toLowerCase().startsWith("application/vnd.google-apps.")) {
+        if (String(args.mimeType).trim().toLowerCase().startsWith("application/vnd.google-apps.")) {
           throw new Error(
             "A Google-native file takes no uploaded content; create it blank and write to it " +
               "with the app's own tool.",
@@ -119,7 +119,7 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
       if (hasContent) {
         if (
           typeof args.mimeType === "string" &&
-          args.mimeType.toLowerCase().startsWith("application/vnd.google-apps.")
+          args.mimeType.trim().toLowerCase().startsWith("application/vnd.google-apps.")
         ) {
           throw new Error(
             "A Google-native file takes no uploaded content, so its type cannot be set with a " +
