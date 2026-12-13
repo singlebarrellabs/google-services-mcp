@@ -37,7 +37,7 @@ equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
-48 bridged (23 read, 25 write), 24 planned-write, 57 rest-only, 5 local.
+47 bridged (23 read, 24 write), 24 planned-write, 58 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` can ask for confirmation through MCP form elicitation
@@ -110,7 +110,7 @@ in-process.
 | `google_drive_trash` | bridged-write |
 | `google_drive_create_folder` | bridged-write |
 | `google_drive_copy` | bridged-write |
-| `google_drive_move` | bridged-write |
+| `google_drive_move` | rest-only |
 | `google_tasks_delete_list` | planned-write |
 | `google_sheets_write` | planned-write |
 | `google_sheets_append` | planned-write |
@@ -221,12 +221,12 @@ Meet link, but its result carries no conference data, so the local tool's
 The Drive writes upload inline text or blank native files, rename, replace a
 blob's content, copy, trash and create folders. They refuse a local `path`
 (upstream takes inline content), a combined rename and content replacement, a
-type-only change, and an add-only move: `update_file` with `parentId` was
-measured to move the file, so only a true move (`removeParentFolderId` given)
-is bridged. A true move sets the destination as the file's only parent, so a
-file that had several loses the others. A content replacement uses a
-`v1`-only upstream tool, so it is unavailable on `v1self`. Permanent delete,
-restore and permission changes stay on REST.
+type-only change. A content replacement uses a `v1`-only upstream tool and is
+refused on `v1self`. A content update's result omits `name` and `parents`,
+because the revision tool returns neither. `google_drive_move` stays on REST:
+`update_file` with `parentId` was measured to make the destination the only
+parent, while the local tool removes just the named one. Permanent delete,
+restore and permission changes also stay on REST.
 
 `google_tasks_create` forwards a named task list. Update, complete and delete
 find the task by id alone, so a named task list is rejected rather than

@@ -12,7 +12,6 @@ const upload = byLocalName("google_drive_upload");
 const update = byLocalName("google_drive_update");
 const trash = byLocalName("google_drive_trash");
 const copy = byLocalName("google_drive_copy");
-const move = byLocalName("google_drive_move");
 const createFolder = byLocalName("google_drive_create_folder");
 
 function toolName(adapter: BridgedToolAdapter, args: Record<string, unknown>): string {
@@ -26,7 +25,6 @@ describe("Drive write adapters", () => {
       ["google_drive_update", "update_file"],
       ["google_drive_trash", "trash_file"],
       ["google_drive_copy", "copy_file"],
-      ["google_drive_move", "update_file"],
       ["google_drive_create_folder", "create_file"],
     ]);
     expect(DriveWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial")).toBe(
@@ -80,6 +78,9 @@ describe("Drive write adapters", () => {
 
   it("routes a content replacement to the revision tool", () => {
     expect(toolName(update, { fileId: "f1", content: "new" })).toBe("upload_file_revision");
+    expect(() => update.mapArgs({ fileId: "f1", content: "new" }, { variant: "v1self" })).toThrow(
+      /only on v1/,
+    );
     expect(update.mapArgs({ fileId: "f1", content: "new" })).toEqual({
       fileId: "f1",
       textContent: "new",
@@ -109,22 +110,12 @@ describe("Drive write adapters", () => {
   it("maps copy titles and folder creation", () => {
     expect(copy.mapArgs({ fileId: "f1", name: "Copy" })).toEqual({ fileId: "f1", title: "Copy" });
     expect(copy.mapArgs({ fileId: "f1" })).toEqual({ fileId: "f1" });
+    expect(copy.mapArgs({ fileId: "f1", name: "" })).toEqual({ fileId: "f1" });
     expect(createFolder.mapArgs({ name: "Folder", parentFolderId: "p1" })).toEqual({
       title: "Folder",
       mimeType: "application/vnd.google-apps.folder",
       parentId: "p1",
     });
-  });
-
-  it("moves only when the caller asks for a true move", () => {
-    expect(() => move.mapArgs({ fileId: "f1", parentFolderId: "dest" })).toThrow(/true move/);
-    expect(
-      move.mapArgs({
-        fileId: "f1",
-        parentFolderId: "dest",
-        removeParentFolderId: "src",
-      }),
-    ).toEqual({ fileId: "f1", parentId: "dest" });
   });
 
   it("normalizes the upstream File keys to the local record", () => {

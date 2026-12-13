@@ -16,17 +16,15 @@
 //
 // File results carry: id, title, mimeType, fileSize, createdTime, modifiedTime,
 // viewUrl, parentId, trashed. `update_file` with `parentId` was measured to
-// leave exactly that parent, i.e. it moves the file.
+// leave exactly that parent, i.e. it moves the file and drops every other
+// parent. The local move removes only the named parent, so a file with several
+// parents would lose them; google_drive_move stays on REST.
 //
 // `/mcp/v1self` was listed on 2026-12-13 and serves create_file, copy_file,
 // trash_file and update_file; share_file, upload_file_revision, request_access
 // and the comment tools are v1-only. A content replacement through
-// google_drive_update therefore fails on v1self with an unknown-tool error.
-//
-// A true move sets one destination parent. The local tool removes only
-// `removeParentFolderId` and keeps other parents; upstream replaces all of
-// them. A file with several parents loses the others, which this adapter
-// cannot detect without a read.
+// google_drive_update is refused on v1self, because the upstream tool it needs
+// is not served there.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom } from "./wire-shape.js";
@@ -103,9 +101,15 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
         : "update_file",
     readOnly: false,
     parity: "partial",
-    mapArgs: (args) => {
+    mapArgs: (args, context) => {
       rejectLocalPath(args);
       const hasContent = args.content !== undefined;
+      if (hasContent && context?.variant === "v1self") {
+        throw new Error(
+          "A content replacement uses upload_file_revision, which Google serves only on v1. " +
+            "Rename on v1self, or use --mcp-variant v1.",
+        );
+      }
       if (hasContent && args.name !== undefined) {
         throw new Error(
           "Google splits a rename and a content replacement into two calls, so they cannot be " +
@@ -150,28 +154,9 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args) => {
       const mapped: Args = { fileId: args.fileId };
-      if (args.name !== undefined) mapped.title = args.name;
+      // The local copy omits an empty name rather than sending a blank title.
+      if (typeof args.name === "string" && args.name.length > 0) mapped.title = args.name;
       return mapped;
-    },
-    mapResult: (raw) => driveFile(raw),
-  },
-  {
-    localName: "google_drive_move",
-    domain: "drive",
-    googleTool: "update_file",
-    readOnly: false,
-    parity: "partial",
-    mapArgs: (args) => {
-      // Measured: parentId replaces the parent, while the local default adds a
-      // folder. Only the local true-move form maps.
-      if (stringArg(args, "removeParentFolderId") === undefined) {
-        throw new Error(
-          "Google's update_file parentId moves the file and drops its other parents; the local " +
-            "default adds an additional folder. Pass removeParentFolderId for a true move, or " +
-            "use --mode rest.",
-        );
-      }
-      return { fileId: args.fileId, parentId: args.parentFolderId };
     },
     mapResult: (raw) => driveFile(raw),
   },
