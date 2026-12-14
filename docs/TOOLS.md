@@ -260,14 +260,16 @@ and refused on writes, so use `--mode rest` for that task. Use `@default` or
 before calling Google. If a read receives an id in an unrecognized shape, it
 returns that id unchanged and adds a `warning` field on that item and on the
 result page rather than failing the page; a write whose upstream result
-carries such an id still reports success and adds the same warning. Do not
-pass a flagged id back to a bridged Tasks write; use `--mode rest` for it.
+carries such an id still reports success and adds the same warning. A flagged
+id is not refused on writes: the warning is advisory, and a flagged id that
+happens to match the 22-character REST form is decoded. Do not pass a flagged
+id back to a bridged Tasks write; use `--mode rest` for it.
 `google_tasks_create` forwards a named task list. Update, complete and delete
-find the task by id alone, so
-a named task list is rejected rather than silently ignored. Google's
-`complete_task` marks the task hidden, so `google_tasks_list` omits it where a
-REST-completed task stays listed. All four Tasks writes stay `partial` and on
-REST in `auto` (audit: `docs/research/write-audit-tasks-2026-12-14.md`).
+find the task by id alone, so a named task list is rejected rather than
+silently ignored. Google's `complete_task` marks the task hidden, so
+`google_tasks_list` omits it where a REST-completed task stays listed. All
+four Tasks writes stay `partial` and on REST in `auto` (audit:
+`docs/research/write-audit-tasks-2026-12-14.md`).
 
 The Gmail writes refuse local attachments, Drive file ids, `from`, `replyTo`,
 and a `threadId` on a draft update (upstream has no field for them). They also
