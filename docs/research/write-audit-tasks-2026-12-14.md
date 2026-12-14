@@ -37,7 +37,8 @@ when its decoded form is a 16-character raw id; anything else is refused before
 an upstream call instead of being re-decoded. On a result path, an
 unrecognized id is returned unchanged with a `warning` field, so a completed
 write is still reported as success and one odd item does not fail an entire
-list. Use `@default` or `~default` for the default list.
+list. A flagged id must not be passed back to a bridged write; use `--mode
+rest` for it. Use `@default` or `~default` for the default list.
 
 A live parent check on a throwaway subtask confirmed that MCP `list_tasks`
 returns `parentTaskId` (raw) and `get_task` omits it; the bridged list output

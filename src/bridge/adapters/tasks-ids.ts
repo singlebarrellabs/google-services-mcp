@@ -20,6 +20,8 @@
 // write or failing an entire list. The default list itself uses `~default` (or
 // `@default` locally).
 
+// `(?![\s\S])` asserts exact end-of-input explicitly: `$` has the
+// same meaning without the `m` flag, but the lookahead cannot be misread.
 const BASE64URL = /^[A-Za-z0-9_-]+(?![\s\S])/;
 const RAW_TASK_OR_LIST_ID = /^[A-Za-z0-9_-]{16}(?![\s\S])/;
 
@@ -30,7 +32,7 @@ export function isRecognizedTasksId(raw: string): boolean {
 
 /** Warning added when an upstream result carries an id outside the observed shapes. */
 export const UNRECOGNIZED_TASK_ID_WARNING =
-  "Google returned a Tasks id outside the observed raw-id shapes; it is shown unchanged and bridged Tasks writes will refuse it.";
+  "Google returned a Tasks id outside the observed raw-id shapes; it is shown unchanged and must not be reused on bridged Tasks writes.";
 
 function invalidRestId(label: string): Error {
   return new Error(

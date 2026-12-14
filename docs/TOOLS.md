@@ -260,7 +260,8 @@ and refused on writes, so use `--mode rest` for that task. Use `@default` or
 before calling Google. If a read receives an id in an unrecognized shape, it
 returns that id unchanged and adds a `warning` field rather than failing the
 page; a write whose upstream result carries such an id still reports success
-and adds the same warning. `google_tasks_create` forwards
+and adds the same warning. Do not pass a flagged id back to a bridged Tasks
+write; use `--mode rest` for it. `google_tasks_create` forwards
 a named task list. Update, complete and delete find the task by id alone, so
 a named task list is rejected rather than silently ignored. Google's
 `complete_task` marks the task hidden, so `google_tasks_list` omits it where a

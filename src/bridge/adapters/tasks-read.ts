@@ -26,8 +26,9 @@
 //
 // Task and list ids cross the boundary through `tasks-ids.ts`: upstream returns
 // raw ids while the local tools use unpadded base64url. `~default` is left as
-// the default-list sentinel; a named list id is returned in REST form and
-// decoded again when passed back as `tasklistId`.
+// the default-list sentinel; a named list id is returned in REST form (or
+// unchanged with a warning when its shape is unrecognized) and decoded again
+// when passed back as `tasklistId`.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 import {
