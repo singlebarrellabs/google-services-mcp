@@ -58,7 +58,7 @@ describe("Tasks read adapters", () => {
     expect(tasksList.mapArgs({ account: "work" })).toEqual({});
   });
 
-  it("encodes the parent id from the measured key and the legacy fallback", () => {
+  it("encodes the parent id from the measured key and the fallback key", () => {
     const confirmed = tasksList.mapResult?.(
       { tasks: [{ id: MCP_TASK_ID, title: "Sub", parentTaskId: MCP_PARENT_ID }] },
       {},

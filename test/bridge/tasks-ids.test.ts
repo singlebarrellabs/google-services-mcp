@@ -9,6 +9,13 @@ describe("Tasks id conversion", () => {
     expect(mcpIdToRest(mcp)).toBe(rest);
   });
 
+  it("round-trips the default-list raw id shape", () => {
+    const rest = "MTIzNDU2Nzg5MDEyMzQ1Njc4OTA6MDox";
+    const raw = "12345678901234567890:0:1";
+    expect(restIdToMcp(rest, "taskId")).toBe(raw);
+    expect(mcpIdToRest(raw)).toBe(rest);
+  });
+
   it("rejects a value outside the unpadded 22-character REST encoding", () => {
     const invalid = [
       "",
@@ -31,10 +38,14 @@ describe("Tasks id conversion", () => {
     const badUtf8 = Buffer.alloc(16, 0xff).toString("base64url");
     expect(badUtf8).toHaveLength(22);
     expect(() => restIdToMcp(badUtf8, "taskId")).toThrow(/REST id/);
-    // 16 characters outside the base64url alphabet.
+    // Decodes to "task raw id 0001", with spaces outside the raw-id alphabet.
     const badAlphabet = Buffer.from("task raw id 0001", "utf8").toString("base64url");
     expect(badAlphabet).toHaveLength(22);
     expect(() => restIdToMcp(badAlphabet, "taskId")).toThrow(/REST id/);
+  });
+
+  it("rejects an upstream raw id in an unrecognized shape", () => {
+    expect(() => mcpIdToRest("not-a-task-id")).toThrow(/unrecognized format/);
   });
 
   it("names the argument in the error", () => {

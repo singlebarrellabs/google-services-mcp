@@ -114,7 +114,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
           const taskRecord = recordFrom(task);
           // Measured 2026-12-14: list_tasks returns the parent as
           // `parentTaskId` on a subtask and get_task omits it. Convert either
-          // key if a future response uses the shorter name.
+          // key if a response uses the shorter name.
           const parent =
             typeof taskRecord.parentTaskId === "string"
               ? taskRecord.parentTaskId

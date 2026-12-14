@@ -253,8 +253,9 @@ Tasks ids from Google's MCP endpoint are raw strings, while the REST API and
 the local tools use unpadded base64url. The bridge converts task and list ids
 in both directions, so an id from a bridged Tasks tool works with REST tools
 and an id from a REST tool works with bridged Tasks tools. Only the observed
-22-character REST encoding of a 16-character raw id is accepted; use
-`@default` or `~default` for the default list. `google_tasks_create` forwards
+raw-id shapes are accepted: 16 base64url characters for ordinary tasks and
+named lists, and the default list's `digits:digits:digits` ids; use `@default`
+or `~default` for the default list. `google_tasks_create` forwards
 a named task list. Update, complete and delete find the task by id alone, so
 a named task list is rejected rather than silently ignored. Google's
 `complete_task` marks the task hidden, so `google_tasks_list` omits it where a

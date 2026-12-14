@@ -129,6 +129,12 @@ describe("Tasks write adapters", () => {
       status: "needsAction",
       parent: REST_PARENT_ID,
     });
+    expect(createTask.mapResult?.({ ...TASK, parent: MCP_PARENT_ID }, {})).toEqual({
+      id: REST_TASK_ID,
+      title: "Ship it",
+      status: "needsAction",
+      parent: REST_PARENT_ID,
+    });
     expect(completeTask.mapResult?.({ ...TASK, completed: true }, {})).toEqual({
       id: REST_TASK_ID,
       title: "Ship it",
