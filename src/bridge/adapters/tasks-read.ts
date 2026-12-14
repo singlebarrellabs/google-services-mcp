@@ -23,8 +23,14 @@
 // where the upstream `timeFilter` covers scheduled or completed time, never
 // `deadlineDate`. Unsupported arguments fail closed rather than silently
 // dropping a filter the caller asked for.
+//
+// Task and list ids cross the boundary through `tasks-ids.ts`: upstream returns
+// raw ids while the local tools use unpadded base64url. `~default` is left as
+// the default-list sentinel; a named list id is returned in REST form and
+// decoded again when passed back as `tasklistId`.
 
 import type { BridgedToolAdapter } from "../adapter.js";
+import { mcpIdToRest, restIdToMcp } from "./tasks-ids.js";
 import { arrayAt, compact, recordFrom } from "./wire-shape.js";
 
 function optionalString(args: Record<string, unknown>, key: string): string | undefined {
@@ -58,7 +64,13 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
       return {
         items: arrayAt(raw, "taskLists", "list_task_lists").map((list) => {
           const record = recordFrom(list);
-          return compact({ id: record.id, title: record.title });
+          return compact({
+            id:
+              typeof record.id === "string" && record.id !== "~default"
+                ? mcpIdToRest(record.id)
+                : record.id,
+            title: record.title,
+          });
         }),
       };
     },
@@ -80,8 +92,16 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
 
       const mapped: Record<string, unknown> = {};
       const tasklistId = optionalString(args, "tasklistId");
-      // Google rejects "@default" here, so only a named list can be sent.
-      if (tasklistId !== undefined) mapped.filter = { taskListId: tasklistId };
+      // Google rejects "@default" here, so map it to its own sentinel and
+      // decode a named REST list id to the raw id upstream expects.
+      if (tasklistId !== undefined) {
+        mapped.filter = {
+          taskListId:
+            tasklistId === "@default" || tasklistId === "~default"
+              ? "~default"
+              : restIdToMcp(tasklistId, "tasklistId"),
+        };
+      }
       const pageToken = optionalString(args, "pageToken");
       if (pageToken !== undefined) mapped.pageToken = pageToken;
       return mapped;
@@ -92,7 +112,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
         items: arrayAt(raw, "tasks", "list_tasks").map((task) => {
           const taskRecord = recordFrom(task);
           return compact({
-            id: taskRecord.id,
+            id: typeof taskRecord.id === "string" ? mcpIdToRest(taskRecord.id) : taskRecord.id,
             title: taskRecord.title,
             // The local tool reports status; upstream reports a boolean.
             status: taskRecord.completed === true ? "completed" : "needsAction",
@@ -101,7 +121,10 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
                 ? taskRecord.description
                 : undefined,
             due: taskRecord.due,
-            parent: taskRecord.parent,
+            parent:
+              typeof taskRecord.parentTaskId === "string"
+                ? mcpIdToRest(taskRecord.parentTaskId)
+                : taskRecord.parent,
           });
         }),
       };

@@ -15,9 +15,17 @@ const updateTask = byLocalName("google_tasks_update");
 const completeTask = byLocalName("google_tasks_complete");
 const deleteTask = byLocalName("google_tasks_delete");
 
+// The MCP endpoint returns raw ids; the local tools use unpadded base64url.
+const MCP_TASK_ID = "ShipTaskRaw00001";
+const REST_TASK_ID = Buffer.from(MCP_TASK_ID, "utf8").toString("base64url");
+const MCP_PARENT_ID = "ParentRaw0000001";
+const REST_PARENT_ID = Buffer.from(MCP_PARENT_ID, "utf8").toString("base64url");
+const MCP_LIST_ID = "ListRaw000000001";
+const REST_LIST_ID = Buffer.from(MCP_LIST_ID, "utf8").toString("base64url");
+
 const TASK = {
-  id: "t1",
-  taskListId: "list-1",
+  id: MCP_TASK_ID,
+  taskListId: MCP_LIST_ID,
   title: "Ship it",
   description: "notes",
   completed: false,
@@ -42,10 +50,12 @@ describe("Tasks write adapters", () => {
   });
 
   it("maps create_task and leaves the default list implicit", () => {
-    expect(createTask.mapArgs({ title: "Ship it", notes: "notes", tasklistId: "list-1" })).toEqual({
+    expect(
+      createTask.mapArgs({ title: "Ship it", notes: "notes", tasklistId: REST_LIST_ID }),
+    ).toEqual({
       title: "Ship it",
       description: "notes",
-      taskListId: "list-1",
+      taskListId: MCP_LIST_ID,
     });
     expect(createTask.mapArgs({ title: "Ship it", tasklistId: "@default" })).toEqual({
       title: "Ship it",
@@ -58,59 +68,74 @@ describe("Tasks write adapters", () => {
   it("fails closed on create arguments the upstream tool cannot honor", () => {
     expect(() => createTask.mapArgs({ title: "x", due: "2026-12-12T17:00:00Z" })).toThrow(/due/);
     expect(() => createTask.mapArgs({ title: "x", parentTaskId: "p1" })).toThrow(/parentTaskId/);
+    expect(() => createTask.mapArgs({ title: "x", tasklistId: "not-a-rest-id!" })).toThrow(
+      /REST id/,
+    );
   });
 
   it("maps update_task title and notes, and rejects list, due, and completion changes", () => {
-    expect(updateTask.mapArgs({ taskId: "t1", title: "New", notes: "More" })).toEqual({
-      taskId: "t1",
+    expect(updateTask.mapArgs({ taskId: REST_TASK_ID, title: "New", notes: "More" })).toEqual({
+      taskId: MCP_TASK_ID,
       title: "New",
       description: "More",
     });
-    expect(() => updateTask.mapArgs({ taskId: "t1", title: "x", tasklistId: "list-1" })).toThrow(
-      /task list id/,
+    expect(() =>
+      updateTask.mapArgs({ taskId: REST_TASK_ID, title: "x", tasklistId: REST_LIST_ID }),
+    ).toThrow(/task list id/);
+    expect(() => updateTask.mapArgs({ taskId: REST_TASK_ID, due: "2026-12-12T17:00:00Z" })).toThrow(
+      /due/,
     );
-    expect(() => updateTask.mapArgs({ taskId: "t1", due: "2026-12-12T17:00:00Z" })).toThrow(/due/);
-    expect(() => updateTask.mapArgs({ taskId: "t1", status: "completed" })).toThrow(
+    expect(() => updateTask.mapArgs({ taskId: REST_TASK_ID, status: "completed" })).toThrow(
       /google_tasks_complete/,
     );
-    expect(() => updateTask.mapArgs({ taskId: "t1" })).toThrow(/Nothing to update/);
+    expect(() => updateTask.mapArgs({ taskId: REST_TASK_ID })).toThrow(/Nothing to update/);
+    expect(() => updateTask.mapArgs({ taskId: MCP_TASK_ID, title: "x" })).toThrow(/REST id/);
   });
 
   it("forwards an empty update field instead of dropping the clear", () => {
-    expect(updateTask.mapArgs({ taskId: "t1", notes: "" })).toEqual({
-      taskId: "t1",
+    expect(updateTask.mapArgs({ taskId: REST_TASK_ID, notes: "" })).toEqual({
+      taskId: MCP_TASK_ID,
       description: "",
     });
-    expect(updateTask.mapArgs({ taskId: "t1", title: "" })).toEqual({ taskId: "t1", title: "" });
+    expect(updateTask.mapArgs({ taskId: REST_TASK_ID, title: "" })).toEqual({
+      taskId: MCP_TASK_ID,
+      title: "",
+    });
   });
 
   it("maps complete_task and delete_task by task id only", () => {
-    expect(completeTask.mapArgs({ taskId: "t1", tasklistId: "@default" })).toEqual({
-      taskId: "t1",
+    expect(completeTask.mapArgs({ taskId: REST_TASK_ID, tasklistId: "@default" })).toEqual({
+      taskId: MCP_TASK_ID,
     });
-    expect(deleteTask.mapArgs({ taskId: "t1" })).toEqual({ taskId: "t1" });
-    expect(() => completeTask.mapArgs({ taskId: "t1", tasklistId: "list-1" })).toThrow(
+    expect(deleteTask.mapArgs({ taskId: REST_TASK_ID })).toEqual({ taskId: MCP_TASK_ID });
+    expect(() => completeTask.mapArgs({ taskId: REST_TASK_ID, tasklistId: REST_LIST_ID })).toThrow(
       /task list id/,
     );
-    expect(() => deleteTask.mapArgs({ taskId: "t1", tasklistId: "list-1" })).toThrow(
+    expect(() => deleteTask.mapArgs({ taskId: REST_TASK_ID, tasklistId: REST_LIST_ID })).toThrow(
       /task list id/,
     );
   });
 
   it("normalizes the upstream task object to the local write summary", () => {
     expect(createTask.mapResult?.(TASK, {})).toEqual({
-      id: "t1",
+      id: REST_TASK_ID,
       title: "Ship it",
       status: "needsAction",
     });
+    expect(createTask.mapResult?.({ ...TASK, parentTaskId: MCP_PARENT_ID }, {})).toEqual({
+      id: REST_TASK_ID,
+      title: "Ship it",
+      status: "needsAction",
+      parent: REST_PARENT_ID,
+    });
     expect(completeTask.mapResult?.({ ...TASK, completed: true }, {})).toEqual({
-      id: "t1",
+      id: REST_TASK_ID,
       title: "Ship it",
       status: "completed",
     });
-    expect(deleteTask.mapResult?.({}, { taskId: "t1" })).toEqual({
+    expect(deleteTask.mapResult?.({}, { taskId: REST_TASK_ID })).toEqual({
       status: "deleted",
-      taskId: "t1",
+      taskId: REST_TASK_ID,
     });
   });
 });
@@ -143,14 +168,14 @@ describe("Tasks write dispatch", () => {
 
     const result = await executeBridgedTool(
       completeTask,
-      { taskId: "t1", account: "acct" },
+      { taskId: REST_TASK_ID, account: "acct" },
       { pool, variant: "v1", resolveAccountName: async () => "acct" },
     );
 
     expect(mock.calls[0]?.name).toBe("complete_task");
-    expect(mock.calls[0]?.args).toEqual({ taskId: "t1" });
+    expect(mock.calls[0]?.args).toEqual({ taskId: MCP_TASK_ID });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      id: "t1",
+      id: REST_TASK_ID,
       title: "Ship it",
       status: "completed",
     });

@@ -20,9 +20,19 @@
 // Output keys measured with `get_task` 2026-12-12:
 //   id, taskListId, title, description, completed, link, lastModified, deleted
 // The local write tools return a summary, so only id, title, status and parent
-// are carried over.
+// are carried over. Task and list ids cross the REST/MCP boundary through
+// `tasks-ids.ts`: Google's MCP schema states they are not interchangeable with
+// the REST ids the local tools use.
+//
+// Value-level audit 2026-12-14: with the id conversion, create and update
+// matched REST effect and result values for the supported arguments. Complete
+// marks the task hidden in REST (`hidden: true`), so it disappears from
+// `google_tasks_list` where a REST-completed task stays listed. Delete matched
+// REST once the approval form answered `ALLOW_ONCE`. All four stay `partial`
+// because of the refused arguments and, for complete, the hidden difference.
 
 import type { BridgedToolAdapter } from "../adapter.js";
+import { mcpIdToRest, restIdToMcp } from "./tasks-ids.js";
 import { compact, recordFrom } from "./wire-shape.js";
 
 function optionalString(args: Record<string, unknown>, key: string): string | undefined {
@@ -65,8 +75,9 @@ function taskSummary(raw: unknown): Record<string, unknown> {
   const record = recordFrom(raw);
   // Accept a bare task or the same task under `task`.
   const task = record.task === undefined ? record : recordFrom(record.task);
+  const parent = typeof task.parentTaskId === "string" ? task.parentTaskId : task.parent;
   return compact({
-    id: task.id,
+    id: typeof task.id === "string" ? mcpIdToRest(task.id) : task.id,
     title: task.title,
     status:
       typeof task.completed === "boolean"
@@ -74,8 +85,17 @@ function taskSummary(raw: unknown): Record<string, unknown> {
           ? "completed"
           : "needsAction"
         : undefined,
-    parent: task.parent,
+    parent: typeof parent === "string" ? mcpIdToRest(parent) : parent,
   });
+}
+
+/** The task id in the REST encoding the local tools use, converted for MCP. */
+function taskIdToMcp(args: Record<string, unknown>, tool: string): string {
+  const taskId = args.taskId;
+  if (typeof taskId !== "string" || taskId.length === 0) {
+    throw new Error(`${tool} requires a taskId.`);
+  }
+  return restIdToMcp(taskId, "taskId");
 }
 
 export const TasksWriteAdapters: BridgedToolAdapter[] = [
@@ -102,7 +122,9 @@ export const TasksWriteAdapters: BridgedToolAdapter[] = [
       const notes = optionalString(args, "notes");
       if (notes !== undefined) mapped.description = notes;
       const taskListId = namedTaskList(args);
-      if (taskListId !== undefined) mapped.taskListId = taskListId;
+      if (taskListId !== undefined) {
+        mapped.taskListId = restIdToMcp(taskListId, "tasklistId");
+      }
       return mapped;
     },
     mapResult: (raw) => taskSummary(raw),
@@ -132,7 +154,7 @@ export const TasksWriteAdapters: BridgedToolAdapter[] = [
       if (title === undefined && notes === undefined) {
         throw new Error("Nothing to update: provide title or notes.");
       }
-      const mapped: Record<string, unknown> = { taskId: args.taskId };
+      const mapped: Record<string, unknown> = { taskId: taskIdToMcp(args, "update_task") };
       if (title !== undefined) mapped.title = title;
       if (notes !== undefined) mapped.description = notes;
       return mapped;
@@ -147,7 +169,7 @@ export const TasksWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args) => {
       rejectNamedTaskList(args, "complete_task");
-      return { taskId: args.taskId };
+      return { taskId: taskIdToMcp(args, "complete_task") };
     },
     mapResult: (raw) => taskSummary(raw),
   },
@@ -160,7 +182,7 @@ export const TasksWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args) => {
       rejectNamedTaskList(args, "delete_task");
-      return { taskId: args.taskId };
+      return { taskId: taskIdToMcp(args, "delete_task") };
     },
     mapResult: (_raw, args) => ({ status: "deleted", taskId: args.taskId }),
   },
