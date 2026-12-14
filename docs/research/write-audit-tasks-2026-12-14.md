@@ -20,18 +20,24 @@ returns the raw id, while the REST API returns the same value as unpadded
 base64url: REST `QU5kMkZzams0ZWwtclU3Tw` decodes to MCP `ANd2Fsjk4el-rU7O`, and
 the round trip is exact. A live sample on 2026-12-14 counted 63 of 64 task ids
 and a named-list id at 16 base64url characters; the remaining task id, in the
-default list, used the `digits:digits:digits` shape. Their REST encodings are
-22 and 32 characters. `list_task_lists` returns `~default` for the default
-list.
+default list, used a `digits:digits:digits` shape. That shape is not converted:
+accepting its 32-character REST encoding would overlap with 16-character raw
+ids, because some 16-character base64url strings decode to a digits-shaped
+value. It is returned unchanged with a warning and refused on writes; use
+`--mode rest` for that task. `list_task_lists` returns `~default` for the
+default list.
 
 Before the fix the bridge passed REST ids to Google unchanged: `create` stored
 the task but returned an id the REST tools could not use, and `update`,
 `complete` and `delete` failed to find any task created before the call. The
 read adapters now return REST-format ids and decode `tasklistId` on the way in;
 the write adapters decode `taskId` and `tasklistId` and encode returned ids.
-The conversion accepts a canonical base64url value only when its decoded form
-matches one of those observed raw shapes; anything else fails closed instead
-of being re-decoded. Use `@default` or `~default` for the default list.
+On the argument path, the conversion accepts a canonical base64url value only
+when its decoded form is a 16-character raw id; anything else is refused before
+an upstream call instead of being re-decoded. On a result path, an
+unrecognized id is returned unchanged with a `warning` field, so a completed
+write is still reported as success and one odd item does not fail an entire
+list. Use `@default` or `~default` for the default list.
 
 A live parent check on a throwaway subtask confirmed that MCP `list_tasks`
 returns `parentTaskId` (raw) and `get_task` omits it; the bridged list output

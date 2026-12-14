@@ -8,19 +8,29 @@
 // REST API."
 //
 // In a live sample on 2026-12-14, 63 of 64 task ids and the named-list id were
-// 16 base64url characters; the remaining task id used the default list's
-// `digits:digits:digits` shape. The conversion accepts only canonical
-// base64url whose decoded value matches one of those observed shapes, so an id
-// in any other shape fails closed instead of being re-decoded. The default
-// list itself uses `~default` (or `@default` locally).
+// 16 base64url characters; the remaining task id, in the default list, used a
+// `digits:digits:digits` shape. Only the 16-character raw shape is converted:
+// accepting the digits shape as well would overlap with 16-character raw ids,
+// because some 16-character base64url strings decode to a digits-shaped value.
+// The digits-shaped id is returned unchanged with a warning and refused on
+// writes; use --mode rest for that task. The argument path accepts only
+// canonical base64url whose decoded value is a 16-character raw id, so any
+// other shape is refused before an upstream call. A result path leaves an
+// unrecognized id unchanged and adds a warning rather than failing after a
+// write or failing an entire list. The default list itself uses `~default` (or
+// `@default` locally).
 
-const BASE64URL = /^[A-Za-z0-9_-]+$/;
-const RAW_TASK_OR_LIST_ID = /^[A-Za-z0-9_-]{16}$/;
-const RAW_DEFAULT_LIST_ID = /^\d+:\d+:\d+$/;
+const BASE64URL = /^[A-Za-z0-9_-]+(?![\s\S])/;
+const RAW_TASK_OR_LIST_ID = /^[A-Za-z0-9_-]{16}(?![\s\S])/;
 
-function isRawTasksId(raw: string): boolean {
-  return RAW_TASK_OR_LIST_ID.test(raw) || RAW_DEFAULT_LIST_ID.test(raw);
+/** Whether a raw id from Google matches the observed task and list id shape. */
+export function isRecognizedTasksId(raw: string): boolean {
+  return RAW_TASK_OR_LIST_ID.test(raw);
 }
+
+/** Warning added when an upstream result carries an id outside the observed shapes. */
+export const UNRECOGNIZED_TASK_ID_WARNING =
+  "Google returned a Tasks id outside the observed raw-id shapes; it is shown unchanged and bridged Tasks writes will refuse it.";
 
 function invalidRestId(label: string): Error {
   return new Error(
@@ -32,18 +42,18 @@ function invalidRestId(label: string): Error {
 export function restIdToMcp(encoded: string, label: string): string {
   if (!BASE64URL.test(encoded)) throw invalidRestId(label);
   const raw = Buffer.from(encoded, "base64url").toString("utf8");
-  if (!isRawTasksId(raw) || Buffer.from(raw, "utf8").toString("base64url") !== encoded) {
+  if (!isRecognizedTasksId(raw) || Buffer.from(raw, "utf8").toString("base64url") !== encoded) {
     throw invalidRestId(label);
   }
   return raw;
 }
 
-/** Convert a raw id from Google's MCP tools to the REST id local tools use. */
+/**
+ * Convert a raw id from Google's MCP tools to the REST id local tools use.
+ * Returns an unrecognized id unchanged; callers flag it with
+ * `UNRECOGNIZED_TASK_ID_WARNING`.
+ */
 export function mcpIdToRest(raw: string): string {
-  if (!isRawTasksId(raw)) {
-    throw new Error(
-      "Google returned a Tasks id in an unrecognized format; use --mode rest to read it.",
-    );
-  }
+  if (!isRecognizedTasksId(raw)) return raw;
   return Buffer.from(raw, "utf8").toString("base64url");
 }

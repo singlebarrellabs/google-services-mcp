@@ -117,6 +117,15 @@ describe("Tasks write adapters", () => {
     );
   });
 
+  it("returns an unrecognized upstream id unchanged with a warning", () => {
+    expect(createTask.mapResult?.({ ...TASK, id: "unknown-shape" }, {})).toEqual({
+      id: "unknown-shape",
+      title: "Ship it",
+      status: "needsAction",
+      warning: expect.stringContaining("outside the observed raw-id shapes"),
+    });
+  });
+
   it("normalizes the upstream task object to the local write summary", () => {
     expect(createTask.mapResult?.(TASK, {})).toEqual({
       id: REST_TASK_ID,
@@ -186,5 +195,51 @@ describe("Tasks write dispatch", () => {
       title: "Ship it",
       status: "completed",
     });
+  });
+
+  it("reports success with a warning when an upstream write returns an unrecognized id", async () => {
+    mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "create_task",
+          handler: () => ({
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ ...TASK, id: "unknown-shape", title: "New" }),
+              },
+            ],
+          }),
+        },
+        {
+          name: "complete_task",
+          handler: () => ({
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ ...TASK, id: "unknown-shape", completed: true }),
+              },
+            ],
+          }),
+        },
+      ],
+    });
+    pool = new BridgeClientPool({ getAccessToken: async () => "token" });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ tasks: mock.url });
+    const deps = { pool, variant: "v1" as const, resolveAccountName: async () => "acct" };
+
+    const created = await executeBridgedTool(createTask, { title: "New", account: "acct" }, deps);
+    const createdJson = JSON.parse(created.content[0]?.text ?? "");
+    expect(createdJson.id).toBe("unknown-shape");
+    expect(createdJson.warning).toMatch(/outside the observed raw-id shapes/);
+
+    const completed = await executeBridgedTool(
+      completeTask,
+      { taskId: REST_TASK_ID, account: "acct" },
+      deps,
+    );
+    const completedJson = JSON.parse(completed.content[0]?.text ?? "");
+    expect(completedJson.id).toBe("unknown-shape");
+    expect(completedJson.warning).toMatch(/outside the observed raw-id shapes/);
   });
 });

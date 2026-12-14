@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mcpIdToRest, restIdToMcp } from "../../src/bridge/adapters/tasks-ids.js";
+import {
+  isRecognizedTasksId,
+  mcpIdToRest,
+  restIdToMcp,
+} from "../../src/bridge/adapters/tasks-ids.js";
 
 describe("Tasks id conversion", () => {
   it("round-trips the measured live REST and MCP id pair as literals", () => {
@@ -9,11 +13,19 @@ describe("Tasks id conversion", () => {
     expect(mcpIdToRest(mcp)).toBe(rest);
   });
 
-  it("round-trips the default-list raw id shape", () => {
+  it("leaves the default-list digits shape unconverted", () => {
     const rest = "MTIzNDU2Nzg5MDEyMzQ1Njc4OTA6MDox";
     const raw = "12345678901234567890:0:1";
-    expect(restIdToMcp(rest, "taskId")).toBe(raw);
-    expect(mcpIdToRest(raw)).toBe(rest);
+    expect(() => restIdToMcp(rest, "taskId")).toThrow(/REST id/);
+    expect(mcpIdToRest(raw)).toBe(raw);
+  });
+
+  it("rejects overlapping and trailing-terminator inputs", () => {
+    // 16 base64url characters that also decode to a digits-shaped value.
+    expect(() => restIdToMcp("MTIzOjQ1OjY3ODkw", "taskId")).toThrow(/REST id/);
+    const withNewline = Buffer.from("ANd2Fsjk4el-rU7O\n", "utf8").toString("base64url");
+    expect(() => restIdToMcp(withNewline, "taskId")).toThrow(/REST id/);
+    expect(isRecognizedTasksId("ANd2Fsjk4el-rU7O\n")).toBe(false);
   });
 
   it("rejects a value outside the unpadded 22-character REST encoding", () => {
@@ -44,8 +56,11 @@ describe("Tasks id conversion", () => {
     expect(() => restIdToMcp(badAlphabet, "taskId")).toThrow(/REST id/);
   });
 
-  it("rejects an upstream raw id in an unrecognized shape", () => {
-    expect(() => mcpIdToRest("not-a-task-id")).toThrow(/unrecognized format/);
+  it("leaves an unrecognized upstream raw id unchanged and reports it", () => {
+    expect(isRecognizedTasksId("ANd2Fsjk4el-rU7O")).toBe(true);
+    expect(isRecognizedTasksId("12345678901234567890:0:1")).toBe(false);
+    expect(isRecognizedTasksId("not-a-task-id")).toBe(false);
+    expect(mcpIdToRest("not-a-task-id")).toBe("not-a-task-id");
   });
 
   it("names the argument in the error", () => {

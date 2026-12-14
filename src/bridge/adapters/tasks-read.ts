@@ -30,7 +30,12 @@
 // decoded again when passed back as `tasklistId`.
 
 import type { BridgedToolAdapter } from "../adapter.js";
-import { mcpIdToRest, restIdToMcp } from "./tasks-ids.js";
+import {
+  isRecognizedTasksId,
+  mcpIdToRest,
+  restIdToMcp,
+  UNRECOGNIZED_TASK_ID_WARNING,
+} from "./tasks-ids.js";
 import { arrayAt, compact, recordFrom } from "./wire-shape.js";
 
 function optionalString(args: Record<string, unknown>, key: string): string | undefined {
@@ -61,18 +66,19 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
           "Google reports more task lists than one response carries and offers no page token, so google_tasks_list_lists would be incomplete. Use --mode rest to read them all.",
         );
       }
-      return {
-        items: arrayAt(raw, "taskLists", "list_task_lists").map((list) => {
-          const record = recordFrom(list);
-          return compact({
-            id:
-              typeof record.id === "string" && record.id !== "~default"
-                ? mcpIdToRest(record.id)
-                : record.id,
-            title: record.title,
-          });
-        }),
-      };
+      let unrecognized = false;
+      const items = arrayAt(raw, "taskLists", "list_task_lists").map((list) => {
+        const record = recordFrom(list);
+        let id = record.id;
+        if (typeof record.id === "string" && record.id !== "~default") {
+          if (!isRecognizedTasksId(record.id)) unrecognized = true;
+          id = mcpIdToRest(record.id);
+        }
+        return compact({ id, title: record.title });
+      });
+      const result: Record<string, unknown> = { items };
+      if (unrecognized) result.warning = UNRECOGNIZED_TASK_ID_WARNING;
+      return result;
     },
   },
   {
@@ -109,30 +115,38 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
     },
     mapResult: (raw) => {
       const record = recordFrom(raw);
-      const page: Record<string, unknown> = {
-        items: arrayAt(raw, "tasks", "list_tasks").map((task) => {
-          const taskRecord = recordFrom(task);
-          // Measured 2026-12-14: list_tasks returns the parent as
-          // `parentTaskId` on a subtask and get_task omits it. Convert either
-          // key if a response uses the shorter name.
-          const parent =
-            typeof taskRecord.parentTaskId === "string"
-              ? taskRecord.parentTaskId
-              : taskRecord.parent;
-          return compact({
-            id: typeof taskRecord.id === "string" ? mcpIdToRest(taskRecord.id) : taskRecord.id,
-            title: taskRecord.title,
-            // The local tool reports status; upstream reports a boolean.
-            status: taskRecord.completed === true ? "completed" : "needsAction",
-            notes:
-              typeof taskRecord.description === "string" && taskRecord.description.length > 0
-                ? taskRecord.description
-                : undefined,
-            due: taskRecord.due,
-            parent: typeof parent === "string" ? mcpIdToRest(parent) : undefined,
-          });
-        }),
-      };
+      let unrecognized = false;
+      const items = arrayAt(raw, "tasks", "list_tasks").map((task) => {
+        const taskRecord = recordFrom(task);
+        // Measured 2026-12-14: list_tasks returns the parent as
+        // `parentTaskId` on a subtask and get_task omits it. Convert either
+        // key if a response uses the shorter name.
+        const parent =
+          typeof taskRecord.parentTaskId === "string" ? taskRecord.parentTaskId : taskRecord.parent;
+        const id = typeof taskRecord.id === "string" ? taskRecord.id : undefined;
+        const parentId = typeof parent === "string" ? parent : undefined;
+        if (
+          (id !== undefined && !isRecognizedTasksId(id)) ||
+          (parentId !== undefined && !isRecognizedTasksId(parentId))
+        ) {
+          unrecognized = true;
+        }
+        return compact({
+          id: id === undefined ? taskRecord.id : mcpIdToRest(id),
+          title: taskRecord.title,
+          // The local tool reports status; upstream reports a boolean.
+          status: taskRecord.completed === true ? "completed" : "needsAction",
+          notes:
+            typeof taskRecord.description === "string" && taskRecord.description.length > 0
+              ? taskRecord.description
+              : undefined,
+          due: taskRecord.due,
+          parent: parentId === undefined ? undefined : mcpIdToRest(parentId),
+        });
+      });
+      const page: Record<string, unknown> = { items };
+      // One odd id must not fail the whole page.
+      if (unrecognized) page.warning = UNRECOGNIZED_TASK_ID_WARNING;
       if (typeof record.nextPageToken === "string") page.nextPageToken = record.nextPageToken;
       return page;
     },

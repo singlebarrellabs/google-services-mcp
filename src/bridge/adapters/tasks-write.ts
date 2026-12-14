@@ -34,7 +34,12 @@
 // because of the refused arguments and, for complete, the hidden difference.
 
 import type { BridgedToolAdapter } from "../adapter.js";
-import { mcpIdToRest, restIdToMcp } from "./tasks-ids.js";
+import {
+  isRecognizedTasksId,
+  mcpIdToRest,
+  restIdToMcp,
+  UNRECOGNIZED_TASK_ID_WARNING,
+} from "./tasks-ids.js";
 import { compact, recordFrom } from "./wire-shape.js";
 
 function optionalString(args: Record<string, unknown>, key: string): string | undefined {
@@ -78,8 +83,10 @@ function taskSummary(raw: unknown): Record<string, unknown> {
   // Accept a bare task or the same task under `task`.
   const task = record.task === undefined ? record : recordFrom(record.task);
   const parent = typeof task.parentTaskId === "string" ? task.parentTaskId : task.parent;
-  return compact({
-    id: typeof task.id === "string" ? mcpIdToRest(task.id) : task.id,
+  const id = typeof task.id === "string" ? task.id : undefined;
+  const parentId = typeof parent === "string" ? parent : undefined;
+  const summary = compact({
+    id: id === undefined ? task.id : mcpIdToRest(id),
     title: task.title,
     status:
       typeof task.completed === "boolean"
@@ -87,8 +94,17 @@ function taskSummary(raw: unknown): Record<string, unknown> {
           ? "completed"
           : "needsAction"
         : undefined,
-    parent: typeof parent === "string" ? mcpIdToRest(parent) : parent,
+    parent: parentId === undefined ? parent : mcpIdToRest(parentId),
   });
+  // A completed write must report success even when Google returns an id in a
+  // shape we cannot convert; flag the raw value instead of failing the call.
+  if (
+    (id !== undefined && !isRecognizedTasksId(id)) ||
+    (parentId !== undefined && !isRecognizedTasksId(parentId))
+  ) {
+    summary.warning = UNRECOGNIZED_TASK_ID_WARNING;
+  }
+  return summary;
 }
 
 /** The task id in the REST encoding the local tools use, converted for MCP. */

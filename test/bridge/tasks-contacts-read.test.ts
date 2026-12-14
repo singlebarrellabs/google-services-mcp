@@ -75,6 +75,19 @@ describe("Tasks read adapters", () => {
     });
   });
 
+  it("leaves unrecognized ids unchanged with a warning instead of failing the page", () => {
+    expect(tasksList.mapResult?.({ tasks: [{ id: "not-a-raw-id", title: "Odd" }] }, {})).toEqual({
+      items: [{ id: "not-a-raw-id", title: "Odd", status: "needsAction" }],
+      warning: expect.stringContaining("outside the observed raw-id shapes"),
+    });
+    expect(
+      tasksListLists.mapResult?.({ taskLists: [{ id: "not-a-raw-id", title: "Odd List" }] }, {}),
+    ).toEqual({
+      items: [{ id: "not-a-raw-id", title: "Odd List" }],
+      warning: expect.stringContaining("outside the observed raw-id shapes"),
+    });
+  });
+
   it("fails closed on deadline filters the upstream list_tasks cannot express", () => {
     expect(() => tasksList.mapArgs({ dueBefore: "2026-12-31T00:00:00Z" })).toThrow(/dueBefore/);
     expect(() => tasksList.mapArgs({ dueAfter: "2026-01-01T00:00:00Z" })).toThrow(/dueAfter/);

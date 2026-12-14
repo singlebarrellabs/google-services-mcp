@@ -250,12 +250,17 @@ granular Docs, Sheets and Slides writers also stay on REST; their operations
 are reachable through the batch tools.
 
 Tasks ids from Google's MCP endpoint are raw strings, while the REST API and
-the local tools use unpadded base64url. The bridge converts task and list ids
-in both directions, so an id from a bridged Tasks tool works with REST tools
-and an id from a REST tool works with bridged Tasks tools. Only the observed
-raw-id shapes are accepted: 16 base64url characters for ordinary tasks and
-named lists, and the default list's `digits:digits:digits` ids; use `@default`
-or `~default` for the default list. `google_tasks_create` forwards
+the local tools use unpadded base64url. The bridge converts the observed
+16-character base64url task and list ids in both directions, so an id from a
+bridged Tasks tool works with REST tools and an id from a REST tool works with
+bridged Tasks tools. One default-list task id in a live sample used a
+`digits:digits:digits` shape; it is returned unchanged with a `warning` field
+and refused on writes, so use `--mode rest` for that task. Use `@default` or
+`~default` for the default list. A write refuses any other unconverted id
+before calling Google. If a read receives an id in an unrecognized shape, it
+returns that id unchanged and adds a `warning` field rather than failing the
+page; a write whose upstream result carries such an id still reports success
+and adds the same warning. `google_tasks_create` forwards
 a named task list. Update, complete and delete find the task by id alone, so
 a named task list is rejected rather than silently ignored. Google's
 `complete_task` marks the task hidden, so `google_tasks_list` omits it where a
