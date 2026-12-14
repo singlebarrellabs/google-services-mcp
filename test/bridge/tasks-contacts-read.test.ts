@@ -22,6 +22,15 @@ const tasksListLists = byLocalName(TasksReadAdapters, "google_tasks_list_lists")
 const tasksList = byLocalName(TasksReadAdapters, "google_tasks_list");
 const contactsSearch = byLocalName(ContactsReadAdapters, "google_contacts_search");
 
+const MCP_TASK_ID = "ReadTaskRaw00001";
+const REST_TASK_ID = Buffer.from(MCP_TASK_ID, "utf8").toString("base64url");
+const MCP_PARENT_ID = "ReadParentRaw001";
+const REST_PARENT_ID = Buffer.from(MCP_PARENT_ID, "utf8").toString("base64url");
+const MCP_LIST_ID = "ReadListRaw00001";
+const REST_LIST_ID = Buffer.from(MCP_LIST_ID, "utf8").toString("base64url");
+const UNRECOGNIZED_WARNING =
+  "Google returned a Tasks id outside the observed raw-id shapes; it is shown unchanged and must not be reused on bridged Tasks writes.";
+
 describe("Tasks read adapters", () => {
   it("exports the two read-only Tasks tools bound to their upstream names", () => {
     expect(TasksReadAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
@@ -39,11 +48,53 @@ describe("Tasks read adapters", () => {
   });
 
   it("maps list_tasks tasklistId into filter.taskListId and keeps pageToken", () => {
-    expect(tasksList.mapArgs({ account: "work", tasklistId: "list-1", pageToken: "p2" })).toEqual({
-      filter: { taskListId: "list-1" },
+    expect(
+      tasksList.mapArgs({ account: "work", tasklistId: REST_LIST_ID, pageToken: "p2" }),
+    ).toEqual({
+      filter: { taskListId: MCP_LIST_ID },
       pageToken: "p2",
     });
+    expect(tasksList.mapArgs({ account: "work", tasklistId: "@default" })).toEqual({
+      filter: { taskListId: "~default" },
+    });
     expect(tasksList.mapArgs({ account: "work" })).toEqual({});
+  });
+
+  it("encodes the parent id from the measured key and the fallback key", () => {
+    const confirmed = tasksList.mapResult?.(
+      { tasks: [{ id: MCP_TASK_ID, title: "Sub", parentTaskId: MCP_PARENT_ID }] },
+      {},
+    );
+    expect(confirmed).toEqual({
+      items: [{ id: REST_TASK_ID, title: "Sub", status: "needsAction", parent: REST_PARENT_ID }],
+    });
+    const fallback = tasksList.mapResult?.(
+      { tasks: [{ id: MCP_TASK_ID, title: "Sub", parent: MCP_PARENT_ID }] },
+      {},
+    );
+    expect(fallback).toEqual({
+      items: [{ id: REST_TASK_ID, title: "Sub", status: "needsAction", parent: REST_PARENT_ID }],
+    });
+  });
+
+  it("leaves unrecognized ids unchanged with item and page warnings", () => {
+    expect(tasksList.mapResult?.({ tasks: [{ id: "not-a-raw-id", title: "Odd" }] }, {})).toEqual({
+      items: [
+        {
+          id: "not-a-raw-id",
+          title: "Odd",
+          status: "needsAction",
+          warning: UNRECOGNIZED_WARNING,
+        },
+      ],
+      warning: UNRECOGNIZED_WARNING,
+    });
+    expect(
+      tasksListLists.mapResult?.({ taskLists: [{ id: "not-a-raw-id", title: "Odd List" }] }, {}),
+    ).toEqual({
+      items: [{ id: "not-a-raw-id", title: "Odd List", warning: UNRECOGNIZED_WARNING }],
+      warning: UNRECOGNIZED_WARNING,
+    });
   });
 
   it("fails closed on deadline filters the upstream list_tasks cannot express", () => {
@@ -115,7 +166,10 @@ describe("bridged Tasks and Contacts calls", () => {
             {
               type: "text",
               text: JSON.stringify({
-                taskLists: [{ id: "~default", title: "My Tasks" }],
+                taskLists: [
+                  { id: "~default", title: "My Tasks" },
+                  { id: MCP_LIST_ID, title: "Work" },
+                ],
                 hasMoreItems: false,
               }),
             },
@@ -131,7 +185,10 @@ describe("bridged Tasks and Contacts calls", () => {
     expect(started.calls[0]?.args).toEqual({});
     expect(started.calls[0]?.authHeader).toBe(`Bearer ${TOKEN}`);
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      items: [{ id: "~default", title: "My Tasks" }],
+      items: [
+        { id: "~default", title: "My Tasks" },
+        { id: REST_LIST_ID, title: "Work" },
+      ],
     });
   });
 
@@ -149,7 +206,7 @@ describe("bridged Tasks and Contacts calls", () => {
             {
               type: "text",
               text: JSON.stringify({
-                tasks: [{ id: "t1", title: "Ship it" }],
+                tasks: [{ id: MCP_TASK_ID, title: "Ship it", parentTaskId: MCP_PARENT_ID }],
                 nextPageToken: "p2",
               }),
             },
@@ -160,17 +217,24 @@ describe("bridged Tasks and Contacts calls", () => {
 
     const result = await call(tasksList, {
       account: "work",
-      tasklistId: "list-1",
+      tasklistId: REST_LIST_ID,
       pageToken: "p1",
     });
 
     expect(started.calls[0]?.name).toBe("list_tasks");
     expect(started.calls[0]?.args).toEqual({
-      filter: { taskListId: "list-1" },
+      filter: { taskListId: MCP_LIST_ID },
       pageToken: "p1",
     });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
-      items: [{ id: "t1", title: "Ship it", status: "needsAction" }],
+      items: [
+        {
+          id: REST_TASK_ID,
+          title: "Ship it",
+          status: "needsAction",
+          parent: REST_PARENT_ID,
+        },
+      ],
       nextPageToken: "p2",
     });
   });

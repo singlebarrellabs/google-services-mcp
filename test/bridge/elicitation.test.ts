@@ -29,6 +29,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../src/auth/manager.js", () => ({ authManager: mocks }));
 
+// The Tasks adapter converts REST ids to the raw ids Google's MCP takes.
+const MCP_TASK_ID = "ElicitTaskRaw001";
+const REST_TASK_ID = Buffer.from(MCP_TASK_ID, "utf8").toString("base64url");
+
 const GATED_TOOL = "google_docs_read";
 
 function gatedAdapter(): BridgedToolAdapter {
@@ -328,7 +332,7 @@ describe("input-required retry", () => {
       call: async () => {
         const result = await host.callTool({
           name: "google_tasks_delete",
-          arguments: { taskId: "t1" },
+          arguments: { taskId: REST_TASK_ID },
         });
         return (result.content as { type: string; text: string }[])[0]?.text ?? "";
       },
@@ -339,7 +343,7 @@ describe("input-required retry", () => {
     const test = await setupRetry({ first: modernPayload });
     try {
       const text = await test.call();
-      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: "t1" });
+      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: REST_TASK_ID });
       expect(test.prompts).toHaveLength(1);
       expect(test.prompts[0]?.message).toBe("Approve the delete?");
       expect(test.mock.calls).toHaveLength(2);
@@ -347,7 +351,7 @@ describe("input-required retry", () => {
       expect(test.mock.calls[1]?.inputResponses).toEqual({
         approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } },
       });
-      expect(test.mock.calls[1]?.args).toEqual({ taskId: "t1" });
+      expect(test.mock.calls[1]?.args).toEqual({ taskId: MCP_TASK_ID });
       // The modern headers and the capabilities Google reads on each request.
       expect(test.mock.calls[0]?.protocolVersion).toBe("2026-07-28");
       expect(test.mock.calls[0]?.method).toBe("tools/call");
@@ -366,7 +370,7 @@ describe("input-required retry", () => {
     const test = await setupRetry({ first: legacyPayload });
     try {
       const text = await test.call();
-      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: "t1" });
+      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: REST_TASK_ID });
       expect(test.prompts).toHaveLength(1);
       const schema = test.prompts[0]?.requestedSchema as {
         properties: {
@@ -742,10 +746,10 @@ describe("approval is per call", () => {
     try {
       const result = await host.callTool({
         name: "google_tasks_delete",
-        arguments: { taskId: "t1" },
+        arguments: { taskId: REST_TASK_ID },
       });
       const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
-      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: "t1" });
+      expect(JSON.parse(text)).toEqual({ status: "deleted", taskId: REST_TASK_ID });
       expect(mock.calls).toHaveLength(1);
     } finally {
       await host.close();
