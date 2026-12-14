@@ -20,8 +20,8 @@ With no flag every tool registers, which is the default.
 
 ## Bridge status
 
-`serve --mode google-mcp` registers only what Google's Model Context Protocol
-(MCP) endpoints can serve equivalently. Each tool has one status:
+`serve --mode google-mcp` registers only what Google's endpoints for the Model
+Context Protocol (MCP) can serve equivalently. Each tool has one status:
 
 - **bridged-read** — registered in `google-mcp` mode; the call goes to Google's
   MCP endpoint instead of the REST API.
@@ -261,8 +261,8 @@ shape, it returns that id unchanged and adds a `warning` field on that item
 and on the result page rather than failing the page; a write whose upstream
 result carries such an id still reports success and adds the same warning.
 Writes refuse an unrecognized id before calling Google, unless that id is
-itself canonical base64url of a 16-character raw id; in that narrow case it is
-decoded and the warning is advisory. Do not pass a flagged id back to a
+canonical base64url that decodes to a 16-character raw id; in that narrow case
+it is decoded and the warning is advisory. Do not pass a flagged id back to a
 bridged Tasks write; use `--mode rest` for it. `google_tasks_create` forwards
 a named task list. Update, complete and delete find the task by id alone, so a
 named task list is rejected rather than silently ignored. Google's

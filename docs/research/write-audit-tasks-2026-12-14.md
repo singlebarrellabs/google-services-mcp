@@ -4,11 +4,10 @@ Method: same as the workspace audit. Each tool ran twice on separate
 throwaway tasks, once through the local Google Tasks REST API service and
 once through the strict `google-mcp` server (Model Context Protocol, MCP,
 against Google's Tasks MCP endpoint, `--mcp-variant v1`), with identical
-arguments. Effects were read back
-over REST and results compared key by key. The delete approval prompt was
-accepted with `ALLOW_ONCE`. Every live task and the disposable task list were
-removed (Google's delete keeps a `deleted: true` record); no live task or
-extra list remains.
+arguments. Effects were read back over REST and results compared key by key.
+The delete approval prompt was accepted with `ALLOW_ONCE`. Every live task and
+the disposable task list were removed (Google's delete keeps a `deleted: true`
+record); no live task or extra list remains.
 
 Account: a personal Google account. Task and list ids differ per run and are
 not compared by value.
