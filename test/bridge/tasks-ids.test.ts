@@ -3,6 +3,7 @@ import {
   isRecognizedTasksId,
   mcpIdToRest,
   restIdToMcp,
+  UNRECOGNIZED_TASK_ID_WARNING,
 } from "../../src/bridge/adapters/tasks-ids.js";
 
 describe("Tasks id conversion", () => {
@@ -61,6 +62,12 @@ describe("Tasks id conversion", () => {
     expect(isRecognizedTasksId("12345678901234567890:0:1")).toBe(false);
     expect(isRecognizedTasksId("not-a-task-id")).toBe(false);
     expect(mcpIdToRest("not-a-task-id")).toBe("not-a-task-id");
+  });
+
+  it("pins the warning wording in full", () => {
+    expect(UNRECOGNIZED_TASK_ID_WARNING).toBe(
+      "Google returned a Tasks id outside the observed raw-id shapes; it is shown unchanged and must not be reused on bridged Tasks writes.",
+    );
   });
 
   it("names the argument in the error", () => {

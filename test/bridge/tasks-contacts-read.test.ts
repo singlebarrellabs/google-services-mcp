@@ -28,6 +28,8 @@ const MCP_PARENT_ID = "ReadParentRaw001";
 const REST_PARENT_ID = Buffer.from(MCP_PARENT_ID, "utf8").toString("base64url");
 const MCP_LIST_ID = "ReadListRaw00001";
 const REST_LIST_ID = Buffer.from(MCP_LIST_ID, "utf8").toString("base64url");
+const UNRECOGNIZED_WARNING =
+  "Google returned a Tasks id outside the observed raw-id shapes; it is shown unchanged and must not be reused on bridged Tasks writes.";
 
 describe("Tasks read adapters", () => {
   it("exports the two read-only Tasks tools bound to their upstream names", () => {
@@ -75,16 +77,23 @@ describe("Tasks read adapters", () => {
     });
   });
 
-  it("leaves unrecognized ids unchanged with a warning instead of failing the page", () => {
+  it("leaves unrecognized ids unchanged with item and page warnings", () => {
     expect(tasksList.mapResult?.({ tasks: [{ id: "not-a-raw-id", title: "Odd" }] }, {})).toEqual({
-      items: [{ id: "not-a-raw-id", title: "Odd", status: "needsAction" }],
-      warning: expect.stringContaining("outside the observed raw-id shapes"),
+      items: [
+        {
+          id: "not-a-raw-id",
+          title: "Odd",
+          status: "needsAction",
+          warning: UNRECOGNIZED_WARNING,
+        },
+      ],
+      warning: UNRECOGNIZED_WARNING,
     });
     expect(
       tasksListLists.mapResult?.({ taskLists: [{ id: "not-a-raw-id", title: "Odd List" }] }, {}),
     ).toEqual({
-      items: [{ id: "not-a-raw-id", title: "Odd List" }],
-      warning: expect.stringContaining("outside the observed raw-id shapes"),
+      items: [{ id: "not-a-raw-id", title: "Odd List", warning: UNRECOGNIZED_WARNING }],
+      warning: UNRECOGNIZED_WARNING,
     });
   });
 

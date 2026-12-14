@@ -23,6 +23,9 @@ const REST_PARENT_ID = Buffer.from(MCP_PARENT_ID, "utf8").toString("base64url");
 const MCP_LIST_ID = "ListRaw000000001";
 const REST_LIST_ID = Buffer.from(MCP_LIST_ID, "utf8").toString("base64url");
 
+const UNRECOGNIZED_WARNING =
+  "Google returned a Tasks id outside the observed raw-id shapes; it is shown unchanged and must not be reused on bridged Tasks writes.";
+
 const TASK = {
   id: MCP_TASK_ID,
   taskListId: MCP_LIST_ID,
@@ -122,7 +125,7 @@ describe("Tasks write adapters", () => {
       id: "unknown-shape",
       title: "Ship it",
       status: "needsAction",
-      warning: expect.stringContaining("outside the observed raw-id shapes"),
+      warning: UNRECOGNIZED_WARNING,
     });
   });
 
@@ -231,7 +234,7 @@ describe("Tasks write dispatch", () => {
     const created = await executeBridgedTool(createTask, { title: "New", account: "acct" }, deps);
     const createdJson = JSON.parse(created.content[0]?.text ?? "");
     expect(createdJson.id).toBe("unknown-shape");
-    expect(createdJson.warning).toMatch(/outside the observed raw-id shapes/);
+    expect(createdJson.warning).toBe(UNRECOGNIZED_WARNING);
 
     const completed = await executeBridgedTool(
       completeTask,
@@ -240,6 +243,6 @@ describe("Tasks write dispatch", () => {
     );
     const completedJson = JSON.parse(completed.content[0]?.text ?? "");
     expect(completedJson.id).toBe("unknown-shape");
-    expect(completedJson.warning).toMatch(/outside the observed raw-id shapes/);
+    expect(completedJson.warning).toBe(UNRECOGNIZED_WARNING);
   });
 });

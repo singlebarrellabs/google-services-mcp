@@ -71,11 +71,17 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
       const items = arrayAt(raw, "taskLists", "list_task_lists").map((list) => {
         const record = recordFrom(list);
         let id = record.id;
+        let flagged = false;
         if (typeof record.id === "string" && record.id !== "~default") {
-          if (!isRecognizedTasksId(record.id)) unrecognized = true;
+          if (!isRecognizedTasksId(record.id)) {
+            unrecognized = true;
+            flagged = true;
+          }
           id = mcpIdToRest(record.id);
         }
-        return compact({ id, title: record.title });
+        const item: Record<string, unknown> = compact({ id, title: record.title });
+        if (flagged) item.warning = UNRECOGNIZED_TASK_ID_WARNING;
+        return item;
       });
       const result: Record<string, unknown> = { items };
       if (unrecognized) result.warning = UNRECOGNIZED_TASK_ID_WARNING;
@@ -126,13 +132,11 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
           typeof taskRecord.parentTaskId === "string" ? taskRecord.parentTaskId : taskRecord.parent;
         const id = typeof taskRecord.id === "string" ? taskRecord.id : undefined;
         const parentId = typeof parent === "string" ? parent : undefined;
-        if (
+        const flagged =
           (id !== undefined && !isRecognizedTasksId(id)) ||
-          (parentId !== undefined && !isRecognizedTasksId(parentId))
-        ) {
-          unrecognized = true;
-        }
-        return compact({
+          (parentId !== undefined && !isRecognizedTasksId(parentId));
+        if (flagged) unrecognized = true;
+        const item: Record<string, unknown> = compact({
           id: id === undefined ? taskRecord.id : mcpIdToRest(id),
           title: taskRecord.title,
           // The local tool reports status; upstream reports a boolean.
@@ -144,6 +148,8 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
           due: taskRecord.due,
           parent: parentId === undefined ? undefined : mcpIdToRest(parentId),
         });
+        if (flagged) item.warning = UNRECOGNIZED_TASK_ID_WARNING;
+        return item;
       });
       const page: Record<string, unknown> = { items };
       // One odd id must not fail the whole page.
