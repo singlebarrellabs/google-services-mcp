@@ -58,6 +58,23 @@ describe("Tasks read adapters", () => {
     expect(tasksList.mapArgs({ account: "work" })).toEqual({});
   });
 
+  it("encodes the parent id from the measured key and the legacy fallback", () => {
+    const confirmed = tasksList.mapResult?.(
+      { tasks: [{ id: MCP_TASK_ID, title: "Sub", parentTaskId: MCP_PARENT_ID }] },
+      {},
+    );
+    expect(confirmed).toEqual({
+      items: [{ id: REST_TASK_ID, title: "Sub", status: "needsAction", parent: REST_PARENT_ID }],
+    });
+    const fallback = tasksList.mapResult?.(
+      { tasks: [{ id: MCP_TASK_ID, title: "Sub", parent: MCP_PARENT_ID }] },
+      {},
+    );
+    expect(fallback).toEqual({
+      items: [{ id: REST_TASK_ID, title: "Sub", status: "needsAction", parent: REST_PARENT_ID }],
+    });
+  });
+
   it("fails closed on deadline filters the upstream list_tasks cannot express", () => {
     expect(() => tasksList.mapArgs({ dueBefore: "2026-12-31T00:00:00Z" })).toThrow(/dueBefore/);
     expect(() => tasksList.mapArgs({ dueAfter: "2026-01-01T00:00:00Z" })).toThrow(/dueAfter/);

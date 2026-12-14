@@ -92,8 +92,9 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
 
       const mapped: Record<string, unknown> = {};
       const tasklistId = optionalString(args, "tasklistId");
-      // Google rejects "@default" here, so map it to its own sentinel and
-      // decode a named REST list id to the raw id upstream expects.
+      // Google rejects "@default" here, so map it to `~default`, the sentinel
+      // upstream uses for the default list, and decode a named REST list id to
+      // the raw id upstream expects.
       if (tasklistId !== undefined) {
         mapped.filter = {
           taskListId:
@@ -111,6 +112,13 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
       const page: Record<string, unknown> = {
         items: arrayAt(raw, "tasks", "list_tasks").map((task) => {
           const taskRecord = recordFrom(task);
+          // Measured 2026-12-14: list_tasks returns the parent as
+          // `parentTaskId` on a subtask and get_task omits it. Convert either
+          // key if a future response uses the shorter name.
+          const parent =
+            typeof taskRecord.parentTaskId === "string"
+              ? taskRecord.parentTaskId
+              : taskRecord.parent;
           return compact({
             id: typeof taskRecord.id === "string" ? mcpIdToRest(taskRecord.id) : taskRecord.id,
             title: taskRecord.title,
@@ -121,10 +129,7 @@ export const TasksReadAdapters: BridgedToolAdapter[] = [
                 ? taskRecord.description
                 : undefined,
             due: taskRecord.due,
-            parent:
-              typeof taskRecord.parentTaskId === "string"
-                ? mcpIdToRest(taskRecord.parentTaskId)
-                : taskRecord.parent,
+            parent: typeof parent === "string" ? mcpIdToRest(parent) : undefined,
           });
         }),
       };

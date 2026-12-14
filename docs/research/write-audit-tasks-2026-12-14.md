@@ -4,25 +4,37 @@ Method: same as the workspace audit. Each tool ran twice on separate
 throwaway tasks, once through the REST service and once through the strict
 `google-mcp` server (`--mcp-variant v1`), with identical arguments. Effects
 were read back over REST and results compared key by key. The delete approval
-prompt was accepted with `ALLOW_ONCE`. Every task and the disposable task list
-were removed; leftovers: 0.
+prompt was accepted with `ALLOW_ONCE`. Every live task and the disposable task
+list were removed (Google's delete keeps a `deleted: true` record); no live
+task or extra list remains.
 
 Account: a personal Google account. Task and list ids differ per run and are
 not compared by value.
 
 ## Finding: Task ids use different encodings
 
-Google's MCP Tasks schema states that task ids are not interchangeable with the
-REST API's. The MCP endpoint returns the raw id, while the REST API returns the
-same value as unpadded base64url: REST `QU5kMkZzams0ZWwtclU3Tw` decodes to MCP
-`ANd2Fsjk4el-rU7O`, and the round trip is exact. Named task list ids follow
-the same rule, and `list_task_lists` returns `~default` for the default list.
+An unauthenticated `tools/list` against <https://tasksmcp.googleapis.com/mcp/v1>
+on 2026-12-14 describes the Task `id` field as: "Task IDs are not
+interchangeable with those of the Google Tasks REST API." The MCP endpoint
+returns the raw id, while the REST API returns the same value as unpadded
+base64url: REST `QU5kMkZzams0ZWwtclU3Tw` decodes to MCP `ANd2Fsjk4el-rU7O`, and
+the round trip is exact. Raw task and named-list ids are 16 base64url
+characters and their REST encoding is 22. Named task list ids follow the same
+rule, and `list_task_lists` returns `~default` for the default list.
 
 Before the fix the bridge passed REST ids to Google unchanged: `create` stored
 the task but returned an id the REST tools could not use, and `update`,
 `complete` and `delete` failed to find any task created before the call. The
 read adapters now return REST-format ids and decode `tasklistId` on the way in;
 the write adapters decode `taskId` and `tasklistId` and encode returned ids.
+The conversion accepts only a canonical 22-character base64url value whose
+decoded form is a 16-character raw id, so a raw id passed by mistake fails
+closed instead of being re-decoded. Use `@default` or `~default` for the
+default list.
+
+A live parent check on a throwaway subtask confirmed that MCP `list_tasks`
+returns `parentTaskId` (raw) and `get_task` omits it; the bridged list output
+matched REST `google_tasks_list`'s REST-encoded `parent` id.
 
 ## Results
 

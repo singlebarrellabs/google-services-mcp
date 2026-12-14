@@ -89,6 +89,7 @@ describe("Tasks write adapters", () => {
       /google_tasks_complete/,
     );
     expect(() => updateTask.mapArgs({ taskId: REST_TASK_ID })).toThrow(/Nothing to update/);
+    // A raw 16-character id fails the REST-id shape check, not an upstream call.
     expect(() => updateTask.mapArgs({ taskId: MCP_TASK_ID, title: "x" })).toThrow(/REST id/);
   });
 

@@ -21,8 +21,10 @@
 //   id, taskListId, title, description, completed, link, lastModified, deleted
 // The local write tools return a summary, so only id, title, status and parent
 // are carried over. Task and list ids cross the REST/MCP boundary through
-// `tasks-ids.ts`: Google's MCP schema states they are not interchangeable with
-// the REST ids the local tools use.
+// `tasks-ids.ts`; Google's MCP `tools/list` against
+// https://tasksmcp.googleapis.com/mcp/v1 on 2026-12-14 describes the Task `id`
+// field as "Task IDs are not interchangeable with those of the Google Tasks
+// REST API."
 //
 // Value-level audit 2026-12-14: with the id conversion, create and update
 // matched REST effect and result values for the supported arguments. Complete
