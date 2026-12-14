@@ -20,8 +20,8 @@ With no flag every tool registers, which is the default.
 
 ## Bridge status
 
-`serve --mode google-mcp` registers only what Google's MCP endpoints can serve
-equivalently. Each tool has one status:
+`serve --mode google-mcp` registers only what Google's Model Context Protocol
+(MCP) endpoints can serve equivalently. Each tool has one status:
 
 - **bridged-read** — registered in `google-mcp` mode; the call goes to Google's
   MCP endpoint instead of the REST API.
@@ -256,20 +256,19 @@ bridged Tasks tool works with REST tools and an id from a REST tool works with
 bridged Tasks tools. One default-list task id in a live sample used a
 `digits:digits:digits` shape; it is returned unchanged with a `warning` field
 and refused on writes, so use `--mode rest` for that task. Use `@default` or
-`~default` for the default list. A write refuses any other unconverted id
-before calling Google. If a read receives an id in an unrecognized shape, it
-returns that id unchanged and adds a `warning` field on that item and on the
-result page rather than failing the page; a write whose upstream result
-carries such an id still reports success and adds the same warning. A flagged
-id is not refused on writes: the warning is advisory, and a flagged id that
-happens to match the 22-character REST form is decoded. Do not pass a flagged
-id back to a bridged Tasks write; use `--mode rest` for it.
-`google_tasks_create` forwards a named task list. Update, complete and delete
-find the task by id alone, so a named task list is rejected rather than
-silently ignored. Google's `complete_task` marks the task hidden, so
-`google_tasks_list` omits it where a REST-completed task stays listed. All
-four Tasks writes stay `partial` and on REST in `auto` (audit:
-`docs/research/write-audit-tasks-2026-12-14.md`).
+`~default` for the default list. If a read receives an id in an unrecognized
+shape, it returns that id unchanged and adds a `warning` field on that item
+and on the result page rather than failing the page; a write whose upstream
+result carries such an id still reports success and adds the same warning.
+Writes refuse an unrecognized id before calling Google, unless that id is
+itself canonical base64url of a 16-character raw id; in that narrow case it is
+decoded and the warning is advisory. Do not pass a flagged id back to a
+bridged Tasks write; use `--mode rest` for it. `google_tasks_create` forwards
+a named task list. Update, complete and delete find the task by id alone, so a
+named task list is rejected rather than silently ignored. Google's
+`complete_task` marks the task hidden, so `google_tasks_list` omits it where a
+REST-completed task stays listed. All four Tasks writes stay `partial` and on
+REST in `auto` (audit: `docs/research/write-audit-tasks-2026-12-14.md`).
 
 The Gmail writes refuse local attachments, Drive file ids, `from`, `replyTo`,
 and a `threadId` on a draft update (upstream has no field for them). They also
