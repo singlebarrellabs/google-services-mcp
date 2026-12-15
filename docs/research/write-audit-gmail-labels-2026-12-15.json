@@ -1,0 +1,179 @@
+{
+  "date": "2026-12-15",
+  "variants": {
+    "v1": {
+      "cases": [
+        {
+          "case": "create minimal",
+          "keysEqual": true,
+          "valuesEqualNormalized": true,
+          "resultIdReadable": true,
+          "restReadback": {
+            "type": "user",
+            "messageListVisibility": "show",
+            "labelListVisibility": "labelShow"
+          },
+          "bridgeReadback": {
+            "type": "user",
+            "messageListVisibility": "show",
+            "labelListVisibility": "labelShow"
+          }
+        },
+        {
+          "case": "create full",
+          "keysEqual": true,
+          "valuesEqualNormalized": true,
+          "resultIdReadable": true,
+          "restReadback": {
+            "type": "user",
+            "messageListVisibility": "hide",
+            "labelListVisibility": "labelShowIfUnread"
+          },
+          "bridgeReadback": {
+            "type": "user",
+            "messageListVisibility": "hide",
+            "labelListVisibility": "labelShowIfUnread"
+          }
+        },
+        {
+          "case": "update name only",
+          "keysEqual": true,
+          "valuesEqualNormalized": true,
+          "resultIdReadable": true,
+          "restReadback": {
+            "type": "user",
+            "messageListVisibility": "show",
+            "labelListVisibility": "labelShow"
+          },
+          "bridgeReadback": {
+            "type": "user",
+            "messageListVisibility": "show",
+            "labelListVisibility": "labelShow"
+          }
+        },
+        {
+          "case": "update visibilities",
+          "keysEqual": true,
+          "valuesEqualNormalized": true,
+          "resultIdReadable": true,
+          "restReadback": {
+            "type": "user",
+            "messageListVisibility": "hide",
+            "labelListVisibility": "labelHide"
+          },
+          "bridgeReadback": {
+            "type": "user",
+            "messageListVisibility": "hide",
+            "labelListVisibility": "labelHide"
+          }
+        }
+      ],
+      "filterRefusals": [
+        {
+          "name": "negatedQuery",
+          "isError": true,
+          "namesRest": true
+        },
+        {
+          "name": "excludeChats",
+          "isError": true,
+          "namesRest": true
+        },
+        {
+          "name": "forward",
+          "isError": true,
+          "namesRest": true
+        }
+      ],
+      "leftoverLabels": 0,
+      "leftoverFiltersWithTag": 0
+    },
+    "v1self": {
+      "cases": [
+        {
+          "case": "create minimal",
+          "keysEqual": true,
+          "valuesEqualNormalized": true,
+          "resultIdReadable": true,
+          "restReadback": {
+            "type": "user",
+            "messageListVisibility": "show",
+            "labelListVisibility": "labelShow"
+          },
+          "bridgeReadback": {
+            "type": "user",
+            "messageListVisibility": "show",
+            "labelListVisibility": "labelShow"
+          }
+        },
+        {
+          "case": "create full",
+          "keysEqual": true,
+          "valuesEqualNormalized": true,
+          "resultIdReadable": true,
+          "restReadback": {
+            "type": "user",
+            "messageListVisibility": "hide",
+            "labelListVisibility": "labelShowIfUnread"
+          },
+          "bridgeReadback": {
+            "type": "user",
+            "messageListVisibility": "hide",
+            "labelListVisibility": "labelShowIfUnread"
+          }
+        },
+        {
+          "case": "update name only",
+          "keysEqual": true,
+          "valuesEqualNormalized": true,
+          "resultIdReadable": true,
+          "restReadback": {
+            "type": "user",
+            "messageListVisibility": "show",
+            "labelListVisibility": "labelShow"
+          },
+          "bridgeReadback": {
+            "type": "user",
+            "messageListVisibility": "show",
+            "labelListVisibility": "labelShow"
+          }
+        },
+        {
+          "case": "update visibilities",
+          "keysEqual": true,
+          "valuesEqualNormalized": true,
+          "resultIdReadable": true,
+          "restReadback": {
+            "type": "user",
+            "messageListVisibility": "hide",
+            "labelListVisibility": "labelHide"
+          },
+          "bridgeReadback": {
+            "type": "user",
+            "messageListVisibility": "hide",
+            "labelListVisibility": "labelHide"
+          }
+        }
+      ],
+      "filterRefusals": [
+        {
+          "name": "negatedQuery",
+          "isError": true,
+          "namesRest": true
+        },
+        {
+          "name": "excludeChats",
+          "isError": true,
+          "namesRest": true
+        },
+        {
+          "name": "forward",
+          "isError": true,
+          "namesRest": true
+        }
+      ],
+      "leftoverLabels": 0,
+      "leftoverFiltersWithTag": 0
+    }
+  }
+}

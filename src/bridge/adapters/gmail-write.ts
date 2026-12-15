@@ -34,8 +34,9 @@
 // Value-level audit 2026-12-15: `google_gmail_labels_create` and
 // `google_gmail_labels_update` matched REST effect and result values once
 // upstream visibility spellings were mapped back to the REST casing, so both
-// route in `auto` (checked on `v1` and default `v1self`). Draft creation and update matched for supported arguments
-// but keep their attachment and header refusals. Send, reply and draft send
+// route in `auto` (checked on `v1` and default `v1self`). Draft creation and
+// update matched for supported arguments but keep their attachment and header
+// refusals. Send, reply and draft send
 // omit REST's `labelIds`; trash and untrash omit `threadId` and `labelIds`;
 // modify omits `threadId`. Filter creation persists `criteria.excludeChats:
 // true` where REST omits it, and the upstream tool has no `negatedQuery`,

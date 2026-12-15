@@ -51,8 +51,12 @@ Label create and update were rechecked on both `v1` and default `v1self`:
 | update name only | matched REST | `show`, `labelShow` |
 | update hide, `labelHide` | matched REST | `hide`, `labelHide` |
 
-The filter refusals for `negatedQuery`, `excludeChats` and `forward` are
-asserted by the adapter tests, which call `mapArgs` before any upstream call.
+The readback summary for both variants is
+`docs/research/write-audit-gmail-labels-2026-12-15.json`. `exact` covers the
+upstream visibility spellings in that scheme; an unrecognized spelling is
+omitted from the result rather than passed through. The filter refusals throw
+in `mapArgs`, which `executeBridgedTool` runs before the upstream call; the
+adapter tests cover each refusal.
 
 ## Consequence
 

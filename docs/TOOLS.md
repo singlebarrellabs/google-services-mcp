@@ -284,13 +284,14 @@ the reply has no thread field to carry it.
 The Gmail writes were audited against REST on 2026-12-15. The label create and
 update tools matched effect and result values after upstream visibility
 spellings were mapped back to the REST casing, so both are `exact` and route
-in `auto`. Draft create and update matched for supported arguments but keep
+in `auto`; an unrecognized upstream visibility spelling is omitted from the
+result. Draft create and update matched for supported arguments but keep
 their attachment and header refusals. Send, reply, and draft send omit REST's
 `labelIds`; trash and untrash omit `threadId` and `labelIds`; modify omits
 `threadId`. Filter creation stays `partial` because the upstream tool stores
 `criteria.excludeChats: true` where REST omits it, and it has no
 `criteria.negatedQuery`, `criteria.excludeChats` or `action.forward` field, so
-those arguments are now refused with `--mode rest`. The record is
+the bridge now refuses those arguments; use `--mode rest`. The record is
 `docs/research/write-audit-gmail-2026-12-15.md`.
 
 ## Paginated lists
