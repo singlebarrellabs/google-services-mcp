@@ -709,8 +709,14 @@ Create a Gmail filter with match criteria and an action.
 
 | arg | type | notes |
 | --- | --- | --- |
-| `criteria` | object | optional. `from`, `to`, `subject`, `query`, `hasAttachment`. |
+| `criteria` | object | opt. fields listed below. |
 | `action` | object | opt. `addLabelIds`, `removeLabelIds`, `forward`. |
+
+`criteria` fields: `from`, `to`, `subject`, `query`, `negatedQuery`,
+`hasAttachment`, `excludeChats`. Under `--mode google-mcp`,
+`criteria.negatedQuery`, `criteria.excludeChats` and `action.forward` are
+refused because the upstream tool has no field for them; use `--mode rest`
+(in `auto` this tool stays on REST).
 
 ### `google_gmail_filters_delete`
 

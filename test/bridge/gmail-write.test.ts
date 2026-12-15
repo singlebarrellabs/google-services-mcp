@@ -234,6 +234,17 @@ describe("Gmail write adapters", () => {
         {},
       ),
     ).toEqual({ id: "Label_1", name: "Renamed", labelListVisibility: "labelShowIfUnread" });
+    expect(
+      labelsCreate.mapResult?.(
+        {
+          labelId: "Label_1",
+          name: "Projects",
+          messageListVisibility: "SHOW_IF_UNREAD",
+          labelListVisibility: "LABEL_SHOW",
+        },
+        {},
+      ),
+    ).toEqual({ id: "Label_1", name: "Projects", labelListVisibility: "labelShow" });
   });
 
   it("requires filter criteria and action", () => {

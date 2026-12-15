@@ -2,12 +2,13 @@
 
 Method: each tool ran twice on separate throwaway objects, once through the
 REST service and once through the strict `google-mcp` server (`--mcp-variant
-v1`), with identical arguments. Outgoing test messages went only to the
-signed-in account. Effects were read back over REST and results compared key
-by key. Drafts, labels and filters were deleted; test messages were moved to
-Trash because the account grant lacks the permanent-delete scope for
-`messages.delete`. The account is a personal Google account; ids and the
-address are not compared by value.
+v1`), with identical arguments. Label create and update were then rerun on
+the default `--mcp-variant v1self` with the same cases. Outgoing test messages
+went only to the signed-in account. Effects were read back over REST and
+results compared key by key. Drafts, labels and filters were deleted. 16 test
+messages remain in Trash; the account grant lacks the permanent-delete scope
+for `messages.delete`, so they could not be removed permanently. The account
+is a personal Google account; ids and the address are not compared by value.
 
 ## Results
 
@@ -26,9 +27,9 @@ address are not compared by value.
 - `google_gmail_labels_create`: effect and persisted label matched; result
   keys matched and values matched after mapping upstream `SHOW`/`HIDE`/
   `LABEL_*` spellings back to the REST camelCase forms. Now `exact`, routes in
-  `auto`.
+  `auto` (checked on `v1` and default `v1self`).
 - `google_gmail_labels_update`: same outcome as create; now `exact`, routes in
-  `auto`.
+  `auto` (checked on `v1` and default `v1self`).
 - `google_gmail_filters_create`: result keys and values matched, but the
   upstream-created filter persisted `criteria.excludeChats: true` where the
   REST-created one omitted it. The upstream tool has no `criteria.negatedQuery`,
@@ -41,10 +42,17 @@ address are not compared by value.
 - `google_gmail_modify`: effect matched (added and removed labels). Result
   omits `threadId`. Stays `partial`.
 
-Label create and update were rechecked across minimal and explicit visibility
-arguments and visibility-only updates; result keys, normalized values and
-readbacks matched in each case. The filter refusals for `negatedQuery`,
-`excludeChats` and `forward` were verified to throw before any upstream call.
+Label create and update were rechecked on both `v1` and default `v1self`:
+
+| case | result keys and values | REST readback |
+| --- | --- | --- |
+| create minimal | matched REST | `show`, `labelShow` |
+| create hide, `labelShowIfUnread` | matched REST | `hide`, `labelShowIfUnread` |
+| update name only | matched REST | `show`, `labelShow` |
+| update hide, `labelHide` | matched REST | `hide`, `labelHide` |
+
+The filter refusals for `negatedQuery`, `excludeChats` and `forward` are
+asserted by the adapter tests, which call `mapArgs` before any upstream call.
 
 ## Consequence
 

@@ -34,7 +34,7 @@
 // Value-level audit 2026-12-15: `google_gmail_labels_create` and
 // `google_gmail_labels_update` matched REST effect and result values once
 // upstream visibility spellings were mapped back to the REST casing, so both
-// route in `auto`. Draft creation and update matched for supported arguments
+// route in `auto` (checked on `v1` and default `v1self`). Draft creation and update matched for supported arguments
 // but keep their attachment and header refusals. Send, reply and draft send
 // omit REST's `labelIds`; trash and untrash omit `threadId` and `labelIds`;
 // modify omits `threadId`. Filter creation persists `criteria.excludeChats:
@@ -146,7 +146,9 @@ function restLabelVisibility(value: unknown): string | undefined {
   if (normalized === "LABEL_SHOW") return "labelShow";
   if (normalized === "LABEL_HIDE") return "labelHide";
   if (normalized === "LABEL_SHOW_IF_UNREAD") return "labelShowIfUnread";
-  return value;
+  // Drop an unknown spelling rather than leaking the upstream casing into an
+  // exact result.
+  return undefined;
 }
 
 function labelSummary(raw: unknown): Record<string, unknown> {
