@@ -54,8 +54,10 @@ them, and the call needs no confirmation the client cannot render. Three of the
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
 different id, or asks for form elicitation. Of the twenty-nine bridged writes,
-twenty-eight are partial and stay on REST in `auto` until a value-level audit
-passes; `google_sheets_batch_update` passed its audit and routes.
+twenty-six are partial and stay on REST in `auto` until a value-level audit
+passes; `google_sheets_batch_update` and the two Gmail label writes
+(`google_gmail_labels_create`, `google_gmail_labels_update`) passed their
+audits and route.
 `planned-write` and `rest-only` tools also stay on REST, and `local` tools run
 in-process.
 
@@ -278,6 +280,18 @@ not forward its required `threadId`: the upstream `reply` tool addresses the
 message by `messageId` and has no thread argument. An empty `threadId` is
 refused; a non-empty one that names a different thread is not checked, because
 the reply has no thread field to carry it.
+
+The Gmail writes were audited against REST on 2026-12-15. The label create and
+update tools matched effect and result values after upstream visibility
+spellings were mapped back to the REST casing, so both are `exact` and route
+in `auto`. Draft create and update matched for supported arguments but keep
+their attachment and header refusals. Send, reply, and draft send omit REST's
+`labelIds`; trash and untrash omit `threadId` and `labelIds`; modify omits
+`threadId`. Filter creation stays `partial` because the upstream tool stores
+`criteria.excludeChats: true` where REST omits it, and it has no
+`criteria.negatedQuery`, `criteria.excludeChats` or `action.forward` field, so
+those arguments are now refused with `--mode rest`. The record is
+`docs/research/write-audit-gmail-2026-12-15.md`.
 
 ## Paginated lists
 
