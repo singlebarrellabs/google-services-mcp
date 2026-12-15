@@ -86,7 +86,8 @@
         }
       ],
       "leftoverLabels": 0,
-      "leftoverFiltersWithTag": 0
+      "leftoverFiltersWithTag": 0,
+      "elicitationPrompts": 0
     },
     "v1self": {
       "cases": [
@@ -173,7 +174,8 @@
         }
       ],
       "leftoverLabels": 0,
-      "leftoverFiltersWithTag": 0
+      "leftoverFiltersWithTag": 0,
+      "elicitationPrompts": 0
     }
   }
 }

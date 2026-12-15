@@ -51,7 +51,8 @@ Label create and update were rechecked on both `v1` and default `v1self`:
 | update name only | matched REST | `show`, `labelShow` |
 | update hide, `labelHide` | matched REST | `hide`, `labelHide` |
 
-The readback summary for both variants is
+No elicitation prompt was shown for the label calls on either variant. The
+readback summary for both variants is
 `docs/research/write-audit-gmail-labels-2026-12-15.json`. `exact` covers the
 upstream visibility spellings in that scheme; an unrecognized spelling is
 omitted from the result rather than passed through. The filter refusals throw
