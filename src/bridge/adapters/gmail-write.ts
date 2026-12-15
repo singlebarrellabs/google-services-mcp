@@ -36,11 +36,11 @@
 // upstream visibility spellings were mapped back to the REST casing, so both
 // route in `auto` (checked on `v1` and default `v1self`). Draft creation and
 // update matched for supported arguments but keep their attachment and header
-// refusals. Send, reply and draft send
-// omit REST's `labelIds`; trash and untrash omit `threadId` and `labelIds`;
-// modify omits `threadId`. Filter creation persists `criteria.excludeChats:
-// true` where REST omits it, and the upstream tool has no `negatedQuery`,
-// `excludeChats` or `forward` field, which now fail closed.
+// refusals. Send, reply and draft send omit REST's `labelIds`; trash and
+// untrash omit `threadId` and `labelIds`; modify omits `threadId`. Filter
+// creation persists `criteria.excludeChats: true` where REST omits it, and
+// the upstream tool has no `negatedQuery`, `excludeChats` or `forward` field,
+// which now fail closed.
 
 import { plainTextToHtml, splitAddressList } from "../../services/gmail.js";
 import type { BridgedToolAdapter } from "../adapter.js";

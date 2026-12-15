@@ -291,7 +291,8 @@ their attachment and header refusals. Send, reply, and draft send omit REST's
 `threadId`. Filter creation stays `partial` because the upstream tool stores
 `criteria.excludeChats: true` where REST omits it, and it has no
 `criteria.negatedQuery`, `criteria.excludeChats` or `action.forward` field, so
-the bridge now refuses those arguments; use `--mode rest`. The record is
+under `--mode google-mcp` the bridge refuses those arguments; use
+`--mode rest` (in `auto` this tool stays on REST). The record is
 `docs/research/write-audit-gmail-2026-12-15.md`.
 
 ## Paginated lists
