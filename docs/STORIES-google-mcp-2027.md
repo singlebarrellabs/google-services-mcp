@@ -847,8 +847,13 @@ keys, so they stay `partial` (record:
 the bridge now converts between REST and MCP task and list ids, and
 `complete_task` was found to hide the task from `google_tasks_list`, so all
 four Tasks writes stay `partial` (record:
-`docs/research/write-audit-tasks-2026-12-14.md`). Drive reads and writes landed
-the same day; the Docs and Slides batch tools remain partial.
+`docs/research/write-audit-tasks-2026-12-14.md`). A Gmail audit ran on
+2026-12-15: label create and update matched REST after visibility casing was
+normalized and now route in `auto`; the other nine Gmail writes stay `partial`
+for missing result keys, refused arguments, or the filter `excludeChats`
+difference (record: `docs/research/write-audit-gmail-2026-12-15.md`). Drive
+reads and writes landed the same day; the Docs and Slides batch tools remain
+partial.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
 

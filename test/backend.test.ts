@@ -73,6 +73,8 @@ describe("backendFor", () => {
       "google_drive_download",
       "google_drive_get",
       "google_drive_list_permissions",
+      "google_gmail_labels_create",
+      "google_gmail_labels_update",
       "google_sheets_batch_update",
     ]);
   });

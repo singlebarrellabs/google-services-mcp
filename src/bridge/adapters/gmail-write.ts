@@ -30,6 +30,17 @@
 // `send_message`, `reply`, `trash_message`, `untrash_message` and
 // `update_message_labels` return a message-shaped result; the normalizer
 // accepts `id` or `messageId`.
+//
+// Value-level audit 2026-12-15: `google_gmail_labels_create` and
+// `google_gmail_labels_update` matched REST effect and result values once
+// upstream visibility spellings were mapped back to the REST casing, so both
+// route in `auto` (checked on `v1` and default `v1self`). Draft creation and
+// update matched for supported arguments but keep their attachment and header
+// refusals. Send, reply and draft send omit REST's `labelIds`; trash and
+// untrash omit `threadId` and `labelIds`; modify omits `threadId`. Filter
+// creation persists `criteria.excludeChats: true` where REST omits it, and
+// the upstream tool has no `negatedQuery`, `excludeChats` or `forward` field,
+// which now fail closed.
 
 import { plainTextToHtml, splitAddressList } from "../../services/gmail.js";
 import type { BridgedToolAdapter } from "../adapter.js";
@@ -127,14 +138,28 @@ function messageSummary(raw: unknown, args: Record<string, unknown>): Record<str
   });
 }
 
+/** Upstream label results use caps; the REST tool returns the camelCase forms. */
+function restLabelVisibility(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
+  const normalized = value.toUpperCase();
+  if (normalized === "SHOW") return "show";
+  if (normalized === "HIDE") return "hide";
+  if (normalized === "LABEL_SHOW") return "labelShow";
+  if (normalized === "LABEL_HIDE") return "labelHide";
+  if (normalized === "LABEL_SHOW_IF_UNREAD") return "labelShowIfUnread";
+  // Drop an unknown spelling rather than leaking the upstream casing into an
+  // exact result.
+  return undefined;
+}
+
 function labelSummary(raw: unknown): Record<string, unknown> {
   const record = recordFrom(raw);
   const label = record.label === undefined ? record : recordFrom(record.label);
   return compact({
     id: label.labelId ?? label.id,
     name: label.name,
-    messageListVisibility: label.messageListVisibility,
-    labelListVisibility: label.labelListVisibility,
+    messageListVisibility: restLabelVisibility(label.messageListVisibility),
+    labelListVisibility: restLabelVisibility(label.labelListVisibility),
   });
 }
 
@@ -308,7 +333,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "create_label",
     readOnly: false,
-    parity: "partial",
+    parity: "exact",
     mapArgs: (args) => {
       const mapped: Record<string, unknown> = { displayName: args.name };
       const messageListVisibility = labelVisibility(args.messageListVisibility, "message");
@@ -326,7 +351,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "update_label",
     readOnly: false,
-    parity: "partial",
+    parity: "exact",
     mapArgs: (args) => {
       const mapped: Record<string, unknown> = { labelId: args.id };
       const name = optionalString(args, "name");
@@ -360,6 +385,22 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       }
       if (args.action === undefined || args.action === null) {
         throw new Error("create_filter needs action.");
+      }
+      const criteria = recordFrom(args.criteria);
+      for (const key of ["negatedQuery", "excludeChats"] as const) {
+        if (criteria[key] !== undefined) {
+          throw new Error(
+            `Google's create_filter has no criteria.${key} field, so the filter cannot be honored. ` +
+              `Remove ${key}, or use --mode rest.`,
+          );
+        }
+      }
+      const action = recordFrom(args.action);
+      if (action.forward !== undefined) {
+        throw new Error(
+          "Google's create_filter has no action.forward field, so the filter cannot be honored. " +
+            "Remove forward, or use --mode rest.",
+        );
       }
       return { criteria: args.criteria, action: args.action };
     },

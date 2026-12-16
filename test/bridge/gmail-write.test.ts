@@ -44,9 +44,17 @@ describe("Gmail write adapters", () => {
       ["google_gmail_untrash", "untrash_message"],
       ["google_gmail_modify", "update_message_labels"],
     ]);
-    expect(GmailWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial")).toBe(
-      true,
-    );
+    expect(GmailWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
+    expect(
+      GmailWriteAdapters.filter((entry) => entry.parity === "exact").map(
+        (entry) => entry.localName,
+      ),
+    ).toEqual(["google_gmail_labels_create", "google_gmail_labels_update"]);
+    expect(
+      GmailWriteAdapters.filter((entry) => entry.parity !== "exact").every(
+        (entry) => entry.parity === "partial",
+      ),
+    ).toBe(true);
     for (const entry of [send, reply, draftsSend]) {
       expect(entry.v1Only, entry.localName).toBe(true);
     }
@@ -211,9 +219,32 @@ describe("Gmail write adapters", () => {
     ).toEqual({
       id: "Label_1",
       name: "Projects",
-      messageListVisibility: "SHOW",
-      labelListVisibility: "LABEL_SHOW",
+      messageListVisibility: "show",
+      labelListVisibility: "labelShow",
     });
+    expect(
+      labelsUpdate.mapResult?.(
+        { labelId: "Label_1", name: "Renamed", labelListVisibility: "LABEL_HIDE" },
+        {},
+      ),
+    ).toEqual({ id: "Label_1", name: "Renamed", labelListVisibility: "labelHide" });
+    expect(
+      labelsUpdate.mapResult?.(
+        { labelId: "Label_1", name: "Renamed", labelListVisibility: "LABEL_SHOW_IF_UNREAD" },
+        {},
+      ),
+    ).toEqual({ id: "Label_1", name: "Renamed", labelListVisibility: "labelShowIfUnread" });
+    expect(
+      labelsCreate.mapResult?.(
+        {
+          labelId: "Label_1",
+          name: "Projects",
+          messageListVisibility: "SHOW_IF_UNREAD",
+          labelListVisibility: "LABEL_SHOW",
+        },
+        {},
+      ),
+    ).toEqual({ id: "Label_1", name: "Projects", labelListVisibility: "labelShow" });
   });
 
   it("requires filter criteria and action", () => {
@@ -225,6 +256,24 @@ describe("Gmail write adapters", () => {
     ).toEqual({ criteria: { subject: "invoice" }, action: { removeLabelIds: ["INBOX"] } });
     expect(() => filtersCreate.mapArgs({ action: {} })).toThrow(/criteria/);
     expect(() => filtersCreate.mapArgs({ criteria: {} })).toThrow(/action/);
+    expect(() =>
+      filtersCreate.mapArgs({
+        criteria: { query: "invoice", negatedQuery: "draft" },
+        action: { removeLabelIds: ["UNREAD"] },
+      }),
+    ).toThrow(/negatedQuery.*--mode rest/);
+    expect(() =>
+      filtersCreate.mapArgs({
+        criteria: { query: "invoice", excludeChats: true },
+        action: { removeLabelIds: ["UNREAD"] },
+      }),
+    ).toThrow(/excludeChats.*--mode rest/);
+    expect(() =>
+      filtersCreate.mapArgs({
+        criteria: { query: "invoice" },
+        action: { forward: "a@example.com" },
+      }),
+    ).toThrow(/forward.*--mode rest/);
   });
 
   it("maps message ids and refuses TRASH/SPAM label changes", () => {
@@ -309,8 +358,8 @@ describe("Gmail write dispatch", () => {
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       id: "Label_1",
       name: "Projects",
-      messageListVisibility: "SHOW",
-      labelListVisibility: "LABEL_SHOW",
+      messageListVisibility: "show",
+      labelListVisibility: "labelShow",
     });
   });
 });
