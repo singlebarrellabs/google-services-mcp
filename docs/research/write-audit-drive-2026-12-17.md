@@ -37,9 +37,9 @@ and `v1self` are the two upstream tool sets selected by `--mcp-variant`;
   downloads matched REST bytes. Native files have no downloadable bytes without
   an export type, so download was skipped for them. Google reports `size` as `1`
   or `1024` for a Google-native file, and the value differed between the REST
-  and bridge files in this run: all four native readbacks differed, while all
-  creation results matched. Native `size` is excluded from the parity comparison
-  (`compared-excluding-size` in the JSON). An empty non-Google-native upload
+  and bridge files in this run: the three native upload readbacks differed,
+  while all creation results matched. Native `size` is excluded from the parity
+  comparison (`compared-excluding-size` in the JSON). An empty non-Google-native upload
   (no content, or `content: ""`) creates a 0-byte file through REST while
   upstream rejects empty files for other types; the adapter now refuses before
   the call, naming `--mode rest`.

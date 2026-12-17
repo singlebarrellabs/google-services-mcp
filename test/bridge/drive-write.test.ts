@@ -131,6 +131,20 @@ describe("Drive write adapters", () => {
     });
   });
 
+  it("refuses a non-string parentFolderId instead of dropping it", () => {
+    expect(() =>
+      upload.mapArgs({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        content: "hello",
+        parentFolderId: 5,
+      }),
+    ).toThrow(/parentFolderId as a string/);
+    expect(() => createFolder.mapArgs({ name: "Folder", parentFolderId: 5 })).toThrow(
+      /parentFolderId as a string/,
+    );
+  });
+
   it("creates a blank Google-native file when content is omitted", () => {
     expect(
       upload.mapArgs({

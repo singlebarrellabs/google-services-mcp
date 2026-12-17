@@ -69,6 +69,12 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args) => {
       rejectLocalPath(args);
+      if (args.parentFolderId !== undefined && typeof args.parentFolderId !== "string") {
+        throw new Error(
+          "Google's Drive MCP takes parentFolderId as a string. Use --mode rest for other " +
+            "values.",
+        );
+      }
       const isNativeMime =
         typeof args.mimeType === "string" &&
         args.mimeType.trim().toLowerCase().startsWith("application/vnd.google-apps.");
@@ -200,13 +206,21 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     googleTool: "create_file",
     readOnly: false,
     parity: "exact",
-    mapArgs: (args) => ({
-      title: args.name,
-      mimeType: "application/vnd.google-apps.folder",
-      ...(typeof args.parentFolderId === "string" && args.parentFolderId.length > 0
-        ? { parentId: args.parentFolderId }
-        : {}),
-    }),
+    mapArgs: (args) => {
+      if (args.parentFolderId !== undefined && typeof args.parentFolderId !== "string") {
+        throw new Error(
+          "Google's Drive MCP takes parentFolderId as a string. Use --mode rest for other " +
+            "values.",
+        );
+      }
+      return {
+        title: args.name,
+        mimeType: "application/vnd.google-apps.folder",
+        ...(args.parentFolderId !== undefined && args.parentFolderId.length > 0
+          ? { parentId: args.parentFolderId }
+          : {}),
+      };
+    },
     mapResult: (raw) => driveFile(raw),
   },
 ];
