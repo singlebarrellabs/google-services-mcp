@@ -228,8 +228,9 @@ The Calendar writes were audited against REST on 2026-12-16. Create timed full
 arguments matched result keys and values on `v1` and `v1self`, and the full
 update-fields case matched on `v1`, after mapping upstream `availability` to
 REST `transparency` and the upstream link host to the REST host; readbacks
-matched for timed, all-day, recurring, range and reminder updates. `google_calendar_delete_event` matched result and
-effect (status `cancelled` on readback) and is `exact`; `auto` routes it on
+matched for timed, all-day, recurring, range and reminder updates.
+`google_calendar_delete_event` matched result and effect (status `cancelled` on
+readback) and is `exact`; `auto` routes it on
 `v1` only. Create and update stay `partial` because results omit `reminders`
 for calendar default reminders; create also drops a self-only attendee list,
 marks the organizer accepted when it adds it, and in one case added a Meet
