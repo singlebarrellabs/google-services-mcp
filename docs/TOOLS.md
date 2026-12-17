@@ -40,10 +40,11 @@ Context Protocol (MCP) can serve equivalently. Each tool has one status:
 `exact`, `additive` and `partial` are the parity levels for bridged tools.
 `exact` returns the same keys and values as REST after a value-level audit;
 `additive` returns the same keys plus extras; `partial` omits, renames or
-changes a key or argument. A value-level audit runs the bridged and REST tools
-on throwaway objects and compares result keys, values and readback (the record
-read back over REST after the write). `auto` routes only audited `exact` and
-`additive` adapters.
+changes a key or argument. Google-native `size` is excluded from value
+comparison because Google reports it as `1` or `1024` across reads. A
+value-level audit runs the bridged and REST tools on throwaway objects and
+compares result keys, values and readback (the record read back over REST after
+the write). `auto` routes only audited `exact` and `additive` adapters.
 
 52 bridged (23 read, 29 write), 19 planned-write, 58 rest-only, 5 local.
 
@@ -56,9 +57,10 @@ it cannot show.
 
 In `auto` mode every tool stays registered and the status below also names the
 backend, with one rule on top: a `bridged-read` tool moves to Google MCP only
-when its bridged result matches the REST one, or adds keys without dropping
-them, and the call needs no confirmation the client cannot render. Three of the
-23 meet that bar: `google_drive_get`, `google_drive_download` and
+when its bridged result matches the REST one (Google-native `size` excluded, as
+defined above), or adds keys without dropping them, and the call needs no
+confirmation the client cannot render. Three of the 23 meet that bar:
+`google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
 different id, or asks for form elicitation. Of the twenty-nine bridged writes,

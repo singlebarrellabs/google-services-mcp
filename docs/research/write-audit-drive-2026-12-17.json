@@ -165,7 +165,7 @@
       "resultEqual": null,
       "resultDiffKeys": null,
       "restErrText": null,
-      "bridgeErrText": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, Slides). For an empty file of another type, use --mode rest.",
+      "bridgeErrText": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types. For an empty file of another type, use --mode rest.",
       "restResult": {
         "id": "<file-id>",
         "name": "<tag>-upload_blank_blob",
@@ -192,7 +192,7 @@
       "resultEqual": null,
       "resultDiffKeys": null,
       "restErrText": null,
-      "bridgeErrText": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, Slides). For an empty file of another type, use --mode rest.",
+      "bridgeErrText": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types. For an empty file of another type, use --mode rest.",
       "restResult": {
         "id": "<file-id>",
         "name": "<tag>-upload_empty_string",
@@ -222,10 +222,10 @@
       "restResultSize": "1",
       "bridgeResultSize": "1",
       "restReadSize": "1024",
-      "bridgeReadSize": "1",
-      "readEqual": false,
+      "bridgeReadSize": "1024",
+      "readEqual": true,
       "readEqualExcludingSize": true,
-      "readDiffKeys": ["size"],
+      "readDiffKeys": [],
       "downloadSkipped": "google-native"
     },
     "upload_native_empty_string": {
@@ -235,10 +235,10 @@
       "bridgeError": false,
       "comparison": "compared-excluding-size",
       "keysEqual": true,
-      "resultEqual": false,
-      "resultDiffKeys": ["size"],
+      "resultEqual": true,
+      "resultDiffKeys": [],
       "resultEqualExcludingSize": true,
-      "restResultSize": "1024",
+      "restResultSize": "1",
       "bridgeResultSize": "1",
       "restReadSize": "1024",
       "bridgeReadSize": "1",
@@ -299,14 +299,14 @@
       "bridgeError": false,
       "comparison": "compared-excluding-size",
       "keysEqual": true,
-      "resultEqual": false,
-      "resultDiffKeys": ["size"],
+      "resultEqual": true,
+      "resultDiffKeys": [],
       "resultEqualExcludingSize": true,
       "restResult": {
         "id": "<file-id>",
         "name": "<tag>-read-native",
         "mimeType": "application/vnd.google-apps.document",
-        "size": "1",
+        "size": "1024",
         "createdTime": "<time>",
         "modifiedTime": "<time>",
         "webViewLink": "https://docs.google.com/document/d/<file-id>/edit?usp=drivesdk",
@@ -324,6 +324,16 @@
         "parents": ["<folder-id>"],
         "trashed": false
       },
+      "readSeries": [
+        { "side": "rest", "size": "1" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" }
+      ],
       "readEqual": null,
       "readDiffKeys": null
     },
@@ -334,14 +344,14 @@
       "bridgeError": false,
       "comparison": "compared-excluding-size",
       "keysEqual": true,
-      "resultEqual": false,
-      "resultDiffKeys": ["size"],
+      "resultEqual": true,
+      "resultDiffKeys": [],
       "resultEqualExcludingSize": true,
       "restResult": {
         "id": "<file-id>",
         "name": "<tag>-read-native",
         "mimeType": "application/vnd.google-apps.document",
-        "size": "1",
+        "size": "1024",
         "createdTime": "<time>",
         "modifiedTime": "<time>",
         "webViewLink": "https://docs.google.com/document/d/<file-id>/edit?usp=drivesdk",
@@ -359,6 +369,16 @@
         "parents": ["<folder-id>"],
         "trashed": false
       },
+      "readSeries": [
+        { "side": "rest", "size": "1" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" }
+      ],
       "readEqual": null,
       "readDiffKeys": null
     },
@@ -721,7 +741,7 @@
       "case": "upload_native_content",
       "client": "v1",
       "isError": true,
-      "error": "Error: drive bridge failed: A Google-native file takes no uploaded content; create it blank and write to it with the app's own tool, or use --mode rest.",
+      "error": "Error: drive bridge failed: A Google-native file takes no uploaded content; create it blank and write to it with google_docs_batch_update, google_sheets_batch_update or google_slides_batch_update, or use --mode rest.",
       "prompts": 0
     },
     {
@@ -729,7 +749,7 @@
       "case": "upload_native_content_v1self",
       "client": "v1self",
       "isError": true,
-      "error": "Error: drive bridge failed: A Google-native file takes no uploaded content; create it blank and write to it with the app's own tool, or use --mode rest.",
+      "error": "Error: drive bridge failed: A Google-native file takes no uploaded content; create it blank and write to it with google_docs_batch_update, google_sheets_batch_update or google_slides_batch_update, or use --mode rest.",
       "prompts": 0
     },
     {
@@ -737,7 +757,7 @@
       "case": "upload_empty_non_native",
       "client": "v1",
       "isError": true,
-      "error": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, Slides). For an empty file of another type, use --mode rest.",
+      "error": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types. For an empty file of another type, use --mode rest.",
       "prompts": 0
     },
     {
@@ -745,7 +765,7 @@
       "case": "upload_empty_non_native_v1self",
       "client": "v1self",
       "isError": true,
-      "error": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, Slides). For an empty file of another type, use --mode rest.",
+      "error": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types. For an empty file of another type, use --mode rest.",
       "prompts": 0
     },
     {
@@ -843,6 +863,20 @@
     "upstreamErrors": {
       "upload_blank_blob": "Error: Google drive MCP returned an error: Only the following first-party mimetypes are supported for empty files: [application/vnd.google-apps.document, application/vnd.google-apps.spreadsheet, application/vnd.google-apps.presentation, application/vnd.google-apps.vid, application/vnd.google-apps.folder, application/vnd.google-apps.form].",
       "update_empty_content_v1": "Error: Google drive MCP returned an error: Can't create a new revision without content. Make sure to set 'TextContent' or 'Base64Content'"
+    },
+    "nativeSizeProbe": {
+      "object": "one native Google Doc created over REST",
+      "createdSize": "1",
+      "series": [
+        { "side": "rest", "size": "1" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" },
+        { "side": "rest", "size": "1024" },
+        { "side": "bridge", "size": "1024" }
+      ]
     }
   },
   "upstreamRaw": {
@@ -898,6 +932,11 @@
     "trashFile": {
       "contentLength": 3,
       "rawText": "{}\n"
+    },
+    "getFileMetadata": {
+      "note": "live upstream get_file_metadata on a native Google Doc; account id masked",
+      "viewUrl": "https://docs.google.com/document/d/<file-id>/edit?usp=drivesdk&ouid=<account-id>",
+      "restWebViewLink": "https://docs.google.com/document/d/<file-id>/edit?usp=drivesdk"
     }
   }
 }

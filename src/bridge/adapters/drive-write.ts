@@ -77,7 +77,8 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
       if (isNativeMime && hasAnyContent) {
         throw new Error(
           "A Google-native file takes no uploaded content; create it blank and write to it " +
-            "with the app's own tool, or use --mode rest.",
+            "with google_docs_batch_update, google_sheets_batch_update or " +
+            "google_slides_batch_update, or use --mode rest.",
         );
       }
       if (!isNativeMime) {
@@ -89,8 +90,8 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
         }
         if (!hasContent) {
           throw new Error(
-            "Google's Drive MCP creates an empty file only for Google-native types (Docs, " +
-              "Sheets, Slides). For an empty file of another type, use --mode rest.",
+            "Google's Drive MCP creates an empty file only for Google-native types. For an " +
+              "empty file of another type, use --mode rest.",
           );
         }
       }

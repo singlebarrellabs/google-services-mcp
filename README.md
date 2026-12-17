@@ -294,9 +294,10 @@ npx -y google-services-mcp serve --mode auto
 ```
 
 A call goes to Google MCP only when that cannot change the answer: the bridged
-result matches the REST one (same keys, or same keys plus extras) and the call
-does not need a confirmation the client cannot render. An upstream failure
-still comes back as an error and is never retried on REST.
+result matches the REST one (same keys, or same keys plus extras; Google-native
+`size` is excluded because Google varies it across reads) and the call does not
+need a confirmation the client cannot render. An upstream failure still comes
+back as an error and is never retried on REST.
 
 Three of the 23 bridged reads meet that bar today: Drive get, download and
 permission listing. Of the twenty-nine bridged writes, twenty-five are partial

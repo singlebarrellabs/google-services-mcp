@@ -37,8 +37,8 @@ and `v1self` are the two upstream tool sets selected by `--mcp-variant`;
   bytes. Native files have no downloadable bytes without an export type, so
   download was skipped for them. Google reports `size` as `1` or `1024` for a
   Google-native file, and the value differed between the REST and bridge files
-  in this run: all four native readbacks and the empty-string Doc's creation
-  result differed, while the other three creation results matched. Native
+  in this run: the readbacks of the empty-string Doc, blank Sheet and native
+  copy differed, while the blank Doc and all creation results matched. Native
   `size` is excluded from the parity comparison (`compared-excluding-size` in
   the JSON). An empty non-Google-native upload (no content, or `content: ""`)
   creates a 0-byte file through REST while upstream rejects empty files for
@@ -72,11 +72,11 @@ and `v1self` are the two upstream tool sets selected by `--mcp-variant`;
   uploads. A copy with no `name`, measured on `v1self`, keeps the source name
   on REST; upstream names it `Copy of <name>`. Stays `partial`.
 - `google_drive_get` (routed read): on a native Google Doc, REST and bridge
-  results matched keys and values except `size`; `webViewLink` matched REST and
-  carried no `ouid` on `v1` and `v1self`. A repeated probe on one native Doc
-  returned `size: "1"` on the first REST read and `"1024"` on later REST and
-  bridge reads, the same native `size` variation; the comparison is recorded as
-  `compared-excluding-size`.
+  results matched keys and values including `size` (`1024` on both) on `v1` and
+  `v1self`; `webViewLink` matched REST and carried no `ouid`. A repeated probe
+  on one native Doc returned `size: "1"` on the first REST read and `"1024"` on
+  later REST and bridge reads, the same native `size` variation; comparisons are
+  recorded as `compared-excluding-size`, and the probe series is in the JSON.
 
 The adapter's refusals for empty non-native uploads and empty content
 replacement are pre-call errors. Before the adapter change, the upstream tool
@@ -97,6 +97,7 @@ Google appends the signed-in account's numeric id to file view links as `ouid`
 adapters remove every `ouid` query parameter without re-encoding the rest of
 the query. A live `google_drive_get` on a native Doc matched the REST link with
 no `ouid` on `v1` and `v1self`, and the bridged writes return the REST link.
+The masked upstream `get_file_metadata` `viewUrl` sample is in the JSON.
 
 ## Consequence
 
