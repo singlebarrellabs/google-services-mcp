@@ -211,8 +211,10 @@ because `update_event` has no field for them. They also refuse an end-only
 update, a date-only start without an end, and a `timeZone` without a start or
 end: the upstream tool documents duration preservation only for a start given
 alone, the local tool derives the missing end by reading the event, and the
-local update applies `timeZone` only with a time range. Every bridged Calendar
-write sends `notificationLevel: EXTERNAL_ONLY` when the caller does not choose
+local update applies `timeZone` only with a time range (a given `start`, with
+or without `end`, whose missing end is derived from the stored event). Every
+bridged Calendar write sends `notificationLevel: EXTERNAL_ONLY` when the caller
+does not choose
 one, which documentation gives as the REST default for insert, patch, update
 and delete. Switching to `remindersUseDefault` on the REST update clears stored
 overrides in the same patch; Google rejects `useDefault: true` while overrides
@@ -889,6 +891,9 @@ event and a timed one needs both sides in the same call.
 ### `google_calendar_delete_event`
 
 Delete an event by ID. Args: `eventId` (required), `calendarId` (optional).
+On the strict `google-mcp` surface, `status` is `deleted` only when Google
+confirms a cancelled event; otherwise the result is `status: "unconfirmed"`
+with a `warning` field. `auto` keeps this tool on REST.
 
 ### `google_calendar_respond`
 

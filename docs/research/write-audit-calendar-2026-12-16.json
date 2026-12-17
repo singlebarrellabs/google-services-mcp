@@ -207,14 +207,14 @@
             "responseStatus": "needsAction"
           }
         ],
-        "bridgeResult": null,
+        "bridgeResult": [],
         "restRead": [
           {
             "email": "<self>",
             "responseStatus": "needsAction"
           }
         ],
-        "bridgeRead": null,
+        "bridgeRead": [],
         "restReadHangoutLink": null,
         "bridgeReadHangoutLink": null
       }
