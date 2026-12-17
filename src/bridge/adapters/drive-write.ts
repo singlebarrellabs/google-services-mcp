@@ -73,7 +73,14 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
         typeof args.mimeType === "string" &&
         args.mimeType.trim().toLowerCase().startsWith("application/vnd.google-apps.");
       const hasContent = typeof args.content === "string" && args.content.length > 0;
-      if (!hasContent && !isNativeMime) {
+      const hasAnyContent = args.content !== undefined && args.content !== "";
+      if (isNativeMime && hasAnyContent) {
+        throw new Error(
+          "A Google-native file takes no uploaded content; create it blank and write to it " +
+            "with the app's own tool, or use --mode rest.",
+        );
+      }
+      if (!isNativeMime && !hasContent) {
         throw new Error(
           "Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, " +
             "Slides). For an empty file of another type, use --mode rest.",
@@ -81,12 +88,6 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
       }
       const mapped: Args = { title: args.name, mimeType: args.mimeType };
       if (hasContent) {
-        if (isNativeMime) {
-          throw new Error(
-            "A Google-native file takes no uploaded content; create it blank and write to it " +
-              "with the app's own tool, or use --mode rest.",
-          );
-        }
         mapped.textContent = args.content;
         mapped.contentMimeType = args.mimeType;
         // Keep a blob a blob: the upstream default converts known text types

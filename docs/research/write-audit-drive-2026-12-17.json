@@ -93,6 +93,7 @@
       "readDiffKeys": []
     },
     "upload_text": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -105,6 +106,7 @@
       "contentEqual": true
     },
     "upload_text_v1self": {
+      "variant": "v1self",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -117,6 +119,7 @@
       "contentEqual": true
     },
     "upload_json": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -129,10 +132,12 @@
       "contentEqual": true
     },
     "upload_blank_blob": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": true,
       "comparison": "not-compared",
+      "resultDiffKeys": null,
       "restErrText": null,
       "bridgeErrText": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, Slides). For an empty file of another type, use --mode rest.",
       "restResult": {
@@ -148,14 +153,16 @@
       },
       "bridgeResult": null,
       "readEqual": null,
-      "readDiffKeys": [],
+      "readDiffKeys": null,
       "contentEqual": null
     },
     "upload_empty_string": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": true,
       "comparison": "not-compared",
+      "resultDiffKeys": null,
       "restErrText": null,
       "bridgeErrText": "Error: drive bridge failed: Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, Slides). For an empty file of another type, use --mode rest.",
       "restResult": {
@@ -171,14 +178,15 @@
       },
       "bridgeResult": null,
       "readEqual": null,
-      "readDiffKeys": [],
+      "readDiffKeys": null,
       "contentEqual": null
     },
     "upload_native_doc": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
-      "comparison": "compared",
+      "comparison": "compared-excluding-size",
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
@@ -191,10 +199,11 @@
       "downloadSkipped": "google-native"
     },
     "upload_native_empty_string": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
-      "comparison": "compared",
+      "comparison": "compared-excluding-size",
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
@@ -207,14 +216,15 @@
       "downloadSkipped": "google-native"
     },
     "upload_native_sheet_v1self": {
+      "variant": "v1self",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
-      "comparison": "compared",
+      "comparison": "compared-excluding-size",
       "keysEqual": true,
-      "resultEqual": true,
-      "resultDiffKeys": [],
-      "restResultSize": "1",
+      "resultEqual": false,
+      "resultDiffKeys": ["size"],
+      "restResultSize": "1024",
       "bridgeResultSize": "1",
       "restReadSize": "1024",
       "bridgeReadSize": "1",
@@ -223,6 +233,7 @@
       "downloadSkipped": "google-native"
     },
     "upload_nested_folder": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -234,6 +245,7 @@
       "readDiffKeys": []
     },
     "update_rename": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -245,6 +257,7 @@
       "readDiffKeys": []
     },
     "update_rename_v1self": {
+      "variant": "v1self",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -256,6 +269,7 @@
       "readDiffKeys": []
     },
     "update_content_v1": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -306,6 +320,7 @@
       "contentEqual": true
     },
     "update_content_mime_v1": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -356,10 +371,12 @@
       "contentEqual": true
     },
     "update_empty_content_v1": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": true,
       "comparison": "not-compared",
+      "resultDiffKeys": null,
       "restErrText": null,
       "bridgeErrText": "Error: drive bridge failed: Google's upload_file_revision needs non-empty content. Omit content to rename, or use --mode rest.",
       "restResult": {
@@ -375,10 +392,11 @@
       },
       "bridgeResult": null,
       "readEqual": null,
-      "readDiffKeys": [],
+      "readDiffKeys": null,
       "contentEqual": null
     },
     "update_content_csv_v1": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -429,6 +447,7 @@
       "contentEqual": true
     },
     "trash_v1": {
+      "variant": "v1",
       "prompts": 1,
       "restError": false,
       "bridgeError": false,
@@ -472,6 +491,7 @@
       "readDiffKeys": []
     },
     "trash_v1self": {
+      "variant": "v1self",
       "prompts": 1,
       "restError": false,
       "bridgeError": false,
@@ -483,6 +503,7 @@
       "readDiffKeys": []
     },
     "copy_named_v1": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -494,6 +515,7 @@
       "readDiffKeys": []
     },
     "copy_unnamed_v1self": {
+      "variant": "v1self",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -527,10 +549,11 @@
       "readDiffKeys": ["name"]
     },
     "copy_native_v1": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
-      "comparison": "compared",
+      "comparison": "compared-excluding-size",
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],

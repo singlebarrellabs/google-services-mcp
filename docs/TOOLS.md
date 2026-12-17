@@ -269,8 +269,8 @@ folder creation matched REST result, readback and link on `v1` and `v1self`, so
 JSON, blank native files and nested files; rename; content replacement; copy
 (named and native); and trash matched results and REST readback except the gaps
 above; Google reports `size` as `1` or `1024` for Google-native files created
-the same way, so native `size` is not compared. The other four writes stay
-`partial` and on REST in `auto` (audit:
+by blank upload on both paths, so native `size` is excluded from the parity
+comparison. The other four writes stay `partial` and on REST in `auto` (audit:
 `docs/research/write-audit-drive-2026-12-17.md`).
 
 `google_drive_move` stays on REST:

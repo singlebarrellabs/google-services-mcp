@@ -17,7 +17,9 @@ folders inside the disposable folder, 4 root folders, and the disposable folder
 itself. All 44 files and 10 folders were deleted (including all 4 root
 folders), no untracked child was listed, and the disposable folder was
 confirmed unreadable. The account is a personal Google account; ids, the
-address and the account id are masked. The readback summary is
+address and the account id are masked. `v1` and `v1self` are the two upstream
+tool sets selected by `--mcp-variant`; `exact` and `partial` are the parity
+levels defined in `docs/TOOLS.md`. The readback summary is
 `docs/research/write-audit-drive-2026-12-17.json`.
 
 ## Results
@@ -27,16 +29,19 @@ address and the account id are masked. The readback summary is
   is `exact` and routes in `auto`.
 - `google_drive_upload`: text, JSON, nested-folder, blank Google Doc, blank
   Google Sheet (`v1self`) and a Google Doc with empty-string content matched
-  REST result keys and values and REST readback on `v1` and `v1self`; text and
-  JSON downloads matched REST bytes. Native files have no downloadable bytes
-  without an export type, so download was skipped for them. Google reports
-  `size` as `1` or `1024` for a Google-native file: the blank Doc and Sheet read
-  back `1` against `1024` for their REST twins, while the empty-string Doc read
-  back `1024` on both; every create result reported `1` on both sides. Native
-  `size` is not compared. An empty non-Google-native upload (no content, or
-  `content: ""`) creates a 0-byte file through REST while upstream rejects
-  empty files for other types; the adapter now refuses before the call, naming
-  `--mode rest`. A local `path` and content on a Google-native type are refused
+  REST result keys and values and REST readback on `v1` and `v1self`, apart
+  from native `size`; text and JSON downloads matched REST bytes. Native files
+  have no downloadable bytes without an export type, so download was skipped
+  for them. Google reports `size` as `1` or `1024` for a Google-native file,
+  and the value varied between the REST and bridge files in this run: the blank
+  Sheet's creation result and the readbacks of the blank Doc, blank Sheet and
+  native copy differed, while the empty-string Doc read back `1024` on both and
+  the native copy's creation result matched. Native `size` is excluded from the
+  parity comparison (`compared-excluding-size` in the JSON). An empty
+  non-Google-native upload (no content, or `content: ""`) creates a 0-byte file
+  through REST while upstream rejects empty files for other types; the adapter
+  now refuses before the call, naming `--mode rest`. A local `path` and any
+  content other than omitted or empty string on a Google-native type are refused
   before the call on both variants, and the folder listing returned 44 items
   before and after the refusal checks. Stays `partial`.
 - `google_drive_update`: rename matched result and readback on `v1` and
@@ -57,11 +62,11 @@ address and the account id are masked. The readback summary is
   empty object and prompts once for an `approval_choice` on both variants.
   Stays `partial`.
 - `google_drive_copy`: a named copy matched result and readback on `v1`. A
-  native Google Doc copy matched result and creation values (`size: "1"`) on
-  `v1`; its immediate readback returned `size: "1"` against `"1024"` for the
-  REST copy, the same `size` variation seen on native uploads. A copy with no
-  `name` keeps the source name on REST; upstream names it `Copy of <name>`
-  (measured on `v1self`). Stays `partial`.
+  native Google Doc copy matched result and creation values (`size: "1"` on
+  both) on `v1`; its immediate readback returned `size: "1"` against `"1024"`
+  for the REST copy, the same `size` variation excluded from parity on native
+  uploads. A copy with no `name` keeps the source name on REST; upstream names
+  it `Copy of <name>` (measured on `v1self`). Stays `partial`.
 
 The adapter's refusals for empty non-native uploads and empty content
 replacement are pre-call errors. Before the adapter change, the upstream tool

@@ -91,6 +91,35 @@ describe("Drive write adapters", () => {
     });
   });
 
+  it("refuses non-string content on a Google-native type instead of dropping it", () => {
+    expect(() =>
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        content: 5,
+      }),
+    ).toThrow(/--mode rest/);
+    expect(() =>
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        content: null,
+      }),
+    ).toThrow(/--mode rest/);
+  });
+
+  it("creates a blank Google-native file when content is omitted", () => {
+    expect(
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+      }),
+    ).toEqual({
+      title: "Doc",
+      mimeType: "application/vnd.google-apps.document",
+    });
+  });
+
   it("refuses content on a Google-native type", () => {
     expect(() =>
       upload.mapArgs({
