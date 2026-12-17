@@ -856,8 +856,13 @@ Calendar audit ran on 2026-12-16: all four Calendar writes stay `partial`.
 Delete matched result and effect but notification delivery was not measured;
 create and update omit default reminders from results and differ on some
 attendee cases; respond differs in result values and on secondary calendars
-(record: `docs/research/write-audit-calendar-2026-12-16.md`). Drive reads and
-writes landed the same day; the Docs and Slides batch tools remain partial.
+(record: `docs/research/write-audit-calendar-2026-12-16.md`). Drive writes were
+audited on 2026-12-17: `google_drive_create_folder` matched REST and routes in
+`auto`; the other four stay `partial`. The adapters strip the `ouid` account id
+from view links without re-encoding the rest of the query, and empty
+non-native uploads and empty content replacements are refused; the error names
+`--mode rest` (record: `docs/research/write-audit-drive-2026-12-17.md`). The
+Docs and Slides batch tools remain partial.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
 

@@ -251,9 +251,10 @@ What registers in this mode:
 `--mcp-variant v1self` leaves out the tools Google serves only on `v1`. Any
 bridged call can ask for confirmation, and the prompt is relayed to the client
 as an MCP form elicitation when the client advertises that capability.
-`google_gmail_filters_create` asks on both variants; `google_tasks_delete` and
-`google_calendar_delete_event` ask on `v1`, and a `google_calendar_respond` on
-a secondary calendar asks on both variants. Contacts is v1 only:
+`google_gmail_filters_create` and `google_drive_trash` ask on both variants;
+`google_tasks_delete` and `google_calendar_delete_event` ask on `v1`, and a
+`google_calendar_respond` on a secondary calendar asks on both variants.
+Contacts is v1 only:
 `people.googleapis.com` has no `v1self` endpoint. `--mode rest` remains the
 default and is unchanged.
 
@@ -268,8 +269,9 @@ local paths or Drive file ids, and names fields differently (`allDay`,
 `fileSize`, `parentId`, `viewUrl`). A local attachment, `from`, `replyTo`, or
 thread change on a draft update is refused rather than dropped, and so are a
 Calendar attendee replacement, recurrence change, one-sided all-day update or
-`timeZone` without a time range, a Drive local path, a combined rename with new
-content, or `RAW` value input.
+`timeZone` without a time range, a Drive local path, an empty upload of a
+non-Google-native type, an empty content replacement, non-empty content on a
+Google-native type, a combined rename with new content, or `RAW` value input.
 Permanent delete stays on REST. An omitted `bodyType` is escaped and converted
 to HTML, the same as the local handler.
 
@@ -292,15 +294,19 @@ npx -y google-services-mcp serve --mode auto
 ```
 
 A call goes to Google MCP only when that cannot change the answer: the bridged
-result matches the REST one (same keys, or same keys plus extras) and the call
-does not need a confirmation the client cannot render. An upstream failure
-still comes back as an error and is never retried on REST.
+result matches the REST one (same keys, or same keys plus extras; Google-native
+`size` is excluded because Google varies it across reads) and the call does not
+need a confirmation the client cannot render. An upstream failure still comes
+back as an error and is never retried on REST.
 
 Three of the 23 bridged reads meet that bar today: Drive get, download and
-permission listing. Of the twenty-nine bridged writes, twenty-six are partial
+permission listing. Of the twenty-nine bridged writes, twenty-five are partial
 until a value-level audit passes, so `auto` keeps them on REST; the audited
-`google_sheets_batch_update` and Gmail label create/update tools route. The
-other twenty reads keep their REST handler in `auto` mode:
+`google_sheets_batch_update`, Gmail label create/update and
+`google_drive_create_folder` tools route. The Drive writes were audited on
+2026-12-17: folder creation routes and the other four stay `partial` (record:
+`docs/research/write-audit-drive-2026-12-17.md`). The other twenty reads keep
+their REST handler in `auto` mode:
 
 - `google_gmail_labels_list`: upstream omits the legacy `YELLOW_STAR` system
   label.

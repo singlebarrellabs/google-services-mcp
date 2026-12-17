@@ -1,6 +1,8 @@
-// Drive write adapters. All are partial: upstream names File fields `title`,
-// `fileSize`, `parentId` and `viewUrl`, takes inline content instead of local
-// paths, and moves a file by replacing its parent rather than adding one.
+// Drive write adapters. All but create_folder are partial: upstream names File
+// fields `title`, `fileSize`, `parentId` and `viewUrl`, takes inline content
+// instead of local paths, and moves a file by replacing its parent rather than
+// adding one. create_folder matched REST result, readback and link in the
+// 2026-12-17 audit and is exact.
 //
 // Measured 2026-12-13 with an authenticated `tools/list` and live calls on the
 // personal account:
@@ -27,14 +29,9 @@
 // is not served there.
 
 import type { BridgedToolAdapter } from "../adapter.js";
-import { compact, recordFrom } from "./wire-shape.js";
+import { compact, recordFrom, stripOuid } from "./wire-shape.js";
 
 type Args = Record<string, unknown>;
-
-function stringArg(args: Args, key: string): string | undefined {
-  const value = args[key];
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
 
 function rejectLocalPath(args: Args): void {
   if (args.path !== undefined) {
@@ -57,7 +54,7 @@ function driveFile(raw: unknown): Args {
     size: file.size ?? file.fileSize,
     createdTime: file.createdTime,
     modifiedTime: file.modifiedTime,
-    webViewLink: file.webViewLink ?? file.viewUrl,
+    webViewLink: stripOuid(file.webViewLink ?? file.viewUrl),
     parents: file.parents ?? (parentId !== undefined ? [parentId] : undefined),
     trashed: file.trashed,
   });
@@ -72,21 +69,49 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args) => {
       rejectLocalPath(args);
-      const mapped: Args = { title: args.name, mimeType: args.mimeType };
-      if (args.content !== undefined) {
-        if (String(args.mimeType).trim().toLowerCase().startsWith("application/vnd.google-apps.")) {
+      if (args.parentFolderId !== undefined && typeof args.parentFolderId !== "string") {
+        throw new Error(
+          "Google's Drive MCP takes parentFolderId as a string. Use --mode rest for other " +
+            "values.",
+        );
+      }
+      const isNativeMime =
+        typeof args.mimeType === "string" &&
+        args.mimeType.trim().toLowerCase().startsWith("application/vnd.google-apps.");
+      const hasContent = typeof args.content === "string" && args.content.length > 0;
+      const hasAnyContent = args.content !== undefined && args.content !== "";
+      if (isNativeMime && hasAnyContent) {
+        throw new Error(
+          "A Google-native file takes no uploaded content; create it blank and write to it " +
+            "with google_docs_batch_update, google_sheets_batch_update or " +
+            "google_slides_batch_update, or use --mode rest.",
+        );
+      }
+      if (!isNativeMime) {
+        if (args.content !== undefined && typeof args.content !== "string") {
           throw new Error(
-            "A Google-native file takes no uploaded content; create it blank and write to it " +
-              "with the app's own tool.",
+            "Google's Drive MCP takes inline content as a string. Use --mode rest to send " +
+              "other content.",
           );
         }
+        if (!hasContent) {
+          throw new Error(
+            "Google's Drive MCP creates an empty file only for Google-native types. For an " +
+              "empty file of another type, use --mode rest.",
+          );
+        }
+      }
+      const mapped: Args = { title: args.name, mimeType: args.mimeType };
+      if (hasContent) {
         mapped.textContent = args.content;
         mapped.contentMimeType = args.mimeType;
         // Keep a blob a blob: the upstream default converts known text types
         // to Google-native files, which the local upload does not.
         mapped.disableConversionToGoogleType = true;
       }
-      if (args.parentFolderId !== undefined) mapped.parentId = args.parentFolderId;
+      if (typeof args.parentFolderId === "string" && args.parentFolderId.length > 0) {
+        mapped.parentId = args.parentFolderId;
+      }
       return mapped;
     },
     mapResult: (raw) => driveFile(raw),
@@ -103,11 +128,23 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args, context) => {
       rejectLocalPath(args);
+      if (args.content !== undefined && typeof args.content !== "string") {
+        throw new Error(
+          "Google's Drive MCP takes inline content as a string. Use --mode rest to send " +
+            "other content.",
+        );
+      }
       const hasContent = args.content !== undefined;
       if (hasContent && context?.variant === "v1self") {
         throw new Error(
           "A content replacement uses upload_file_revision, which Google serves only on v1. " +
             "Rename on v1self, or use --mcp-variant v1.",
+        );
+      }
+      if (hasContent && args.content === "") {
+        throw new Error(
+          "Google's upload_file_revision needs non-empty content. Omit content to rename, or " +
+            "use --mode rest.",
         );
       }
       if (hasContent && args.name !== undefined) {
@@ -174,12 +211,22 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     domain: "drive",
     googleTool: "create_file",
     readOnly: false,
-    parity: "partial",
-    mapArgs: (args) => ({
-      title: args.name,
-      mimeType: "application/vnd.google-apps.folder",
-      ...(args.parentFolderId !== undefined ? { parentId: args.parentFolderId } : {}),
-    }),
+    parity: "exact",
+    mapArgs: (args) => {
+      if (args.parentFolderId !== undefined && typeof args.parentFolderId !== "string") {
+        throw new Error(
+          "Google's Drive MCP takes parentFolderId as a string. Use --mode rest for other " +
+            "values.",
+        );
+      }
+      return {
+        title: args.name,
+        mimeType: "application/vnd.google-apps.folder",
+        ...(args.parentFolderId !== undefined && args.parentFolderId.length > 0
+          ? { parentId: args.parentFolderId }
+          : {}),
+      };
+    },
     mapResult: (raw) => driveFile(raw),
   },
 ];

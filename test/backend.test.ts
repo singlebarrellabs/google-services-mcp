@@ -70,6 +70,7 @@ describe("backendFor", () => {
   it("routes exactly the adapters that pass their audit today", () => {
     const routed = names.filter((name) => backendFor(name, "auto", "v1self") === "google-mcp");
     expect(routed.sort()).toEqual([
+      "google_drive_create_folder",
       "google_drive_download",
       "google_drive_get",
       "google_drive_list_permissions",

@@ -26,7 +26,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { resolveSavePath } from "../../util/save-path.js";
 import type { BridgedToolAdapter } from "../adapter.js";
-import { arrayAt, recordFrom } from "./wire-shape.js";
+import { arrayAt, recordFrom, stripOuid } from "./wire-shape.js";
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -53,7 +53,7 @@ function toLocalFile(raw: unknown): Record<string, unknown> {
     size: file.fileSize ?? file.size,
     createdTime: file.createdTime,
     modifiedTime: file.modifiedTime,
-    webViewLink: file.viewUrl ?? file.webViewLink,
+    webViewLink: stripOuid(file.viewUrl ?? file.webViewLink),
     parents: parentId !== undefined ? [parentId] : file.parents,
     trashed: file.trashed,
   });

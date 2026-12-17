@@ -37,6 +37,15 @@ Context Protocol (MCP) can serve equivalently. Each tool has one status:
   `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
+`exact`, `additive` and `partial` are the parity levels for bridged tools.
+`exact` returns the same keys and values as REST after a value-level audit;
+`additive` returns the same keys plus extras; `partial` omits or renames a key,
+changes a value, or cannot honor an argument. Google-native `size` is excluded from value
+comparison because Google reports it as `1` or `1024` across reads. A
+value-level audit runs the bridged and REST tools on throwaway objects and
+compares result keys, values and readback (the record read back over REST after
+the write). `auto` routes only audited `exact` and `additive` adapters.
+
 52 bridged (23 read, 29 write), 19 planned-write, 58 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
@@ -48,16 +57,18 @@ it cannot show.
 
 In `auto` mode every tool stays registered and the status below also names the
 backend, with one rule on top: a `bridged-read` tool moves to Google MCP only
-when its bridged result matches the REST one, or adds keys without dropping
-them, and the call needs no confirmation the client cannot render. Three of the
-23 meet that bar: `google_drive_get`, `google_drive_download` and
+when its bridged result matches the REST one (Google-native `size` excluded, as
+defined above), or adds keys without dropping them, and the call needs no
+confirmation the client cannot render. Three of the 23 meet that bar:
+`google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
 different id, or asks for form elicitation. Of the twenty-nine bridged writes,
-twenty-six are partial and stay on REST in `auto` until a value-level audit
-passes; `google_sheets_batch_update` and the two Gmail label writes
-(`google_gmail_labels_create`, `google_gmail_labels_update`) passed their
-audits and route. `planned-write` and `rest-only` tools also stay on REST, and
+twenty-five are partial and stay on REST in `auto` until a value-level audit
+passes; `google_sheets_batch_update`, the two Gmail label writes
+(`google_gmail_labels_create`, `google_gmail_labels_update`) and
+`google_drive_create_folder` passed their audits and route. `planned-write` and
+`rest-only` tools also stay on REST, and
 `local` tools run in-process.
 
 | Tool | Status |
@@ -199,12 +210,12 @@ audits and route. `planned-write` and `rest-only` tools also stay on REST, and
 
 `google_tasks_delete`, `google_calendar_delete_event`, `google_gmail_send`,
 `google_gmail_reply` and `google_gmail_drafts_send` exist only on `v1`;
-`v1self` omits them. `google_gmail_filters_create` exists on both variants and
-asks for confirmation either way. `google_calendar_delete_event` asks for
-confirmation on `v1`, and a `google_calendar_respond` on a secondary calendar
-asks on both variants; a primary-calendar response and create and update did
-not prompt in the audit. The bridge relays the form and retries with the
-answer.
+`v1self` omits them. `google_gmail_filters_create` and `google_drive_trash`
+exist on both variants and ask for confirmation either way.
+`google_calendar_delete_event` asks for confirmation on `v1`, and a
+`google_calendar_respond` on a secondary calendar asks on both variants; a
+primary-calendar response and create and update did not prompt in the audit.
+The bridge relays the form and retries with the answer.
 
 The Calendar writes refuse an attendee replacement and a recurrence change,
 because `update_event` has no field for them. They also refuse an end-only
@@ -251,10 +262,40 @@ Meet link, but its result carries no conference data, so the local tool's
 The Drive writes upload inline text or blank native files, rename, replace a
 blob's content, copy, trash and create folders. They refuse a local `path`
 (upstream takes inline content), a combined rename and content replacement, a
-type-only change. A content replacement uses a `v1`-only upstream tool and is
-refused on `v1self`. A content update's result omits `name` and `parents`,
-because the revision tool returns neither, and it sends the content type only:
-the file's stored `mimeType` is not changed. Use `--mode rest` to change it.
+type-only change, non-empty content on a Google-native type named by the
+`mimeType` argument (empty content is treated as omitted), an empty
+non-Google-native upload (content omitted or empty), and an empty content
+replacement, each naming `--mode rest`. A content replacement uses a `v1`-only
+upstream tool and is refused on `v1self`. A content replacement on an existing
+Google-native file without a `mimeType` argument is not pre-checked; upstream
+rejects it where REST accepts the call. A content update's result carries only
+`id`, `mimeType` and `modifiedTime`, because the revision tool returns no other
+fields; the stored `mimeType` follows the content type as it does on REST. An empty
+`parentFolderId` is omitted, so folder creation and upload place the file at
+the root as REST does. A copy with no `name` is named `Copy of <name>` on
+`v1self` where REST keeps the source name, and `google_drive_trash` prompts for
+approval on both variants and returns no file record. Google appends the
+signed-in account id as `ouid` to file view links; the Drive read and write
+adapters drop that parameter, and a live `google_drive_get` on a native Doc
+matched the REST link with no `ouid`.
+
+The Drive writes were audited against REST on 2026-12-17. Nested, root and
+empty-parent folder creation matched REST result, readback and link on `v1` and
+`v1self`, so `google_drive_create_folder` is `exact` and routes in `auto`.
+Uploads of text, JSON, nested files and blank native Docs matched REST result
+keys and values on `v1`; text also matched on `v1self`, the blank Sheet matched
+on `v1self`, and uploads with an empty `parentFolderId` matched root placement
+on both variants.
+Rename and trash matched on `v1` and `v1self`. Content replacement readback
+and bytes matched on `v1` only; its result stays `partial` because it omits
+fields REST returns, and a content replacement on an existing native file fails
+upstream where REST accepts it.
+Named and native copies matched result keys and values on `v1`; an unnamed copy
+is named `Copy of <name>` on `v1self`, as noted above. Google reports `size` as
+`1` or `1024` for Google-native files across reads and writes, so native `size`
+is excluded from the parity comparison. The other four writes stay `partial`
+and on REST in `auto` (audit:
+`docs/research/write-audit-drive-2026-12-17.md`).
 
 `google_drive_move` stays on REST:
 `update_file` with `parentId` was measured to make the destination the only

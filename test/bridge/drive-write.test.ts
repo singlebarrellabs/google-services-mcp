@@ -27,9 +27,16 @@ describe("Drive write adapters", () => {
       ["google_drive_copy", "copy_file"],
       ["google_drive_create_folder", "create_file"],
     ]);
-    expect(DriveWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial")).toBe(
-      true,
-    );
+    expect(DriveWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
+    expect(
+      DriveWriteAdapters.filter((entry) => entry.parity === "partial").map((e) => e.localName),
+    ).toEqual([
+      "google_drive_upload",
+      "google_drive_update",
+      "google_drive_trash",
+      "google_drive_copy",
+    ]);
+    expect(createFolder.parity).toBe("exact");
   });
 
   it("uploads text content as a blob without conversion", () => {
@@ -53,6 +60,97 @@ describe("Drive write adapters", () => {
   it("creates a blank Google-native file without the conversion flag", () => {
     expect(
       upload.mapArgs({ name: "Doc", mimeType: "application/vnd.google-apps.document" }),
+    ).toEqual({
+      title: "Doc",
+      mimeType: "application/vnd.google-apps.document",
+    });
+  });
+
+  it("refuses an empty non-Google-native upload, naming the REST fallback", () => {
+    expect(() => upload.mapArgs({ name: "empty.txt", mimeType: "text/plain" })).toThrow(
+      /--mode rest/,
+    );
+    expect(() =>
+      upload.mapArgs({ name: "empty.txt", mimeType: "text/plain", content: "" }),
+    ).toThrow(/--mode rest/);
+    expect(() =>
+      upload.mapArgs({ name: "empty.bin", mimeType: "application/octet-stream" }),
+    ).toThrow(/--mode rest/);
+  });
+
+  it("creates a blank Google-native file when content is an empty string", () => {
+    expect(
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        content: "",
+      }),
+    ).toEqual({
+      title: "Doc",
+      mimeType: "application/vnd.google-apps.document",
+    });
+  });
+
+  it("refuses non-string content on a Google-native type instead of dropping it", () => {
+    expect(() =>
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        content: 5,
+      }),
+    ).toThrow(/--mode rest/);
+    expect(() =>
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        content: null,
+      }),
+    ).toThrow(/--mode rest/);
+  });
+
+  it("refuses non-string content on a non-native type with a content message", () => {
+    expect(() => upload.mapArgs({ name: "notes.txt", mimeType: "text/plain", content: 5 })).toThrow(
+      /inline content as a string/,
+    );
+  });
+
+  it("omits an empty parentFolderId, matching REST root placement", () => {
+    expect(
+      upload.mapArgs({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        content: "hello",
+        parentFolderId: "",
+      }),
+    ).toEqual({
+      title: "notes.txt",
+      mimeType: "text/plain",
+      textContent: "hello",
+      contentMimeType: "text/plain",
+      disableConversionToGoogleType: true,
+    });
+  });
+
+  it("refuses a non-string parentFolderId instead of dropping it", () => {
+    expect(() =>
+      upload.mapArgs({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        content: "hello",
+        parentFolderId: 5,
+      }),
+    ).toThrow(/parentFolderId as a string/);
+    expect(() => createFolder.mapArgs({ name: "Folder", parentFolderId: 5 })).toThrow(
+      /parentFolderId as a string/,
+    );
+  });
+
+  it("creates a blank Google-native file when content is omitted", () => {
+    expect(
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+      }),
     ).toEqual({
       title: "Doc",
       mimeType: "application/vnd.google-apps.document",
@@ -98,6 +196,17 @@ describe("Drive write adapters", () => {
     expect(() => update.mapArgs({ fileId: "f1", mimeType: "text/html" })).toThrow(/no mimeType/);
   });
 
+  it("refuses an empty content replacement, naming the REST fallback", () => {
+    expect(() => update.mapArgs({ fileId: "f1", content: "" })).toThrow(/--mode rest/);
+    expect(() => update.mapArgs({ fileId: "f1", name: "n", content: "" })).toThrow(/--mode rest/);
+  });
+
+  it("refuses non-string content on update instead of forwarding it", () => {
+    expect(() => update.mapArgs({ fileId: "f1", content: 5 })).toThrow(
+      /inline content as a string/,
+    );
+  });
+
   it("reports a trashed file even though upstream returns nothing", () => {
     expect(trash.mapArgs({ fileId: "f1" })).toEqual({ fileId: "f1" });
     expect(trash.mapResult?.("", { fileId: "f1" })).toEqual({
@@ -115,6 +224,10 @@ describe("Drive write adapters", () => {
       title: "Folder",
       mimeType: "application/vnd.google-apps.folder",
       parentId: "p1",
+    });
+    expect(createFolder.mapArgs({ name: "Folder", parentFolderId: "" })).toEqual({
+      title: "Folder",
+      mimeType: "application/vnd.google-apps.folder",
     });
   });
 
@@ -141,6 +254,19 @@ describe("Drive write adapters", () => {
       webViewLink: "https://drive.google.com/file/d/f1",
       parents: ["folder-1"],
       trashed: false,
+    });
+  });
+
+  it("drops the account id Google appends to native-file view URLs", () => {
+    expect(
+      upload.mapResult?.({
+        id: "f1",
+        title: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        viewUrl: "https://docs.google.com/document/d/f1/edit?usp=drivesdk&ouid=1234567890",
+      }),
+    ).toMatchObject({
+      webViewLink: "https://docs.google.com/document/d/f1/edit?usp=drivesdk",
     });
   });
 });
