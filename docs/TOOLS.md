@@ -39,8 +39,8 @@ Context Protocol (MCP) can serve equivalently. Each tool has one status:
 
 `exact`, `additive` and `partial` are the parity levels for bridged tools.
 `exact` returns the same keys and values as REST after a value-level audit;
-`additive` returns the same keys plus extras; `partial` omits, renames or
-changes a key or argument. Google-native `size` is excluded from value
+`additive` returns the same keys plus extras; `partial` omits or renames a key,
+changes a value, or cannot honor an argument. Google-native `size` is excluded from value
 comparison because Google reports it as `1` or `1024` across reads. A
 value-level audit runs the bridged and REST tools on throwaway objects and
 compares result keys, values and readback (the record read back over REST after
@@ -263,7 +263,7 @@ The Drive writes upload inline text or blank native files, rename, replace a
 blob's content, copy, trash and create folders. They refuse a local `path`
 (upstream takes inline content), a combined rename and content replacement, a
 type-only change, non-empty content on a Google-native type named by the
-`mimeType` argument (an empty string is treated as omitted), an empty
+`mimeType` argument (empty content is treated as omitted), an empty
 non-Google-native upload (content omitted or empty), and an empty content
 replacement, each naming `--mode rest`. A content replacement uses a `v1`-only
 upstream tool and is refused on `v1self`. A content replacement on an existing

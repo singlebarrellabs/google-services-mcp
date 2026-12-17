@@ -798,6 +798,7 @@
     {
       "tool": "google_drive_upload",
       "case": "no_files_created_by_refusals",
+      "folder": "<folder-id>",
       "beforeCount": 47,
       "afterCount": 47,
       "unchanged": true

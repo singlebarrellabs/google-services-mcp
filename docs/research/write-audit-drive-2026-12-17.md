@@ -2,7 +2,8 @@
 
 Method: each of the five Drive write tools ran twice on separate throwaway files
 or folders, once through the REST service and once through the strict
-`google-mcp` server (`--mcp-variant v1`), with identical arguments. Folder
+`google-mcp` server (`--mcp-variant v1`, and `v1self` where noted), with
+identical arguments. Folder
 creation ran nested, at the root and with an empty `parentFolderId` on both
 `v1` and `v1self`. Upload text and the blank Sheet, rename, trash and unnamed
 copy also ran on `v1self`; named copy and native copy ran on `v1`. Both files in
