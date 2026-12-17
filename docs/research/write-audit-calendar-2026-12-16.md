@@ -35,9 +35,9 @@ is `docs/research/write-audit-calendar-2026-12-16.json`.
   of the signed-in account) carried the account as `accepted` where REST kept
   `needsAction`, plus a Meet link that REST did not create and the upstream
   result did not include. A secondary-calendar event with only the alias kept
-  the same readback as REST, but upstream attendee items carry extra
-  `optionalAttendee`/`id` fields. Stays `partial` for those gaps and the
-  existing argument refusals.
+  the same readback as REST; upstream attendee items carry `optionalAttendee`,
+  and the account entry carried `id` in the combined case. Stays `partial` for
+  those gaps and the existing argument refusals.
 - `google_calendar_update_event`: field update (summary, description,
   location, color, transparency, reminder override) matched result and
   readback. Start+end, a lone timed start (duration preserved), `timeZone`
@@ -53,11 +53,12 @@ is `docs/research/write-audit-calendar-2026-12-16.json`.
   start) all threw before an upstream call and left the event unchanged.
 - `google_calendar_delete_event`: result `{status, eventId}` and the readback
   (status `cancelled`, the same as REST) matched on `v1`; the upstream result
-  was `{id, status: "cancelled"}`. It prompted for approval on `v1` and is
-  absent from `v1self`. The adapter now checks the upstream `cancelled` or
-  `deleted` status and returns success with a `warning` field when the
-  upstream non-error result is unrecognized. Stays `partial` because
-  notification delivery was not measured.
+  was `{id, status: "cancelled"}` with the id matching the requested event,
+  recorded in the JSON. It prompted for approval on `v1` and is absent from
+  `v1self`. The adapter now checks the upstream `cancelled` or `deleted`
+  status and returns status `unconfirmed` with a `warning` field when the
+  upstream non-error result is unrecognized or names a different event id.
+  Stays `partial` because notification delivery was not measured.
 - `google_calendar_respond`: on a primary-calendar event where the account is
   organizer and attendee, the readback matched REST on both variants and no
   prompt appeared. Result values still differed: `start`/`end` came back in

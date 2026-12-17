@@ -16,13 +16,15 @@
 // another address carried the account as `accepted` where REST kept
 // `needsAction`, plus a Meet link that REST did not create and the upstream
 // result did not include; upstream attendee items also carry
-// `optionalAttendee` and `id` fields. They also refuse attendee replacement,
+// `optionalAttendee` and the account entry carried `id`. They also refuse
+// attendee replacement,
 // recurrence changes, an end-only update, a lone all-day start, and a
 // timeZone without a time range. delete_event matched the REST result and
 // effect readback on `v1`, prompts for approval, and is absent on `v1self`;
 // it stays partial because notification delivery was not measured, and its
 // mapper accepts the upstream `cancelled` status (an unrecognized non-error
-// result succeeds with a warning). respond_to_event matched on a
+// result or a different event id returns status `unconfirmed` with a
+// warning). respond_to_event matched on a
 // primary-calendar event where the account is organizer and attendee, but on
 // a secondary-calendar event it changed the organizer entry's responseStatus
 // (the calendar id) and left the account's attendee entry needsAction; it also
@@ -181,7 +183,7 @@ function updateArgs(args: Args): Args {
   if (args.timeZone !== undefined && start === undefined && end === undefined) {
     throw new Error(
       "Google's update_event has no timeZone-only change; the local tool applies timeZone " +
-        "only with a time range. Pass start and end, or use --mode rest.",
+        "only with a time range. Pass a start (an end is optional), or use --mode rest.",
     );
   }
   const mapped: Args = { eventId: args.eventId };
@@ -337,19 +339,17 @@ export const CalendarWriteAdapters: BridgedToolAdapter[] = [
     mapResult: (raw, args) => {
       const eventId = typeof args.eventId === "string" ? args.eventId : "";
       const result = recordFrom(raw);
-      const base = { status: "deleted", eventId };
+      const confirmed = { status: "deleted", eventId };
+      const unconfirmed = (warning: string) => ({ status: "unconfirmed", eventId, warning });
       if (result.status !== "cancelled" && result.status !== "deleted") {
-        // The write already returned without an error; report success with a
-        // warning rather than failing a call that may have deleted the event.
-        return {
-          ...base,
-          warning: "Upstream did not report a cancelled status; deletion is unconfirmed.",
-        };
+        // The write already returned without an error; do not throw after a
+        // call that may have deleted the event, but do not claim it either.
+        return unconfirmed("Upstream did not report a cancelled status; deletion is unconfirmed.");
       }
       if (typeof result.id === "string" && result.id.length > 0 && result.id !== eventId) {
-        return { ...base, warning: "Upstream reported a different event id." };
+        return unconfirmed("Upstream reported a different event id.");
       }
-      return base;
+      return confirmed;
     },
   },
   {

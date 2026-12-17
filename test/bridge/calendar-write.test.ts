@@ -124,8 +124,15 @@ describe("Calendar write adapters", () => {
       /lone all-day start/,
     );
     expect(() => update.mapArgs({ eventId: "e1", timeZone: "America/New_York" })).toThrow(
-      /timeZone-only/,
+      /Pass a start \(an end is optional\)/,
     );
+    expect(
+      update.mapArgs({
+        eventId: "e1",
+        start: "2026-12-14T11:00:00-07:00",
+        timeZone: "America/New_York",
+      }),
+    ).toMatchObject({ startTime: "2026-12-14T11:00:00-07:00", timeZone: "America/New_York" });
   });
 
   it("deletes with the REST notification default", () => {
@@ -142,12 +149,12 @@ describe("Calendar write adapters", () => {
       eventId: "e1",
     });
     expect(remove.mapResult?.({}, { eventId: "e1" })).toEqual({
-      status: "deleted",
+      status: "unconfirmed",
       eventId: "e1",
       warning: expect.stringMatching(/cancelled status/),
     });
     expect(remove.mapResult?.({ id: "e2", status: "cancelled" }, { eventId: "e1" })).toEqual({
-      status: "deleted",
+      status: "unconfirmed",
       eventId: "e1",
       warning: expect.stringMatching(/different event id/),
     });

@@ -207,12 +207,16 @@
             "responseStatus": "needsAction"
           }
         ],
+        "bridgeResult": null,
         "restRead": [
           {
             "email": "<self>",
             "responseStatus": "needsAction"
           }
-        ]
+        ],
+        "bridgeRead": null,
+        "restReadHangoutLink": null,
+        "bridgeReadHangoutLink": null
       }
     },
     "create_attendee_alias": {
@@ -252,7 +256,9 @@
             "email": "<alias>",
             "responseStatus": "needsAction"
           }
-        ]
+        ],
+        "restReadHangoutLink": null,
+        "bridgeReadHangoutLink": null
       }
     },
     "create_attendee_self_alias": {
@@ -270,47 +276,48 @@
       "attendees": {
         "restResult": [
           {
-            "email": "<self>",
+            "email": "<alias>",
             "responseStatus": "needsAction"
           },
           {
-            "email": "<alias>",
+            "email": "<self>",
             "responseStatus": "needsAction"
           }
         ],
         "bridgeResult": [
           {
+            "email": "<alias>",
+            "optionalAttendee": false,
+            "responseStatus": "needsAction"
+          },
+          {
             "id": "<profile-id>",
             "email": "<self>",
             "optionalAttendee": false,
             "responseStatus": "accepted"
-          },
-          {
-            "email": "<alias>",
-            "optionalAttendee": false,
-            "responseStatus": "needsAction"
           }
         ],
         "restRead": [
           {
-            "email": "<self>",
+            "email": "<alias>",
             "responseStatus": "needsAction"
           },
           {
-            "email": "<alias>",
+            "email": "<self>",
             "responseStatus": "needsAction"
           }
         ],
         "bridgeRead": [
           {
-            "email": "<self>",
-            "responseStatus": "accepted"
-          },
-          {
             "email": "<alias>",
             "responseStatus": "needsAction"
+          },
+          {
+            "email": "<self>",
+            "responseStatus": "accepted"
           }
         ],
+        "restReadHangoutLink": null,
         "bridgeReadHangoutLink": "<meet-link>"
       }
     },
@@ -374,7 +381,7 @@
       "resultDiffKeys": [],
       "readEqual": true,
       "readDiffKeys": [],
-      "bridgeErrText": "Error: calendar bridge failed: Google's update_event has no timeZone-only change; the local tool applies timeZone only with a time range. Pass start and end, or use --mode rest.",
+      "bridgeErrText": "Error: calendar bridge failed: Google's update_event has no timeZone-only change; the local tool applies timeZone only with a time range. Pass a start (an end is optional), or use --mode rest.",
       "restResult": {
         "id": "<event-id>",
         "summary": "<tag>-base-update_timezone_only",
@@ -717,7 +724,7 @@
       "tool": "google_calendar_update_event",
       "case": "timezone_only",
       "isError": true,
-      "error": "Error: calendar bridge failed: Google's update_event has no timeZone-only change; the local tool applies timeZone only with a time range. Pass start and end, or use --mode rest.",
+      "error": "Error: calendar bridge failed: Google's update_event has no timeZone-only change; the local tool applies timeZone only with a time range. Pass a start (an end is optional), or use --mode rest.",
       "prompts": 0,
       "unchanged": true
     },
@@ -737,6 +744,14 @@
       "prompts": 0
     }
   ],
+  "upstreamDelete": {
+    "rawStatus": "cancelled",
+    "rawIdMatchesInput": true,
+    "rawResult": {
+      "id": "<event-id>",
+      "status": "cancelled"
+    }
+  },
   "prompts": [
     {
       "client": "v1",

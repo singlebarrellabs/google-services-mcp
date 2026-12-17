@@ -50,7 +50,6 @@ describe("backendFor", () => {
         adapted.has(name) &&
         adapter?.parity !== "partial" &&
         adapter?.holdFromAuto !== true &&
-        adapter?.v1Only !== true &&
         !name.startsWith("google_contacts_")
           ? "google-mcp"
           : "rest";
