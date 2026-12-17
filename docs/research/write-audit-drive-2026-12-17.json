@@ -222,10 +222,10 @@
       "restResultSize": "1",
       "bridgeResultSize": "1",
       "restReadSize": "1024",
-      "bridgeReadSize": "1024",
-      "readEqual": true,
+      "bridgeReadSize": "1",
+      "readEqual": false,
       "readEqualExcludingSize": true,
-      "readDiffKeys": [],
+      "readDiffKeys": ["size"],
       "downloadSkipped": "google-native"
     },
     "upload_native_empty_string": {
@@ -598,6 +598,33 @@
       "readDiffKeys": [],
       "contentEqual": true
     },
+    "update_content_native_target_v1": {
+      "variant": "v1",
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": true,
+      "comparison": "not-compared",
+      "keysEqual": null,
+      "resultEqual": null,
+      "resultDiffKeys": null,
+      "restErrText": null,
+      "bridgeErrText": "Error: Google drive MCP returned an error: Uploading a revision to a Google Native file type is not supported.",
+      "restResult": {
+        "id": "<file-id>",
+        "name": "<tag>-update_content_native_target_v1",
+        "mimeType": "application/vnd.google-apps.document",
+        "size": "1024",
+        "createdTime": "<time>",
+        "modifiedTime": "<time>",
+        "webViewLink": "https://docs.google.com/document/d/<file-id>/edit?usp=drivesdk",
+        "parents": ["<folder-id>"],
+        "trashed": false
+      },
+      "bridgeResult": null,
+      "readEqual": null,
+      "readDiffKeys": null,
+      "contentEqual": null
+    },
     "trash_v1": {
       "variant": "v1",
       "prompts": 1,
@@ -771,8 +798,8 @@
     {
       "tool": "google_drive_upload",
       "case": "no_files_created_by_refusals",
-      "beforeCount": 45,
-      "afterCount": 45,
+      "beforeCount": 47,
+      "afterCount": 47,
       "unchanged": true
     },
     {
@@ -841,14 +868,14 @@
     }
   ],
   "leftovers": {
-    "childrenBeforeDelete": 48,
-    "directFilesBeforeDelete": 43,
+    "childrenBeforeDelete": 50,
+    "directFilesBeforeDelete": 45,
     "directFoldersBeforeDelete": 5,
     "untrackedDirectChildren": 0,
     "folderDeleted": true,
     "folderStillReadable": false,
-    "trackedFiles": 49,
-    "deletedFiles": 49,
+    "trackedFiles": 51,
+    "deletedFiles": 51,
     "rootFilesTracked": 4,
     "rootFilesDeleted": 4,
     "nestedTrackedFolders": 5,

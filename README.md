@@ -269,9 +269,9 @@ local paths or Drive file ids, and names fields differently (`allDay`,
 `fileSize`, `parentId`, `viewUrl`). A local attachment, `from`, `replyTo`, or
 thread change on a draft update is refused rather than dropped, and so are a
 Calendar attendee replacement, recurrence change, one-sided all-day update or
-`timeZone` without a time range, a Drive local path, empty non-native upload,
-empty content replacement, content on a native type, a combined rename with new
-content, or `RAW` value input.
+`timeZone` without a time range, a Drive local path, an empty upload of a
+non-Google-native type, an empty content replacement, content on a
+Google-native type, a combined rename with new content, or `RAW` value input.
 Permanent delete stays on REST. An omitted `bodyType` is escaped and converted
 to HTML, the same as the local handler.
 

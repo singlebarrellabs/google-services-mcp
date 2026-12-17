@@ -12,10 +12,10 @@ which `v1self` does not serve, so those cases ran on `v1`. Effects were read
 back over REST and results compared key by key. Test objects lived in a
 disposable folder, except eight throwaway folders and four files created at the
 root for the root and empty-parent cases. Before deletion the disposable folder
-held 48 children: 43 files and 5 folders directly, plus 2 files inside its
-subfolder. In total there were 49 files and 14 folders: 43 direct files, 2
+held 50 children: 45 files and 5 folders directly, plus 2 files inside its
+subfolder. In total there were 51 files and 14 folders: 45 direct files, 2
 nested files, 4 root files, 5 folders inside the disposable folder, 8 root
-folders, and the disposable folder itself. All 49 files and 14 folders were
+folders, and the disposable folder itself. All 51 files and 14 folders were
 deleted (including all 4 root files and 8 root folders), no untracked child was
 listed, and the disposable folder was confirmed unreadable. The account is a
 personal Google account; ids, the address and the account id are masked. `v1`
@@ -37,16 +37,16 @@ and `v1self` are the two upstream tool sets selected by `--mcp-variant`;
   bytes. Native files have no downloadable bytes without an export type, so
   download was skipped for them. Google reports `size` as `1` or `1024` for a
   Google-native file, and the value differed between the REST and bridge files
-  in this run: the readbacks of the empty-string Doc, blank Sheet and native
-  copy differed, while the blank Doc and all creation results matched. Native
-  `size` is excluded from the parity comparison (`compared-excluding-size` in
-  the JSON). An empty non-Google-native upload (no content, or `content: ""`)
-  creates a 0-byte file through REST while upstream rejects empty files for
-  other types; the adapter now refuses before the call, naming `--mode rest`.
+  in this run: all four native readbacks differed, while all creation results
+  matched. Native `size` is excluded from the parity comparison
+  (`compared-excluding-size` in the JSON). An empty non-Google-native upload
+  (no content, or `content: ""`) creates a 0-byte file through REST while
+  upstream rejects empty files for other types; the adapter now refuses before
+  the call, naming `--mode rest`.
   An empty `parentFolderId` is omitted, and live upload cases on `v1` and
   `v1self` matched REST root placement, result and content. A local `path` and
   any content other than omitted or empty string on a Google-native type are
-  refused before the call on both variants, and the folder listing returned 45
+  refused before the call on both variants, and the folder listing returned 47
   items before and after the refusal checks. Stays `partial`.
 - `google_drive_update`: rename matched result and readback on `v1` and
   `v1self`. Content replacement matched REST readback and bytes on `v1`. The stored
@@ -60,7 +60,11 @@ and `v1self` are the two upstream tool sets selected by `--mcp-variant`;
   naming `--mode rest`. Refusals for a local path, a combined rename and
   content replacement, a type-only change, a content replacement on `v1self`
   and content on a Google-native type all fired before an upstream call and
-  left the file unchanged. Stays `partial`.
+  left the file unchanged. A content replacement on an existing Google-native
+  Doc with no `mimeType` argument is not refused by the adapter, because it
+  checks only the `mimeType` argument: REST accepted the call and returned the
+  file record, while upstream returned `Uploading a revision to a Google Native
+  file type is not supported.` Recorded as a gap. Stays `partial`.
 - `google_drive_trash`: result `{status, fileId, trashed}` matched REST and the
   REST readback showed `trashed: true` on `v1` and `v1self`. Upstream returns an
   empty object and prompts once for an `approval_choice` on both variants.

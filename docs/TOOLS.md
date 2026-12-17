@@ -262,13 +262,15 @@ Meet link, but its result carries no conference data, so the local tool's
 The Drive writes upload inline text or blank native files, rename, replace a
 blob's content, copy, trash and create folders. They refuse a local `path`
 (upstream takes inline content), a combined rename and content replacement, a
-type-only change, non-empty content on a Google-native type (an empty string is
-treated as omitted), an empty non-Google-native upload (content omitted or
-empty), and an empty content replacement, each naming `--mode rest`. A content
-replacement uses a `v1`-only upstream tool and
-is refused on `v1self`. A content update's result carries only `id`, `mimeType`
-and `modifiedTime`, because the revision tool returns no other fields; the
-stored `mimeType` follows the content type as it does on REST. An empty
+type-only change, non-empty content on a Google-native type named by the
+`mimeType` argument (an empty string is treated as omitted), an empty
+non-Google-native upload (content omitted or empty), and an empty content
+replacement, each naming `--mode rest`. A content replacement uses a `v1`-only
+upstream tool and is refused on `v1self`. A content replacement on an existing
+Google-native file without a `mimeType` argument is not pre-checked; upstream
+rejects it where REST accepts the call. A content update's result carries only
+`id`, `mimeType` and `modifiedTime`, because the revision tool returns no other
+fields; the stored `mimeType` follows the content type as it does on REST. An empty
 `parentFolderId` is omitted, so folder creation and upload place the file at
 the root as REST does. A copy with no `name` is named `Copy of <name>` on
 `v1self` where REST keeps the source name, and `google_drive_trash` prompts for
@@ -284,7 +286,9 @@ Uploads of text, JSON, nested files and blank native files matched REST result
 keys and values on `v1`; text and the blank Sheet also matched on `v1self`, and
 uploads with an empty `parentFolderId` matched root placement on both variants.
 Rename and trash matched on `v1` and `v1self`. Content replacement matched on
-`v1` only; its result stays `partial` because it omits fields REST returns.
+`v1` only; its result stays `partial` because it omits fields REST returns,
+and a content replacement on an existing native file fails upstream where REST
+accepts it.
 Named and native copies matched result keys and values on `v1`; an unnamed copy
 is named `Copy of <name>` on `v1self`, as noted above. Google reports `size` as
 `1` or `1024` for Google-native files across reads and writes, so native `size`
