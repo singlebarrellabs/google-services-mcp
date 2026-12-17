@@ -4,25 +4,31 @@
 // list or a recurrence rule, so those arguments fail closed.
 //
 // Value-level audit 2026-12-16
-// (docs/research/write-audit-calendar-2026-12-16.md): delete_event matched
-// the REST result and effect on `v1` and is exact; it prompts for approval and
-// is absent on `v1self`. create_event and update_event matched effects and
-// readbacks for timed, all-day, recurring, field and range updates, including
-// duration preservation for a lone timed start, but stay partial: results omit
-// `reminders` when the event uses calendar default reminders (the upstream
-// result omits the fields while REST reports the stored defaults, which differ
-// for all-day events and by calendar), and create_event attendee handling
-// differs when the signed-in account is in the list (a self-only list was
-// dropped, and an organizer added on a primary-calendar event arrived
-// accepted; REST keeps the given list as needsAction; upstream attendee items
-// also carry `optionalAttendee` and `id` fields). They also refuse attendee
-// replacement, recurrence changes, an end-only update, a lone all-day start,
-// and a timeZone without a time range. respond_to_event matched on a
+// (docs/research/write-audit-calendar-2026-12-16.md): create_event and
+// update_event matched REST effects and readbacks for timed, all-day,
+// recurring, field and range updates, including duration preservation for a
+// lone timed start and timeZone with a lone start; they stay partial:
+// results omit `reminders` when the event uses calendar default reminders
+// (the upstream result omits the fields while REST reports the stored
+// defaults, which differ for all-day events and by calendar), and
+// create_event attendee handling differs when the signed-in account is in the
+// list: a self-only list was dropped, and an event with the account plus
+// another address carried the account as `accepted` where REST kept
+// `needsAction`, plus a Meet link that REST did not create and the upstream
+// result did not include; upstream attendee items also carry
+// `optionalAttendee` and `id` fields. They also refuse attendee replacement,
+// recurrence changes, an end-only update, a lone all-day start, and a
+// timeZone without a time range. delete_event matched the REST result and
+// effect readback on `v1`, prompts for approval, and is absent on `v1self`;
+// it stays partial because notification delivery was not measured, and its
+// mapper accepts the upstream `cancelled` status (an unrecognized non-error
+// result succeeds with a warning). respond_to_event matched on a
 // primary-calendar event where the account is organizer and attendee, but on
 // a secondary-calendar event it changed the organizer entry's responseStatus
 // (the calendar id) and left the account's attendee entry needsAction; it also
 // refuses an explicit email and does not pre-check attendee membership, so it
-// stays partial. Guest-style responses prompt for approval on both variants.
+// stays partial. Secondary-calendar responses prompt for approval on both
+// variants.
 //
 // Measured 2026-12-13 with an unauthenticated `tools/list` POST to
 // https://calendarmcp.googleapis.com/mcp/v1:
@@ -47,9 +53,12 @@
 //   availability: AVAILABILITY_BUSY | AVAILABILITY_FREE.
 //
 // The REST methods the local tools call omit `sendUpdates`, and Google's
-// reference documents its default as `externalOnly` for insert, update and
-// delete (checked 2026-12-13). The adapters send that value when the caller
-// does not choose one.
+// reference documents its default as `externalOnly` for insert, patch, update
+// and delete (checked 2026-12-16):
+//   https://developers.google.com/workspace/calendar/api/v3/reference/events/insert
+//   https://developers.google.com/workspace/calendar/api/v3/reference/events/patch
+//   https://developers.google.com/workspace/calendar/api/v3/reference/events/delete
+// The adapters send that value when the caller does not choose one.
 //
 // `/mcp/v1self` was listed on 2026-12-13 and has eight tools: list_events,
 // get_event, list_calendars, suggest_time, create_event, update_event,
@@ -317,7 +326,7 @@ export const CalendarWriteAdapters: BridgedToolAdapter[] = [
     googleTool: "delete_event",
     readOnly: false,
     v1Only: true,
-    parity: "exact",
+    parity: "partial",
     mapArgs: (args) => ({
       eventId: args.eventId,
       // The local request omits sendUpdates, which Google documents as
@@ -325,7 +334,23 @@ export const CalendarWriteAdapters: BridgedToolAdapter[] = [
       notificationLevel: "EXTERNAL_ONLY",
       ...(args.calendarId !== undefined ? { calendarId: args.calendarId } : {}),
     }),
-    mapResult: (_raw, args) => ({ status: "deleted", eventId: args.eventId }),
+    mapResult: (raw, args) => {
+      const eventId = typeof args.eventId === "string" ? args.eventId : "";
+      const result = recordFrom(raw);
+      const base = { status: "deleted", eventId };
+      if (result.status !== "cancelled" && result.status !== "deleted") {
+        // The write already returned without an error; report success with a
+        // warning rather than failing a call that may have deleted the event.
+        return {
+          ...base,
+          warning: "Upstream did not report a cancelled status; deletion is unconfirmed.",
+        };
+      }
+      if (typeof result.id === "string" && result.id.length > 0 && result.id !== eventId) {
+        return { ...base, warning: "Upstream reported a different event id." };
+      }
+      return base;
+    },
   },
   {
     localName: "google_calendar_respond",

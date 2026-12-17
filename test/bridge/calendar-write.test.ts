@@ -14,20 +14,16 @@ const remove = byLocalName("google_calendar_delete_event");
 const respond = byLocalName("google_calendar_respond");
 
 describe("Calendar write adapters", () => {
-  it("exports the mapped writes and marks delete v1-only and exact", () => {
+  it("exports the mapped writes and marks delete v1-only", () => {
     expect(CalendarWriteAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_calendar_create_event", "create_event"],
       ["google_calendar_update_event", "update_event"],
       ["google_calendar_delete_event", "delete_event"],
       ["google_calendar_respond", "respond_to_event"],
     ]);
-    expect(CalendarWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
-    expect(remove.parity).toBe("exact");
-    expect([create.parity, update.parity, respond.parity]).toEqual([
-      "partial",
-      "partial",
-      "partial",
-    ]);
+    expect(
+      CalendarWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial"),
+    ).toBe(true);
     expect(remove.v1Only).toBe(true);
     expect(CalendarWriteAdapters.filter((entry) => entry.v1Only === true)).toHaveLength(1);
   });
@@ -137,9 +133,23 @@ describe("Calendar write adapters", () => {
       eventId: "e1",
       notificationLevel: "EXTERNAL_ONLY",
     });
-    expect(remove.mapResult?.(undefined, { eventId: "e1" })).toEqual({
+    expect(remove.mapResult?.({ id: "e1", status: "cancelled" }, { eventId: "e1" })).toEqual({
       status: "deleted",
       eventId: "e1",
+    });
+    expect(remove.mapResult?.({ id: "e1", status: "deleted" }, { eventId: "e1" })).toEqual({
+      status: "deleted",
+      eventId: "e1",
+    });
+    expect(remove.mapResult?.({}, { eventId: "e1" })).toEqual({
+      status: "deleted",
+      eventId: "e1",
+      warning: expect.stringMatching(/cancelled status/),
+    });
+    expect(remove.mapResult?.({ id: "e2", status: "cancelled" }, { eventId: "e1" })).toEqual({
+      status: "deleted",
+      eventId: "e1",
+      warning: expect.stringMatching(/different event id/),
     });
   });
 

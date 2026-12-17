@@ -36,6 +36,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
@@ -154,6 +155,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
@@ -164,6 +166,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["reminders"],
@@ -176,6 +179,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["reminders"],
@@ -188,42 +192,133 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["attendees", "reminders"],
       "readEqual": false,
       "readDiffKeys": ["attendees"],
       "restOnlyKeys": ["attendees", "reminders"],
-      "bridgeOnlyKeys": []
+      "bridgeOnlyKeys": [],
+      "attendees": {
+        "restResult": [
+          {
+            "email": "<self>",
+            "responseStatus": "needsAction"
+          }
+        ],
+        "restRead": [
+          {
+            "email": "<self>",
+            "responseStatus": "needsAction"
+          }
+        ]
+      }
     },
     "create_attendee_alias": {
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["attendees", "reminders"],
       "readEqual": true,
       "readDiffKeys": [],
       "restOnlyKeys": ["reminders"],
-      "bridgeOnlyKeys": []
+      "bridgeOnlyKeys": [],
+      "attendees": {
+        "restResult": [
+          {
+            "email": "<alias>",
+            "responseStatus": "needsAction"
+          }
+        ],
+        "bridgeResult": [
+          {
+            "email": "<alias>",
+            "optionalAttendee": false,
+            "responseStatus": "needsAction"
+          }
+        ],
+        "restRead": [
+          {
+            "email": "<alias>",
+            "responseStatus": "needsAction"
+          }
+        ],
+        "bridgeRead": [
+          {
+            "email": "<alias>",
+            "responseStatus": "needsAction"
+          }
+        ]
+      }
     },
     "create_attendee_self_alias": {
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["attendees", "reminders"],
       "readEqual": false,
       "readDiffKeys": ["attendees", "hangoutLink"],
       "restOnlyKeys": ["reminders"],
-      "bridgeOnlyKeys": []
+      "bridgeOnlyKeys": [],
+      "attendees": {
+        "restResult": [
+          {
+            "email": "<self>",
+            "responseStatus": "needsAction"
+          },
+          {
+            "email": "<alias>",
+            "responseStatus": "needsAction"
+          }
+        ],
+        "bridgeResult": [
+          {
+            "id": "<profile-id>",
+            "email": "<self>",
+            "optionalAttendee": false,
+            "responseStatus": "accepted"
+          },
+          {
+            "email": "<alias>",
+            "optionalAttendee": false,
+            "responseStatus": "needsAction"
+          }
+        ],
+        "restRead": [
+          {
+            "email": "<self>",
+            "responseStatus": "needsAction"
+          },
+          {
+            "email": "<alias>",
+            "responseStatus": "needsAction"
+          }
+        ],
+        "bridgeRead": [
+          {
+            "email": "<self>",
+            "responseStatus": "accepted"
+          },
+          {
+            "email": "<alias>",
+            "responseStatus": "needsAction"
+          }
+        ],
+        "bridgeReadHangoutLink": "<meet-link>"
+      }
     },
     "update_fields": {
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
@@ -234,6 +329,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["reminders"],
@@ -246,6 +342,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["reminders"],
@@ -258,6 +355,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["reminders"],
@@ -270,13 +368,12 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": true,
-      "keysEqual": false,
-      "resultEqual": false,
-      "resultDiffKeys": ["<value>"],
+      "comparison": "not-compared",
+      "keysEqual": null,
+      "resultEqual": null,
+      "resultDiffKeys": [],
       "readEqual": true,
       "readDiffKeys": [],
-      "restOnlyKeys": ["end", "htmlLink", "id", "reminders", "start", "status", "summary"],
-      "bridgeOnlyKeys": [],
       "bridgeErrText": "Error: calendar bridge failed: Google's update_event has no timeZone-only change; the local tool applies timeZone only with a time range. Pass start and end, or use --mode rest.",
       "restResult": {
         "id": "<event-id>",
@@ -331,10 +428,152 @@
         }
       }
     },
+    "update_allday": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "comparison": "compared",
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": [],
+      "restRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-update-allday-renamed",
+        "start": {
+          "date": "2026-12-27"
+        },
+        "end": {
+          "date": "2026-12-28"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": false
+        }
+      },
+      "bridgeRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-update-allday-renamed",
+        "start": {
+          "date": "2026-12-27"
+        },
+        "end": {
+          "date": "2026-12-28"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": false
+        }
+      }
+    },
+    "update_recurring": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "comparison": "compared",
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": [],
+      "restRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-update-recurring-renamed",
+        "start": {
+          "dateTime": "2026-12-23T21:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-23T21:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "recurrence": ["RRULE:FREQ=WEEKLY;COUNT=2"],
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": true
+        },
+        "colorId": "5"
+      },
+      "bridgeRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-update-recurring-renamed",
+        "start": {
+          "dateTime": "2026-12-23T21:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-23T21:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "recurrence": ["RRULE:FREQ=WEEKLY;COUNT=2"],
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": true
+        },
+        "colorId": "5"
+      }
+    },
+    "update_start_timezone": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "comparison": "compared",
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": [],
+      "restRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-base-update_start_timezone",
+        "start": {
+          "dateTime": "2026-12-24T00:00:00Z",
+          "timeZone": "America/New_York"
+        },
+        "end": {
+          "dateTime": "2026-12-24T00:30:00Z",
+          "timeZone": "America/New_York"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": true
+        }
+      },
+      "bridgeRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-base-update_start_timezone",
+        "start": {
+          "dateTime": "2026-12-24T00:00:00Z",
+          "timeZone": "America/New_York"
+        },
+        "end": {
+          "dateTime": "2026-12-24T00:30:00Z",
+          "timeZone": "America/New_York"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": true
+        }
+      }
+    },
     "update_fields_v1self": {
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["reminders"],
@@ -347,6 +586,7 @@
       "prompts": 1,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
@@ -399,6 +639,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["attendees", "end", "reminders", "start"],
@@ -411,6 +652,7 @@
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["attendees", "end", "reminders", "start"],
@@ -423,6 +665,7 @@
       "prompts": 1,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["attendees", "reminders"],
@@ -435,6 +678,7 @@
       "prompts": 1,
       "restError": false,
       "bridgeError": false,
+      "comparison": "compared",
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["attendees", "reminders"],
@@ -508,7 +752,7 @@
     }
   ],
   "leftovers": {
-    "eventsBeforeDelete": 36,
+    "eventsBeforeDelete": 44,
     "calendarDeleted": true,
     "calendarStillListed": false,
     "primaryTestEvents": 4,

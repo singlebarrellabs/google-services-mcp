@@ -116,12 +116,18 @@ describe("backendFor", () => {
     expect(backendFor("google_gmail_filters_create", "google-mcp", "v1self")).toBe("google-mcp");
   });
 
-  it("routes the audited calendar delete in auto on v1 only", () => {
-    expect(backendFor("google_calendar_delete_event", "auto", "v1")).toBe("google-mcp");
-    expect(backendFor("google_calendar_delete_event", "auto", "v1self")).toBe("rest");
-    expect(backendFor("google_calendar_create_event", "auto", "v1")).toBe("rest");
-    expect(backendFor("google_calendar_update_event", "auto", "v1")).toBe("rest");
-    expect(backendFor("google_calendar_respond", "auto", "v1")).toBe("rest");
+  it("keeps the Calendar writes on REST in auto mode", () => {
+    for (const name of [
+      "google_calendar_create_event",
+      "google_calendar_update_event",
+      "google_calendar_delete_event",
+      "google_calendar_respond",
+    ]) {
+      expect(backendFor(name, "auto", "v1"), name).toBe("rest");
+      expect(backendFor(name, "auto", "v1self"), name).toBe("rest");
+    }
+    expect(backendFor("google_calendar_delete_event", "google-mcp", "v1")).toBe("google-mcp");
+    expect(backendFor("google_calendar_delete_event", "google-mcp", "v1self")).toBe("absent");
   });
 
   it("leaves nothing absent in auto mode", () => {

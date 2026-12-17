@@ -54,13 +54,11 @@ them, and the call needs no confirmation the client cannot render. Three of the
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
 different id, or asks for form elicitation. Of the twenty-nine bridged writes,
-twenty-five are partial and stay on REST in `auto` until a value-level audit
-passes; `google_sheets_batch_update`, the two Gmail label writes
-(`google_gmail_labels_create`, `google_gmail_labels_update`) and
-`google_calendar_delete_event` on `v1` passed their audits and route
-(`google_calendar_delete_event` is absent from `v1self`, where `auto` keeps it
-on REST). `planned-write` and `rest-only` tools also stay on REST, and `local`
-tools run in-process.
+twenty-six are partial and stay on REST in `auto` until a value-level audit
+passes; `google_sheets_batch_update` and the two Gmail label writes
+(`google_gmail_labels_create`, `google_gmail_labels_update`) passed their
+audits and route. `planned-write` and `rest-only` tools also stay on REST, and
+`local` tools run in-process.
 
 | Tool | Status |
 | --- | --- |
@@ -212,13 +210,13 @@ The Calendar writes refuse an attendee replacement and a recurrence change,
 because `update_event` has no field for them. They also refuse an end-only
 update, a date-only start without an end, and a `timeZone` without a start or
 end: the upstream tool documents duration preservation only for a start given
-alone, the local tool derives the missing end by reading the event, and it
-applies `timeZone` only with a time range (the upstream tool changes the stored
-zone on its own). Every bridged Calendar write sends `notificationLevel:
-EXTERNAL_ONLY` when the caller does not choose one, which is the REST default;
-the upstream create and delete defaults are `ALL`. Switching to
-`remindersUseDefault` on the REST update clears stored overrides in the same
-patch; Google rejects `useDefault: true` while overrides remain.
+alone, the local tool derives the missing end by reading the event, and the
+local update applies `timeZone` only with a time range. Every bridged Calendar
+write sends `notificationLevel: EXTERNAL_ONLY` when the caller does not choose
+one, which documentation gives as the REST default for insert, patch, update
+and delete. Switching to `remindersUseDefault` on the REST update clears stored
+overrides in the same patch; Google rejects `useDefault: true` while overrides
+remain.
 
 `google_calendar_respond` acts as the signed-in account. Unlike the local tool,
 it does not read the event first to confirm that the account is on the attendee
@@ -227,16 +225,17 @@ list; Google applies its own rule, and an explicit `email` is refused.
 The Calendar writes were audited against REST on 2026-12-16. Create timed full
 arguments matched result keys and values on `v1` and `v1self`, and the full
 update-fields case matched on `v1`, after mapping upstream `availability` to
-REST `transparency` and the upstream link host to the REST host; readbacks
-matched for timed, all-day, recurring, range and reminder updates.
-`google_calendar_delete_event` matched result and effect (status `cancelled` on
-readback) and is `exact`; `auto` routes it on
-`v1` only. Create and update stay `partial` because results omit `reminders`
-for calendar default reminders; create also drops a self-only attendee list,
-marks the organizer accepted when it adds it, and in one case added a Meet
-link. `respond` stays `partial` because result times and attendee items differ
-and a secondary-calendar response changed the organizer entry instead of the
-account attendee. The record is
+REST `transparency` and the upstream link host to the REST host; create and
+update readbacks matched for timed, all-day, recurring, range and reminder
+updates, including `timeZone` with a lone timed start. All four writes stay
+`partial`: create and update results omit `reminders` for calendar default
+reminders; create drops a self-only attendee list and, with the account plus
+another address (a plus-alias of it), carried the account as `accepted` where
+REST kept `needsAction`, plus a Meet link REST did not create;
+`google_calendar_delete_event` matched result and effect (status `cancelled`
+on readback) but notification delivery was not measured; `respond` result
+times and attendee items differ and a secondary-calendar response changed the
+organizer entry instead of the account attendee. The record is
 `docs/research/write-audit-calendar-2026-12-16.md`.
 
 `google_calendar_create_meet` stays on REST. The upstream create tool can add a

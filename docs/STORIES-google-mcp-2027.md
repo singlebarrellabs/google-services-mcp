@@ -852,11 +852,12 @@ four Tasks writes stay `partial` (record:
 normalized and now route in `auto`; the other nine Gmail writes stay `partial`
 for missing result keys, refused arguments, or the filter `excludeChats`
 difference (record: `docs/research/write-audit-gmail-2026-12-15.md`). A
-Calendar audit ran on 2026-12-16: `google_calendar_delete_event` matched REST
-and routes in `auto` on `v1` only; create, update and respond stay `partial`
-for omitted default reminders and attendee/response differences (record:
-`docs/research/write-audit-calendar-2026-12-16.md`). Drive reads and writes
-landed the same day; the Docs and Slides batch tools remain partial.
+Calendar audit ran on 2026-12-16: all four Calendar writes stay `partial`.
+Delete matched result and effect but notification delivery was not measured;
+create and update omit default reminders from results and differ on some
+attendee cases; respond differs in result values and on secondary calendars
+(record: `docs/research/write-audit-calendar-2026-12-16.md`). Drive reads and
+writes landed the same day; the Docs and Slides batch tools remain partial.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
 
