@@ -299,12 +299,13 @@ does not need a confirmation the client cannot render. An upstream failure
 still comes back as an error and is never retried on REST.
 
 Three of the 23 bridged reads meet that bar today: Drive get, download and
-permission listing. Of the twenty-nine bridged writes, twenty-six are partial
+permission listing. Of the twenty-nine bridged writes, twenty-five are partial
 until a value-level audit passes, so `auto` keeps them on REST; the audited
-`google_sheets_batch_update` and Gmail label create/update tools route. The
-Drive writes were audited on 2026-12-17 and all five stay `partial`, so none
-route in `auto` (record: `docs/research/write-audit-drive-2026-12-17.md`). The
-other twenty reads keep their REST handler in `auto` mode:
+`google_sheets_batch_update`, Gmail label create/update and
+`google_drive_create_folder` tools route. The Drive writes were audited on
+2026-12-17: folder creation routes and the other four stay `partial` (record:
+`docs/research/write-audit-drive-2026-12-17.md`). The other twenty reads keep
+their REST handler in `auto` mode:
 
 - `google_gmail_labels_list`: upstream omits the legacy `YELLOW_STAR` system
   label.

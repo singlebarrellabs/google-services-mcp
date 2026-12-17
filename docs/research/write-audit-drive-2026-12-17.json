@@ -121,9 +121,9 @@
         "trashed": false
       },
       "bridgeResult": null,
-      "readEqual": false,
-      "readDiffKeys": ["<value>"],
-      "contentEqual": false
+      "readEqual": null,
+      "readDiffKeys": [],
+      "contentEqual": null
     },
     "upload_empty_string": {
       "prompts": 0,
@@ -144,9 +144,9 @@
         "trashed": false
       },
       "bridgeResult": null,
-      "readEqual": false,
-      "readDiffKeys": ["<value>"],
-      "contentEqual": false
+      "readEqual": null,
+      "readDiffKeys": [],
+      "contentEqual": null
     },
     "upload_native_doc": {
       "prompts": 0,
@@ -156,8 +156,12 @@
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
-      "readEqual": true,
-      "readDiffKeys": [],
+      "restResultSize": "1",
+      "bridgeResultSize": "1",
+      "restReadSize": "1024",
+      "bridgeReadSize": "1",
+      "readEqual": false,
+      "readDiffKeys": ["size"],
       "downloadSkipped": "google-native"
     },
     "upload_native_empty_string": {
@@ -168,6 +172,10 @@
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
+      "restResultSize": "1",
+      "bridgeResultSize": "1",
+      "restReadSize": "1024",
+      "bridgeReadSize": "1024",
       "readEqual": true,
       "readDiffKeys": [],
       "downloadSkipped": "google-native"
@@ -180,8 +188,12 @@
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
-      "readEqual": true,
-      "readDiffKeys": [],
+      "restResultSize": "1",
+      "bridgeResultSize": "1",
+      "restReadSize": "1024",
+      "bridgeReadSize": "1",
+      "readEqual": false,
+      "readDiffKeys": ["size"],
       "downloadSkipped": "google-native"
     },
     "upload_nested_folder": {
@@ -275,6 +287,44 @@
       "keysEqual": false,
       "resultEqual": false,
       "resultDiffKeys": ["createdTime", "name", "parents", "size", "trashed", "webViewLink"],
+      "restResult": {
+        "id": "<file-id>",
+        "name": "<tag>-update_content_mime_v1",
+        "mimeType": "text/html",
+        "size": "11",
+        "createdTime": "<time>",
+        "modifiedTime": "<time>",
+        "webViewLink": "https://drive.google.com/file/d/<file-id>/view?usp=drivesdk",
+        "parents": ["<folder-id>"],
+        "trashed": false
+      },
+      "bridgeResult": {
+        "id": "<file-id>",
+        "mimeType": "text/html",
+        "modifiedTime": "<time>"
+      },
+      "restRead": {
+        "id": "<file-id>",
+        "name": "<tag>-update_content_mime_v1",
+        "mimeType": "text/html",
+        "size": "11",
+        "createdTime": "<time>",
+        "modifiedTime": "<time>",
+        "webViewLink": "https://drive.google.com/file/d/<file-id>/view?usp=drivesdk",
+        "parents": ["<folder-id>"],
+        "trashed": false
+      },
+      "bridgeRead": {
+        "id": "<file-id>",
+        "name": "<tag>-update_content_mime_v1",
+        "mimeType": "text/html",
+        "size": "11",
+        "createdTime": "<time>",
+        "modifiedTime": "<time>",
+        "webViewLink": "https://drive.google.com/file/d/<file-id>/view?usp=drivesdk",
+        "parents": ["<folder-id>"],
+        "trashed": false
+      },
       "readEqual": true,
       "readDiffKeys": [],
       "contentEqual": true
@@ -298,6 +348,56 @@
         "trashed": false
       },
       "bridgeResult": null,
+      "readEqual": true,
+      "readDiffKeys": [],
+      "contentEqual": true
+    },
+    "update_content_csv_v1": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "comparison": "compared",
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["createdTime", "name", "parents", "size", "trashed", "webViewLink"],
+      "restResult": {
+        "id": "<file-id>",
+        "name": "<tag>-update_content_csv_v1",
+        "mimeType": "text/plain",
+        "size": "4",
+        "createdTime": "<time>",
+        "modifiedTime": "<time>",
+        "webViewLink": "https://drive.google.com/file/d/<file-id>/view?usp=drivesdk",
+        "parents": ["<folder-id>"],
+        "trashed": false
+      },
+      "bridgeResult": {
+        "id": "<file-id>",
+        "mimeType": "text/plain",
+        "modifiedTime": "<time>"
+      },
+      "restRead": {
+        "id": "<file-id>",
+        "name": "<tag>-update_content_csv_v1",
+        "mimeType": "text/plain",
+        "size": "4",
+        "createdTime": "<time>",
+        "modifiedTime": "<time>",
+        "webViewLink": "https://drive.google.com/file/d/<file-id>/view?usp=drivesdk",
+        "parents": ["<folder-id>"],
+        "trashed": false
+      },
+      "bridgeRead": {
+        "id": "<file-id>",
+        "name": "<tag>-update_content_csv_v1",
+        "mimeType": "text/plain",
+        "size": "4",
+        "createdTime": "<time>",
+        "modifiedTime": "<time>",
+        "webViewLink": "https://drive.google.com/file/d/<file-id>/view?usp=drivesdk",
+        "parents": ["<folder-id>"],
+        "trashed": false
+      },
       "readEqual": true,
       "readDiffKeys": [],
       "contentEqual": true
@@ -408,8 +508,12 @@
       "keysEqual": true,
       "resultEqual": true,
       "resultDiffKeys": [],
-      "readEqual": true,
-      "readDiffKeys": []
+      "restResultSize": "1",
+      "bridgeResultSize": "1",
+      "restReadSize": "1024",
+      "bridgeReadSize": "1",
+      "readEqual": false,
+      "readDiffKeys": ["size"]
     }
   },
   "refusals": [
@@ -456,8 +560,8 @@
     {
       "tool": "google_drive_upload",
       "case": "no_files_created_by_refusals",
-      "beforeCount": 40,
-      "afterCount": 40,
+      "beforeCount": 42,
+      "afterCount": 42,
       "unchanged": true
     },
     {
@@ -517,13 +621,23 @@
     }
   ],
   "leftovers": {
-    "filesBeforeDelete": 43,
+    "childrenBeforeDelete": 45,
+    "directFilesBeforeDelete": 42,
+    "directFoldersBeforeDelete": 3,
+    "untrackedDirectChildren": 0,
     "folderDeleted": true,
     "folderStillReadable": false,
-    "trackedFiles": 42,
-    "deletedFiles": 42,
+    "trackedFiles": 44,
+    "deletedFiles": 44,
     "trackedFolders": 6,
     "deletedFolders": 6
+  },
+  "provenance": {
+    "note": "bridgeErrText on upload_blank_blob and upload_empty_string is the adapter's pre-call refusal from this run; upload_empty_string was not sent to upstream before the fix. bridgeErrText on update_empty_content_v1 is the adapter's pre-call refusal from this run; before the adapter change the same call returned the upstream error quoted in upstreamErrors. The pre-change upload_blank_blob call also returned its quoted upstream error.",
+    "upstreamErrors": {
+      "upload_blank_blob": "Error: Google drive MCP returned an error: Only the following first-party mimetypes are supported for empty files: [application/vnd.google-apps.document, application/vnd.google-apps.spreadsheet, application/vnd.google-apps.presentation, application/vnd.google-apps.vid, application/vnd.google-apps.folder, application/vnd.google-apps.form].",
+      "update_empty_content_v1": "Error: Google drive MCP returned an error: Can't create a new revision without content. Make sure to set 'TextContent' or 'Base64Content'"
+    }
   },
   "upstreamRaw": {
     "createFile": {

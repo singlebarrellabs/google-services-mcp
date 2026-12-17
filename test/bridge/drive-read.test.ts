@@ -187,6 +187,31 @@ describe("Drive read adapters", () => {
     });
   });
 
+  it("drops ouid without re-encoding the rest of the query", () => {
+    expect(
+      adapter("google_drive_get").mapResult?.(
+        {
+          ...FILE,
+          viewUrl: "https://docs.google.com/document/d/f1/edit?a=b%20c&ouid=123#frag",
+        },
+        {},
+      ),
+    ).toMatchObject({
+      webViewLink: "https://docs.google.com/document/d/f1/edit?a=b%20c#frag",
+    });
+    expect(
+      adapter("google_drive_get").mapResult?.(
+        {
+          ...FILE,
+          viewUrl: "https://docs.google.com/document/d/f1/edit?ouid=123",
+        },
+        {},
+      ),
+    ).toMatchObject({
+      webViewLink: "https://docs.google.com/document/d/f1/edit",
+    });
+  });
+
   it("maps file permissions and drops fields the local tool does not expose", () => {
     const result = adapter("google_drive_list_permissions").mapResult?.(
       {

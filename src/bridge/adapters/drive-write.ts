@@ -1,6 +1,8 @@
-// Drive write adapters. All are partial: upstream names File fields `title`,
-// `fileSize`, `parentId` and `viewUrl`, takes inline content instead of local
-// paths, and moves a file by replacing its parent rather than adding one.
+// Drive write adapters. All but create_folder are partial: upstream names File
+// fields `title`, `fileSize`, `parentId` and `viewUrl`, takes inline content
+// instead of local paths, and moves a file by replacing its parent rather than
+// adding one. create_folder matched REST result, readback and link in the
+// 2026-12-17 audit and is exact.
 //
 // Measured 2026-12-13 with an authenticated `tools/list` and live calls on the
 // personal account:
@@ -185,7 +187,7 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     domain: "drive",
     googleTool: "create_file",
     readOnly: false,
-    parity: "partial",
+    parity: "exact",
     mapArgs: (args) => ({
       title: args.name,
       mimeType: "application/vnd.google-apps.folder",

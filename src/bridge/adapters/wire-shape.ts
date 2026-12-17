@@ -39,20 +39,34 @@ export function requiredArrayAt(raw: unknown, key: string, tool: string): unknow
 }
 
 /**
- * Google appends the signed-in account's numeric id to native-file view URLs
- * as `ouid`; the REST API's webViewLink never carries it. Drop that one
- * parameter and leave every other part of the URL as it was.
+ * Google appends the signed-in account's numeric id to file view URLs as
+ * `ouid`; the REST API's webViewLink never carries it (record:
+ * docs/research/write-audit-drive-2026-12-17.md). Remove that one query
+ * parameter without re-encoding the rest of the query string.
  */
 export function stripOuid(url: unknown): unknown {
-  if (typeof url !== "string" || !url.includes("ouid=")) return url;
-  try {
-    const parsed = new URL(url);
-    if (!parsed.searchParams.has("ouid")) return url;
-    parsed.searchParams.delete("ouid");
-    return parsed.toString();
-  } catch {
-    return url;
+  if (typeof url !== "string") return url;
+  const queryStart = url.indexOf("?");
+  if (queryStart === -1) return url;
+  const hashStart = url.indexOf("#", queryStart);
+  const queryEnd = hashStart === -1 ? url.length : hashStart;
+  const query = url.slice(queryStart + 1, queryEnd);
+  const parts = query.split("&");
+  const isOuid = (part: string): boolean => {
+    const equals = part.indexOf("=");
+    const rawKey = equals === -1 ? part : part.slice(0, equals);
+    try {
+      return decodeURIComponent(rawKey.replace(/\+/g, " ")) === "ouid";
+    } catch {
+      return rawKey === "ouid";
+    }
+  };
+  const kept = parts.filter((part) => !isOuid(part));
+  if (kept.length === parts.length) return url;
+  if (kept.every((part) => part.length === 0)) {
+    return url.slice(0, queryStart) + url.slice(queryEnd);
   }
+  return url.slice(0, queryStart + 1) + kept.join("&") + url.slice(queryEnd);
 }
 
 /** Copy the entries that are not undefined; the local tools omit empty fields. */

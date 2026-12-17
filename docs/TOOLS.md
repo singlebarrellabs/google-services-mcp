@@ -54,10 +54,11 @@ them, and the call needs no confirmation the client cannot render. Three of the
 `google_drive_list_permissions`. The other twenty keep their REST handler
 there, because the upstream tool omits a key or an item, renames one, uses a
 different id, or asks for form elicitation. Of the twenty-nine bridged writes,
-twenty-six are partial and stay on REST in `auto` until a value-level audit
-passes; `google_sheets_batch_update` and the two Gmail label writes
-(`google_gmail_labels_create`, `google_gmail_labels_update`) passed their
-audits and route. `planned-write` and `rest-only` tools also stay on REST, and
+twenty-five are partial and stay on REST in `auto` until a value-level audit
+passes; `google_sheets_batch_update`, the two Gmail label writes
+(`google_gmail_labels_create`, `google_gmail_labels_update`) and
+`google_drive_create_folder` passed their audits and route. `planned-write` and
+`rest-only` tools also stay on REST, and
 `local` tools run in-process.
 
 | Tool | Status |
@@ -255,19 +256,21 @@ type-only change, content on a Google-native type, an empty non-Google-native
 upload (content omitted or empty), and an empty content replacement, each
 naming `--mode rest`. A content replacement uses a `v1`-only upstream tool and
 is refused on `v1self`. A content update's result carries only `id`, `mimeType`
-and `modifiedTime`, because the revision tool returns no other fields, and it
-sends the content type only: the file's stored `mimeType` is not changed. Use
-`--mode rest` to change it. A copy with no `name` is named `Copy of <name>`
-upstream where REST keeps the source name, and `google_drive_trash` prompts for
-approval on both variants and returns no file record. Google appends the
-signed-in account id as `ouid` to native-file view links; the Drive read and
-write adapters drop that parameter so links match REST.
+and `modifiedTime`, because the revision tool returns no other fields; the
+stored `mimeType` follows the content type as it does on REST. A copy with no
+`name` is named `Copy of <name>` upstream where REST keeps the source name, and
+`google_drive_trash` prompts for approval on both variants and returns no file
+record. Google appends the signed-in account id as `ouid` to file view links;
+the Drive read and write adapters drop that parameter so links match REST.
 
-The Drive writes were audited against REST on 2026-12-17. Upload of text, JSON,
-blank native files and nested files; rename; content replacement; copy (named
-and native); trash; and folder creation matched results and REST readback,
-except the gaps above; all five writes stay `partial` and on REST in `auto`
-(audit: `docs/research/write-audit-drive-2026-12-17.md`).
+The Drive writes were audited against REST on 2026-12-17. Folder creation
+matched REST result, readback and link on `v1` and `v1self`, so
+`google_drive_create_folder` is `exact` and routes in `auto`. Upload of text,
+JSON, blank native files and nested files; rename; content replacement; copy
+(named and native); and trash matched results and REST readback except the gaps
+above, and Google-native `size` readback varied between 1 and 1024 quota bytes;
+the other four writes stay `partial` and on REST in `auto` (audit:
+`docs/research/write-audit-drive-2026-12-17.md`).
 
 `google_drive_move` stays on REST:
 `update_file` with `parentId` was measured to make the destination the only

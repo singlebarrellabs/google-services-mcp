@@ -27,9 +27,16 @@ describe("Drive write adapters", () => {
       ["google_drive_copy", "copy_file"],
       ["google_drive_create_folder", "create_file"],
     ]);
-    expect(DriveWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial")).toBe(
-      true,
-    );
+    expect(DriveWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
+    expect(
+      DriveWriteAdapters.filter((entry) => entry.parity === "partial").map((e) => e.localName),
+    ).toEqual([
+      "google_drive_upload",
+      "google_drive_update",
+      "google_drive_trash",
+      "google_drive_copy",
+    ]);
+    expect(createFolder.parity).toBe("exact");
   });
 
   it("uploads text content as a blob without conversion", () => {
