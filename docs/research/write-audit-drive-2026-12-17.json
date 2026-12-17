@@ -45,6 +45,19 @@
   },
   "cases": {
     "create_folder_nested": {
+      "variant": "v1",
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "comparison": "compared",
+      "keysEqual": true,
+      "resultEqual": true,
+      "resultDiffKeys": [],
+      "readEqual": true,
+      "readDiffKeys": []
+    },
+    "create_folder_nested_v1self": {
+      "variant": "v1self",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -56,6 +69,19 @@
       "readDiffKeys": []
     },
     "create_folder_root_v1self": {
+      "variant": "v1self",
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "comparison": "compared",
+      "keysEqual": true,
+      "resultEqual": true,
+      "resultDiffKeys": [],
+      "readEqual": true,
+      "readDiffKeys": []
+    },
+    "create_folder_root_v1": {
+      "variant": "v1",
       "prompts": 0,
       "restError": false,
       "bridgeError": false,
@@ -348,9 +374,9 @@
         "trashed": false
       },
       "bridgeResult": null,
-      "readEqual": true,
+      "readEqual": null,
       "readDiffKeys": [],
-      "contentEqual": true
+      "contentEqual": null
     },
     "update_content_csv_v1": {
       "prompts": 0,
@@ -527,6 +553,14 @@
     },
     {
       "tool": "google_drive_upload",
+      "case": "upload_path_v1self",
+      "client": "v1self",
+      "isError": true,
+      "error": "Error: drive bridge failed: Google's Drive MCP takes inline content, not a local file path. Use --mode rest to upload a file from disk.",
+      "prompts": 0
+    },
+    {
+      "tool": "google_drive_upload",
       "case": "upload_native_content",
       "client": "v1",
       "isError": true,
@@ -560,14 +594,23 @@
     {
       "tool": "google_drive_upload",
       "case": "no_files_created_by_refusals",
-      "beforeCount": 42,
-      "afterCount": 42,
+      "beforeCount": 44,
+      "afterCount": 44,
       "unchanged": true
     },
     {
       "tool": "google_drive_update",
       "case": "update_path",
       "client": "v1",
+      "isError": true,
+      "error": "Error: drive bridge failed: Google's Drive MCP takes inline content, not a local file path. Use --mode rest to upload a file from disk.",
+      "prompts": 0,
+      "unchanged": true
+    },
+    {
+      "tool": "google_drive_update",
+      "case": "update_path_v1self",
+      "client": "v1self",
       "isError": true,
       "error": "Error: drive bridge failed: Google's Drive MCP takes inline content, not a local file path. Use --mode rest to upload a file from disk.",
       "prompts": 0,
@@ -621,16 +664,20 @@
     }
   ],
   "leftovers": {
-    "childrenBeforeDelete": 45,
+    "childrenBeforeDelete": 47,
     "directFilesBeforeDelete": 42,
-    "directFoldersBeforeDelete": 3,
+    "directFoldersBeforeDelete": 5,
     "untrackedDirectChildren": 0,
     "folderDeleted": true,
     "folderStillReadable": false,
     "trackedFiles": 44,
     "deletedFiles": 44,
-    "trackedFolders": 6,
-    "deletedFolders": 6
+    "nestedTrackedFolders": 5,
+    "deletedNestedFolders": 5,
+    "rootTrackedFolders": 4,
+    "deletedRootFolders": 4,
+    "trackedFolders": 10,
+    "deletedFolders": 10
   },
   "provenance": {
     "note": "bridgeErrText on upload_blank_blob and upload_empty_string is the adapter's pre-call refusal from this run; upload_empty_string was not sent to upstream before the fix. bridgeErrText on update_empty_content_v1 is the adapter's pre-call refusal from this run; before the adapter change the same call returned the upstream error quoted in upstreamErrors. The pre-change upload_blank_blob call also returned its quoted upstream error.",

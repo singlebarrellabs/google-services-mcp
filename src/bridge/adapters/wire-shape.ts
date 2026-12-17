@@ -41,14 +41,15 @@ export function requiredArrayAt(raw: unknown, key: string, tool: string): unknow
 /**
  * Google appends the signed-in account's numeric id to file view URLs as
  * `ouid`; the REST API's webViewLink never carries it (record:
- * docs/research/write-audit-drive-2026-12-17.md). Remove that one query
+ * docs/research/write-audit-drive-2026-12-17.md). Remove every `ouid` query
  * parameter without re-encoding the rest of the query string.
  */
 export function stripOuid(url: unknown): unknown {
   if (typeof url !== "string") return url;
-  const queryStart = url.indexOf("?");
+  const hashStart = url.indexOf("#");
+  const head = hashStart === -1 ? url : url.slice(0, hashStart);
+  const queryStart = head.indexOf("?");
   if (queryStart === -1) return url;
-  const hashStart = url.indexOf("#", queryStart);
   const queryEnd = hashStart === -1 ? url.length : hashStart;
   const query = url.slice(queryStart + 1, queryEnd);
   const parts = query.split("&");

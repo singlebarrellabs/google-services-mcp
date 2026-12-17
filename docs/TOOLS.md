@@ -263,13 +263,14 @@ stored `mimeType` follows the content type as it does on REST. A copy with no
 record. Google appends the signed-in account id as `ouid` to file view links;
 the Drive read and write adapters drop that parameter so links match REST.
 
-The Drive writes were audited against REST on 2026-12-17. Folder creation
-matched REST result, readback and link on `v1` and `v1self`, so
+The Drive writes were audited against REST on 2026-12-17. Nested and root
+folder creation matched REST result, readback and link on `v1` and `v1self`, so
 `google_drive_create_folder` is `exact` and routes in `auto`. Upload of text,
 JSON, blank native files and nested files; rename; content replacement; copy
 (named and native); and trash matched results and REST readback except the gaps
-above, and Google-native `size` readback varied between 1 and 1024 quota bytes;
-the other four writes stay `partial` and on REST in `auto` (audit:
+above; Google reports `size` as `1` or `1024` for Google-native files created
+the same way, so native `size` is not compared. The other four writes stay
+`partial` and on REST in `auto` (audit:
 `docs/research/write-audit-drive-2026-12-17.md`).
 
 `google_drive_move` stays on REST:
