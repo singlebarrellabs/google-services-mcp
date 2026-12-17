@@ -199,12 +199,12 @@ audits and route. `planned-write` and `rest-only` tools also stay on REST, and
 
 `google_tasks_delete`, `google_calendar_delete_event`, `google_gmail_send`,
 `google_gmail_reply` and `google_gmail_drafts_send` exist only on `v1`;
-`v1self` omits them. `google_gmail_filters_create` exists on both variants and
-asks for confirmation either way. `google_calendar_delete_event` asks for
-confirmation on `v1`, and a `google_calendar_respond` on a secondary calendar
-asks on both variants; a primary-calendar response and create and update did
-not prompt in the audit. The bridge relays the form and retries with the
-answer.
+`v1self` omits them. `google_gmail_filters_create` and `google_drive_trash`
+exist on both variants and ask for confirmation either way.
+`google_calendar_delete_event` asks for confirmation on `v1`, and a
+`google_calendar_respond` on a secondary calendar asks on both variants; a
+primary-calendar response and create and update did not prompt in the audit.
+The bridge relays the form and retries with the answer.
 
 The Calendar writes refuse an attendee replacement and a recurrence change,
 because `update_event` has no field for them. They also refuse an end-only
@@ -251,10 +251,23 @@ Meet link, but its result carries no conference data, so the local tool's
 The Drive writes upload inline text or blank native files, rename, replace a
 blob's content, copy, trash and create folders. They refuse a local `path`
 (upstream takes inline content), a combined rename and content replacement, a
-type-only change. A content replacement uses a `v1`-only upstream tool and is
-refused on `v1self`. A content update's result omits `name` and `parents`,
-because the revision tool returns neither, and it sends the content type only:
-the file's stored `mimeType` is not changed. Use `--mode rest` to change it.
+type-only change, content on a Google-native type, an empty non-Google-native
+upload (content omitted or empty), and an empty content replacement, each
+naming `--mode rest`. A content replacement uses a `v1`-only upstream tool and
+is refused on `v1self`. A content update's result carries only `id`, `mimeType`
+and `modifiedTime`, because the revision tool returns no other fields, and it
+sends the content type only: the file's stored `mimeType` is not changed. Use
+`--mode rest` to change it. A copy with no `name` is named `Copy of <name>`
+upstream where REST keeps the source name, and `google_drive_trash` prompts for
+approval on both variants and returns no file record. Google appends the
+signed-in account id as `ouid` to native-file view links; the Drive read and
+write adapters drop that parameter so links match REST.
+
+The Drive writes were audited against REST on 2026-12-17. Upload of text, JSON,
+blank native files and nested files; rename; content replacement; copy (named
+and native); trash; and folder creation matched results and REST readback,
+except the gaps above; all five writes stay `partial` and on REST in `auto`
+(audit: `docs/research/write-audit-drive-2026-12-17.md`).
 
 `google_drive_move` stays on REST:
 `update_file` with `parentId` was measured to make the destination the only

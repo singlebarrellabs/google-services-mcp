@@ -38,6 +38,23 @@ export function requiredArrayAt(raw: unknown, key: string, tool: string): unknow
   );
 }
 
+/**
+ * Google appends the signed-in account's numeric id to native-file view URLs
+ * as `ouid`; the REST API's webViewLink never carries it. Drop that one
+ * parameter and leave every other part of the URL as it was.
+ */
+export function stripOuid(url: unknown): unknown {
+  if (typeof url !== "string" || !url.includes("ouid=")) return url;
+  try {
+    const parsed = new URL(url);
+    if (!parsed.searchParams.has("ouid")) return url;
+    parsed.searchParams.delete("ouid");
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 /** Copy the entries that are not undefined; the local tools omit empty fields. */
 export function compact(values: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};

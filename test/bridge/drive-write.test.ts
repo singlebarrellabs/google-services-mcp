@@ -59,6 +59,31 @@ describe("Drive write adapters", () => {
     });
   });
 
+  it("refuses an empty non-Google-native upload, naming the REST fallback", () => {
+    expect(() => upload.mapArgs({ name: "empty.txt", mimeType: "text/plain" })).toThrow(
+      /--mode rest/,
+    );
+    expect(() =>
+      upload.mapArgs({ name: "empty.txt", mimeType: "text/plain", content: "" }),
+    ).toThrow(/--mode rest/);
+    expect(() =>
+      upload.mapArgs({ name: "empty.bin", mimeType: "application/octet-stream" }),
+    ).toThrow(/--mode rest/);
+  });
+
+  it("creates a blank Google-native file when content is an empty string", () => {
+    expect(
+      upload.mapArgs({
+        name: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        content: "",
+      }),
+    ).toEqual({
+      title: "Doc",
+      mimeType: "application/vnd.google-apps.document",
+    });
+  });
+
   it("refuses content on a Google-native type", () => {
     expect(() =>
       upload.mapArgs({
@@ -96,6 +121,11 @@ describe("Drive write adapters", () => {
   it("refuses a combined rename and content replacement, and a type-only change", () => {
     expect(() => update.mapArgs({ fileId: "f1", name: "n", content: "c" })).toThrow(/two calls/);
     expect(() => update.mapArgs({ fileId: "f1", mimeType: "text/html" })).toThrow(/no mimeType/);
+  });
+
+  it("refuses an empty content replacement, naming the REST fallback", () => {
+    expect(() => update.mapArgs({ fileId: "f1", content: "" })).toThrow(/--mode rest/);
+    expect(() => update.mapArgs({ fileId: "f1", name: "n", content: "" })).toThrow(/--mode rest/);
   });
 
   it("reports a trashed file even though upstream returns nothing", () => {
@@ -141,6 +171,19 @@ describe("Drive write adapters", () => {
       webViewLink: "https://drive.google.com/file/d/f1",
       parents: ["folder-1"],
       trashed: false,
+    });
+  });
+
+  it("drops the account id Google appends to native-file view URLs", () => {
+    expect(
+      upload.mapResult?.({
+        id: "f1",
+        title: "Doc",
+        mimeType: "application/vnd.google-apps.document",
+        viewUrl: "https://docs.google.com/document/d/f1/edit?usp=drivesdk&ouid=1234567890",
+      }),
+    ).toMatchObject({
+      webViewLink: "https://docs.google.com/document/d/f1/edit?usp=drivesdk",
     });
   });
 });

@@ -27,14 +27,9 @@
 // is not served there.
 
 import type { BridgedToolAdapter } from "../adapter.js";
-import { compact, recordFrom } from "./wire-shape.js";
+import { compact, recordFrom, stripOuid } from "./wire-shape.js";
 
 type Args = Record<string, unknown>;
-
-function stringArg(args: Args, key: string): string | undefined {
-  const value = args[key];
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
 
 function rejectLocalPath(args: Args): void {
   if (args.path !== undefined) {
@@ -57,7 +52,7 @@ function driveFile(raw: unknown): Args {
     size: file.size ?? file.fileSize,
     createdTime: file.createdTime,
     modifiedTime: file.modifiedTime,
-    webViewLink: file.webViewLink ?? file.viewUrl,
+    webViewLink: stripOuid(file.webViewLink ?? file.viewUrl),
     parents: file.parents ?? (parentId !== undefined ? [parentId] : undefined),
     trashed: file.trashed,
   });
@@ -72,12 +67,22 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args) => {
       rejectLocalPath(args);
+      const isNativeMime =
+        typeof args.mimeType === "string" &&
+        args.mimeType.trim().toLowerCase().startsWith("application/vnd.google-apps.");
+      const hasContent = typeof args.content === "string" && args.content.length > 0;
+      if (!hasContent && !isNativeMime) {
+        throw new Error(
+          "Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, " +
+            "Slides). For an empty file of another type, use --mode rest.",
+        );
+      }
       const mapped: Args = { title: args.name, mimeType: args.mimeType };
-      if (args.content !== undefined) {
-        if (String(args.mimeType).trim().toLowerCase().startsWith("application/vnd.google-apps.")) {
+      if (hasContent) {
+        if (isNativeMime) {
           throw new Error(
             "A Google-native file takes no uploaded content; create it blank and write to it " +
-              "with the app's own tool.",
+              "with the app's own tool, or use --mode rest.",
           );
         }
         mapped.textContent = args.content;
@@ -108,6 +113,12 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
         throw new Error(
           "A content replacement uses upload_file_revision, which Google serves only on v1. " +
             "Rename on v1self, or use --mcp-variant v1.",
+        );
+      }
+      if (hasContent && args.content === "") {
+        throw new Error(
+          "Google's upload_file_revision needs non-empty content. Omit content to rename, or " +
+            "use --mode rest.",
         );
       }
       if (hasContent && args.name !== undefined) {

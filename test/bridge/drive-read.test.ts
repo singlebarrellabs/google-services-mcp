@@ -173,6 +173,20 @@ describe("Drive read adapters", () => {
     });
   });
 
+  it("drops the account id Google appends to file view URLs", () => {
+    expect(
+      adapter("google_drive_get").mapResult?.(
+        {
+          ...FILE,
+          viewUrl: "https://docs.google.com/document/d/f1/edit?usp=drivesdk&ouid=1234567890",
+        },
+        {},
+      ),
+    ).toMatchObject({
+      webViewLink: "https://docs.google.com/document/d/f1/edit?usp=drivesdk",
+    });
+  });
+
   it("maps file permissions and drops fields the local tool does not expose", () => {
     const result = adapter("google_drive_list_permissions").mapResult?.(
       {
