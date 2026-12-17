@@ -217,8 +217,8 @@ bridged Calendar write sends `notificationLevel: EXTERNAL_ONLY` when the
 caller does not choose one, the REST default documented for
 [`events.insert`], [`events.patch`] and [`events.delete`] (checked 2026-12-16).
 Switching to `remindersUseDefault` on the REST update clears stored overrides
-in the same patch; Google rejects `useDefault: true` while overrides remain,
-as the [`events.patch`] reference notes.
+in the same patch; Google rejects `useDefault: true` while overrides remain
+(recorded in `docs/research/write-audit-calendar-2026-12-16.md`).
 
 [`events.insert`]: https://developers.google.com/workspace/calendar/api/v3/reference/events/insert
 [`events.patch`]: https://developers.google.com/workspace/calendar/api/v3/reference/events/patch
