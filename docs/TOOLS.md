@@ -213,12 +213,16 @@ end: the upstream tool documents duration preservation only for a start given
 alone, the local tool derives the missing end by reading the event, and the
 local update applies `timeZone` only with a time range (a given `start`, with
 or without `end`, whose missing end is derived from the stored event). Every
-bridged Calendar write sends `notificationLevel: EXTERNAL_ONLY` when the caller
-does not choose
-one, which documentation gives as the REST default for insert, patch, update
-and delete. Switching to `remindersUseDefault` on the REST update clears stored
-overrides in the same patch; Google rejects `useDefault: true` while overrides
-remain.
+bridged Calendar write sends `notificationLevel: EXTERNAL_ONLY` when the
+caller does not choose one, the REST default documented for
+[`events.insert`], [`events.patch`] and [`events.delete`] (checked 2026-12-16).
+Switching to `remindersUseDefault` on the REST update clears stored overrides
+in the same patch; Google rejects `useDefault: true` while overrides remain,
+as the [`events.patch`] reference notes.
+
+[`events.insert`]: https://developers.google.com/workspace/calendar/api/v3/reference/events/insert
+[`events.patch`]: https://developers.google.com/workspace/calendar/api/v3/reference/events/patch
+[`events.delete`]: https://developers.google.com/workspace/calendar/api/v3/reference/events/delete
 
 `google_calendar_respond` acts as the signed-in account. Unlike the local tool,
 it does not read the event first to confirm that the account is on the attendee
@@ -892,8 +896,8 @@ event and a timed one needs both sides in the same call.
 
 Delete an event by ID. Args: `eventId` (required), `calendarId` (optional).
 On the strict `google-mcp` surface, `status` is `deleted` only when Google
-confirms a cancelled event; otherwise the result is `status: "unconfirmed"`
-with a `warning` field. `auto` keeps this tool on REST.
+confirms a cancelled or deleted event; otherwise the result is
+`status: "unconfirmed"` with a `warning` field. `auto` keeps this tool on REST.
 
 ### `google_calendar_respond`
 
