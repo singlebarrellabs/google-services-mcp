@@ -50,6 +50,7 @@ describe("backendFor", () => {
         adapted.has(name) &&
         adapter?.parity !== "partial" &&
         adapter?.holdFromAuto !== true &&
+        adapter?.v1Only !== true &&
         !name.startsWith("google_contacts_")
           ? "google-mcp"
           : "rest";
@@ -113,6 +114,14 @@ describe("backendFor", () => {
     expect(backendFor("google_gmail_send", "google-mcp", "v1")).toBe("google-mcp");
     // Gated but present on both variants.
     expect(backendFor("google_gmail_filters_create", "google-mcp", "v1self")).toBe("google-mcp");
+  });
+
+  it("routes the audited calendar delete in auto on v1 only", () => {
+    expect(backendFor("google_calendar_delete_event", "auto", "v1")).toBe("google-mcp");
+    expect(backendFor("google_calendar_delete_event", "auto", "v1self")).toBe("rest");
+    expect(backendFor("google_calendar_create_event", "auto", "v1")).toBe("rest");
+    expect(backendFor("google_calendar_update_event", "auto", "v1")).toBe("rest");
+    expect(backendFor("google_calendar_respond", "auto", "v1")).toBe("rest");
   });
 
   it("leaves nothing absent in auto mode", () => {

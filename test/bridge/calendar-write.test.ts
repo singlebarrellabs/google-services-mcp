@@ -14,16 +14,20 @@ const remove = byLocalName("google_calendar_delete_event");
 const respond = byLocalName("google_calendar_respond");
 
 describe("Calendar write adapters", () => {
-  it("exports the mapped writes and marks delete v1-only", () => {
+  it("exports the mapped writes and marks delete v1-only and exact", () => {
     expect(CalendarWriteAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_calendar_create_event", "create_event"],
       ["google_calendar_update_event", "update_event"],
       ["google_calendar_delete_event", "delete_event"],
       ["google_calendar_respond", "respond_to_event"],
     ]);
-    expect(
-      CalendarWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial"),
-    ).toBe(true);
+    expect(CalendarWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
+    expect(remove.parity).toBe("exact");
+    expect([create.parity, update.parity, respond.parity]).toEqual([
+      "partial",
+      "partial",
+      "partial",
+    ]);
     expect(remove.v1Only).toBe(true);
     expect(CalendarWriteAdapters.filter((entry) => entry.v1Only === true)).toHaveLength(1);
   });
@@ -123,6 +127,9 @@ describe("Calendar write adapters", () => {
     expect(() => update.mapArgs({ eventId: "e1", start: "2026-12-14" })).toThrow(
       /lone all-day start/,
     );
+    expect(() => update.mapArgs({ eventId: "e1", timeZone: "America/New_York" })).toThrow(
+      /timeZone-only/,
+    );
   });
 
   it("deletes with the REST notification default", () => {
@@ -180,6 +187,19 @@ describe("Calendar write adapters", () => {
       start: { dateTime: "2026-12-14T10:00:00-07:00", timeZone: "America/Denver" },
       end: { dateTime: "2026-12-14T10:30:00-07:00", timeZone: "America/Denver" },
       reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 10 }] },
+    });
+  });
+
+  it("maps upstream availability and link host to the REST summary values", () => {
+    const htmlLink = "https://calendar.google.com/calendar/event?eid=abc";
+    expect(create.mapResult?.({ id: "e1", htmlLink, availability: "AVAILABILITY_FREE" })).toEqual({
+      id: "e1",
+      htmlLink: "https://www.google.com/calendar/event?eid=abc",
+      transparency: "transparent",
+    });
+    expect(create.mapResult?.({ id: "e1", htmlLink, availability: "AVAILABILITY_BUSY" })).toEqual({
+      id: "e1",
+      htmlLink: "https://www.google.com/calendar/event?eid=abc",
     });
   });
 });

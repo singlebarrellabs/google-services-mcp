@@ -1,7 +1,28 @@
-// Calendar write adapters. All are partial: the upstream tools take ISO 8601
-// local times plus `allDay`, split reminders into `overrideReminders`, and name
-// notification and availability values differently. Update has no field for a
-// full attendee list or a recurrence rule, so those arguments fail closed.
+// Calendar write adapters. The upstream tools take ISO 8601 local times plus
+// `allDay`, split reminders into `overrideReminders`, and name notification and
+// availability values differently. Update has no field for a full attendee
+// list or a recurrence rule, so those arguments fail closed.
+//
+// Value-level audit 2026-12-16
+// (docs/research/write-audit-calendar-2026-12-16.md): delete_event matched
+// the REST result and effect on `v1` and is exact; it prompts for approval and
+// is absent on `v1self`. create_event and update_event matched effects and
+// readbacks for timed, all-day, recurring, field and range updates, including
+// duration preservation for a lone timed start, but stay partial: results omit
+// `reminders` when the event uses calendar default reminders (the upstream
+// result omits the fields while REST reports the stored defaults, which differ
+// for all-day events and by calendar), and create_event attendee handling
+// differs when the signed-in account is in the list (a self-only list was
+// dropped, and an organizer added on a primary-calendar event arrived
+// accepted; REST keeps the given list as needsAction; upstream attendee items
+// also carry `optionalAttendee` and `id` fields). They also refuse attendee
+// replacement, recurrence changes, an end-only update, a lone all-day start,
+// and a timeZone without a time range. respond_to_event matched on a
+// primary-calendar event where the account is organizer and attendee, but on
+// a secondary-calendar event it changed the organizer entry's responseStatus
+// (the calendar id) and left the account's attendee entry needsAction; it also
+// refuses an explicit email and does not pre-check attendee membership, so it
+// stays partial. Guest-style responses prompt for approval on both variants.
 //
 // Measured 2026-12-13 with an unauthenticated `tools/list` POST to
 // https://calendarmcp.googleapis.com/mcp/v1:
@@ -148,6 +169,12 @@ function updateArgs(args: Args): Args {
         "reads the event and shifts the stored duration. Pass both dates, or use --mode rest.",
     );
   }
+  if (args.timeZone !== undefined && start === undefined && end === undefined) {
+    throw new Error(
+      "Google's update_event has no timeZone-only change; the local tool applies timeZone " +
+        "only with a time range. Pass start and end, or use --mode rest.",
+    );
+  }
   const mapped: Args = { eventId: args.eventId };
   if (start !== undefined) {
     const allDay = DATE_ONLY.test(start) && (end === undefined || DATE_ONLY.test(end));
@@ -216,6 +243,21 @@ function videoLink(event: Args): string | undefined {
   return undefined;
 }
 
+/** Upstream links use the calendar host; local REST results use www.google.com. */
+function localHtmlLink(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return value.replace(/^https:\/\/calendar\.google\.com\//, "https://www.google.com/");
+}
+
+/** Upstream reports availability; the local summary reports transparency. */
+function localTransparency(event: Args): string | undefined {
+  if (typeof event.transparency === "string") return event.transparency;
+  // REST omits the field when the event is opaque (the API default), so only
+  // FREE maps to a local value.
+  if (event.availability === "AVAILABILITY_FREE") return "transparent";
+  return undefined;
+}
+
 /** The local write tools return `EventSummary`. */
 function eventSummary(raw: unknown): Args {
   const record = recordFrom(raw);
@@ -238,14 +280,14 @@ function eventSummary(raw: unknown): Args {
     start: event.start ?? eventRange(event.startTime, timeZone),
     end: event.end ?? eventRange(event.endTime, timeZone),
     hangoutLink: event.hangoutLink ?? videoLink(event),
-    htmlLink: event.htmlLink,
+    htmlLink: localHtmlLink(event.htmlLink),
     attendees: event.attendees,
     recurrence: event.recurrence ?? event.recurrenceData,
     recurringEventId: event.recurringEventId,
     originalStartTime: event.originalStartTime,
     status: event.status,
     reminders,
-    transparency: event.transparency,
+    transparency: localTransparency(event),
     colorId: event.colorId,
   });
 }
@@ -275,7 +317,7 @@ export const CalendarWriteAdapters: BridgedToolAdapter[] = [
     googleTool: "delete_event",
     readOnly: false,
     v1Only: true,
-    parity: "partial",
+    parity: "exact",
     mapArgs: (args) => ({
       eventId: args.eventId,
       // The local request omits sendUpdates, which Google documents as

@@ -594,7 +594,12 @@ export async function updateEvent(
   }
   if (opts.recurrence !== undefined) requestBody.recurrence = opts.recurrence;
   const reminders = buildReminders(opts);
-  if (reminders !== undefined) requestBody.reminders = reminders;
+  if (reminders !== undefined) {
+    // A patch carrying `useDefault: true` is rejected while stored overrides
+    // remain; an empty override list clears them in the same request.
+    requestBody.reminders =
+      opts.remindersUseDefault === true ? { ...reminders, overrides: [] } : reminders;
+  }
   if (opts.transparency !== undefined) requestBody.transparency = opts.transparency;
   if (opts.colorId !== undefined) requestBody.colorId = opts.colorId;
   const res = await calendar.events.patch({

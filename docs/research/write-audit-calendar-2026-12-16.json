@@ -1,0 +1,517 @@
+{
+  "date": "2026-12-16",
+  "variants": {
+    "rest": [
+      "google_calendar_list_calendars",
+      "google_calendar_list_events",
+      "google_calendar_create_event",
+      "google_calendar_create_meet",
+      "google_calendar_get_event",
+      "google_calendar_update_event",
+      "google_calendar_delete_event",
+      "google_calendar_respond",
+      "google_calendar_create",
+      "google_calendar_update",
+      "google_calendar_delete",
+      "google_calendar_free_busy"
+    ],
+    "v1": [
+      "google_calendar_list_calendars",
+      "google_calendar_create_event",
+      "google_calendar_get_event",
+      "google_calendar_update_event",
+      "google_calendar_delete_event",
+      "google_calendar_respond"
+    ],
+    "v1self": [
+      "google_calendar_list_calendars",
+      "google_calendar_create_event",
+      "google_calendar_get_event",
+      "google_calendar_update_event",
+      "google_calendar_respond"
+    ]
+  },
+  "cases": {
+    "create_timed_full": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": true,
+      "resultEqual": true,
+      "resultDiffKeys": [],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restResult": {
+        "id": "<event-id>",
+        "summary": "<tag>-create-timed",
+        "description": "audit description",
+        "location": "Room 1",
+        "start": {
+          "dateTime": "2026-12-20T17:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-20T17:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": false,
+          "overrides": [
+            {
+              "method": "popup",
+              "minutes": 5
+            }
+          ]
+        },
+        "transparency": "transparent",
+        "colorId": "3"
+      },
+      "bridgeResult": {
+        "id": "<event-id>",
+        "summary": "<tag>-create-timed",
+        "description": "audit description",
+        "location": "Room 1",
+        "start": {
+          "dateTime": "2026-12-20T17:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-20T17:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": false,
+          "overrides": [
+            {
+              "method": "popup",
+              "minutes": 5
+            }
+          ]
+        },
+        "transparency": "transparent",
+        "colorId": "3"
+      },
+      "restRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-create-timed",
+        "description": "audit description",
+        "location": "Room 1",
+        "start": {
+          "dateTime": "2026-12-20T17:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-20T17:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": false,
+          "overrides": [
+            {
+              "method": "popup",
+              "minutes": 5
+            }
+          ]
+        },
+        "transparency": "transparent",
+        "colorId": "3"
+      },
+      "bridgeRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-create-timed",
+        "description": "audit description",
+        "location": "Room 1",
+        "start": {
+          "dateTime": "2026-12-20T17:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-20T17:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": false,
+          "overrides": [
+            {
+              "method": "popup",
+              "minutes": 5
+            }
+          ]
+        },
+        "transparency": "transparent",
+        "colorId": "3"
+      }
+    },
+    "create_timed_full_v1self": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": true,
+      "resultEqual": true,
+      "resultDiffKeys": [],
+      "readEqual": true,
+      "readDiffKeys": []
+    },
+    "create_allday": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "create_recurring": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "create_attendee_self": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["attendees", "reminders"],
+      "readEqual": false,
+      "readDiffKeys": ["attendees"],
+      "restOnlyKeys": ["attendees", "reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "create_attendee_alias": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["attendees", "reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "create_attendee_self_alias": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["attendees", "reminders"],
+      "readEqual": false,
+      "readDiffKeys": ["attendees", "hangoutLink"],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "update_fields": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": true,
+      "resultEqual": true,
+      "resultDiffKeys": [],
+      "readEqual": true,
+      "readDiffKeys": []
+    },
+    "update_start_end": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "update_start_alone": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "update_reminders_default": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "update_timezone_only": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": true,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["<value>"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["end", "htmlLink", "id", "reminders", "start", "status", "summary"],
+      "bridgeOnlyKeys": [],
+      "bridgeErrText": "Error: calendar bridge failed: Google's update_event has no timeZone-only change; the local tool applies timeZone only with a time range. Pass start and end, or use --mode rest.",
+      "restResult": {
+        "id": "<event-id>",
+        "summary": "<tag>-base-update_timezone_only",
+        "start": {
+          "dateTime": "2026-12-23T21:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-23T21:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": true
+        }
+      },
+      "bridgeResult": null,
+      "restRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-base-update_timezone_only",
+        "start": {
+          "dateTime": "2026-12-23T21:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-23T21:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": true
+        }
+      },
+      "bridgeRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-base-update_timezone_only",
+        "start": {
+          "dateTime": "2026-12-23T21:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-23T21:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "confirmed",
+        "reminders": {
+          "useDefault": true
+        }
+      }
+    },
+    "update_fields_v1self": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["reminders"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "delete_v1": {
+      "prompts": 1,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": true,
+      "resultEqual": true,
+      "resultDiffKeys": [],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restResult": {
+        "status": "deleted",
+        "eventId": "<event-id>"
+      },
+      "bridgeResult": {
+        "status": "deleted",
+        "eventId": "<event-id>"
+      },
+      "restRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-delete",
+        "start": {
+          "dateTime": "2026-12-24T17:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-24T17:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "cancelled",
+        "reminders": {
+          "useDefault": true
+        }
+      },
+      "bridgeRead": {
+        "id": "<event-id>",
+        "summary": "<tag>-delete",
+        "start": {
+          "dateTime": "2026-12-24T17:00:00Z",
+          "timeZone": "America/Denver"
+        },
+        "end": {
+          "dateTime": "2026-12-24T17:30:00Z",
+          "timeZone": "America/Denver"
+        },
+        "htmlLink": "https://www.google.com/calendar/event?eid=<eid>",
+        "status": "cancelled",
+        "reminders": {
+          "useDefault": true
+        }
+      }
+    },
+    "respond_primary_v1": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["attendees", "end", "reminders", "start"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "respond_primary_v1self": {
+      "prompts": 0,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["attendees", "end", "reminders", "start"],
+      "readEqual": true,
+      "readDiffKeys": [],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "respond_secondary_v1": {
+      "prompts": 1,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["attendees", "reminders"],
+      "readEqual": false,
+      "readDiffKeys": ["attendees"],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    },
+    "respond_secondary_v1self": {
+      "prompts": 1,
+      "restError": false,
+      "bridgeError": false,
+      "keysEqual": false,
+      "resultEqual": false,
+      "resultDiffKeys": ["attendees", "reminders"],
+      "readEqual": false,
+      "readDiffKeys": ["attendees"],
+      "restOnlyKeys": ["reminders"],
+      "bridgeOnlyKeys": []
+    }
+  },
+  "refusals": [
+    {
+      "tool": "google_calendar_update_event",
+      "case": "attendees",
+      "isError": true,
+      "error": "Error: calendar bridge failed: Google's update_event can only add and remove attendees, not replace the list. Use --mode rest, or remove and add attendees separately.",
+      "prompts": 0,
+      "unchanged": true
+    },
+    {
+      "tool": "google_calendar_update_event",
+      "case": "recurrence",
+      "isError": true,
+      "error": "Error: calendar bridge failed: Google's update_event has no recurrence field, so the rule cannot be changed. Use --mode rest.",
+      "prompts": 0,
+      "unchanged": true
+    },
+    {
+      "tool": "google_calendar_update_event",
+      "case": "end_only",
+      "isError": true,
+      "error": "Error: calendar bridge failed: Google's update_event documents duration preservation only when start is given alone, and an end-only change is not documented. Pass both start and end, or use --mode rest.",
+      "prompts": 0,
+      "unchanged": true
+    },
+    {
+      "tool": "google_calendar_update_event",
+      "case": "timezone_only",
+      "isError": true,
+      "error": "Error: calendar bridge failed: Google's update_event has no timeZone-only change; the local tool applies timeZone only with a time range. Pass start and end, or use --mode rest.",
+      "prompts": 0,
+      "unchanged": true
+    },
+    {
+      "tool": "google_calendar_update_event",
+      "case": "allday_start_only",
+      "isError": true,
+      "error": "Error: calendar bridge failed: A lone all-day start is not documented for Google's update_event; the local tool reads the event and shifts the stored duration. Pass both dates, or use --mode rest.",
+      "prompts": 0,
+      "unchanged": true
+    },
+    {
+      "tool": "google_calendar_respond",
+      "case": "explicit_email",
+      "isError": true,
+      "error": "Error: calendar bridge failed: Google's respond_to_event responds as the signed-in account and has no attendee selector. Remove email, or use --mode rest.",
+      "prompts": 0
+    }
+  ],
+  "prompts": [
+    {
+      "client": "v1",
+      "properties": ["approval_choice"]
+    },
+    {
+      "client": "v1",
+      "properties": ["approval_choice"]
+    },
+    {
+      "client": "v1self",
+      "properties": ["approval_choice"]
+    }
+  ],
+  "leftovers": {
+    "eventsBeforeDelete": 36,
+    "calendarDeleted": true,
+    "calendarStillListed": false,
+    "primaryTestEvents": 4,
+    "primaryTestEventsDeleted": 4
+  }
+}

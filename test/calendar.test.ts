@@ -415,6 +415,20 @@ describe("updateEvent", () => {
       },
     });
   });
+
+  it("clears stored overrides when switching to default reminders", async () => {
+    mockEvents.patch.mockResolvedValue({ data: { id: "e1" } });
+    await updateEvent(client, {
+      calendarId: "primary",
+      eventId: "e1",
+      remindersUseDefault: true,
+    });
+    expect(mockEvents.patch).toHaveBeenCalledWith({
+      calendarId: "primary",
+      eventId: "e1",
+      requestBody: { reminders: { useDefault: true, overrides: [] } },
+    });
+  });
 });
 
 describe("deleteEvent", () => {
