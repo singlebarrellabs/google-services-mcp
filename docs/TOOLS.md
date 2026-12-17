@@ -286,10 +286,10 @@ Uploads of text, JSON, nested files and blank native Docs matched REST result
 keys and values on `v1`; text also matched on `v1self`, the blank Sheet matched
 on `v1self`, and uploads with an empty `parentFolderId` matched root placement
 on both variants.
-Rename and trash matched on `v1` and `v1self`. Content replacement matched on
-`v1` only; its result stays `partial` because it omits fields REST returns,
-and a content replacement on an existing native file fails upstream where REST
-accepts it.
+Rename and trash matched on `v1` and `v1self`. Content replacement readback
+and bytes matched on `v1` only; its result stays `partial` because it omits
+fields REST returns, and a content replacement on an existing native file fails
+upstream where REST accepts it.
 Named and native copies matched result keys and values on `v1`; an unnamed copy
 is named `Copy of <name>` on `v1self`, as noted above. Google reports `size` as
 `1` or `1024` for Google-native files across reads and writes, so native `size`

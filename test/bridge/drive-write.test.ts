@@ -201,6 +201,12 @@ describe("Drive write adapters", () => {
     expect(() => update.mapArgs({ fileId: "f1", name: "n", content: "" })).toThrow(/--mode rest/);
   });
 
+  it("refuses non-string content on update instead of forwarding it", () => {
+    expect(() => update.mapArgs({ fileId: "f1", content: 5 })).toThrow(
+      /inline content as a string/,
+    );
+  });
+
   it("reports a trashed file even though upstream returns nothing", () => {
     expect(trash.mapArgs({ fileId: "f1" })).toEqual({ fileId: "f1" });
     expect(trash.mapResult?.("", { fileId: "f1" })).toEqual({

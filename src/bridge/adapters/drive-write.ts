@@ -128,6 +128,12 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     parity: "partial",
     mapArgs: (args, context) => {
       rejectLocalPath(args);
+      if (args.content !== undefined && typeof args.content !== "string") {
+        throw new Error(
+          "Google's Drive MCP takes inline content as a string. Use --mode rest to send " +
+            "other content.",
+        );
+      }
       const hasContent = args.content !== undefined;
       if (hasContent && context?.variant === "v1self") {
         throw new Error(

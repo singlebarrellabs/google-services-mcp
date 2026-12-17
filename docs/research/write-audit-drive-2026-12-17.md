@@ -46,8 +46,8 @@ and `v1self` are the two upstream tool sets selected by `--mcp-variant`;
   An empty `parentFolderId` is omitted, and live upload cases on `v1` and
   `v1self` matched REST root placement, result and content. A local `path` and
   any content other than omitted or empty string on a Google-native type are
-  refused before the call on both variants, and the folder listing returned 47
-  items before and after the refusal checks. Stays `partial`.
+  refused before the call on both variants, and the disposable folder listing
+  returned 47 items before and after the refusal checks. Stays `partial`.
 - `google_drive_update`: rename matched result and readback on `v1` and
   `v1self`. Content replacement matched REST readback and bytes on `v1`. The stored
   `mimeType` follows the content type on both sides: updating content with
