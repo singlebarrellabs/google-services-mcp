@@ -3,49 +3,52 @@
 Method: each of the five Drive write tools ran twice on separate throwaway files
 or folders, once through the REST service and once through the strict
 `google-mcp` server (`--mcp-variant v1`), with identical arguments. Folder
-creation ran nested and at the root on both `v1` and `v1self`; upload, rename,
-trash and copy were also exercised on the default `--mcp-variant v1self`. Both
-files in a comparison pair started with the same name and bytes (Drive allows
-duplicate names). Content replacement uses the upstream `upload_file_revision`
-tool, which `v1self` does not serve, so those cases ran on `v1`. Effects were
-read back over REST and results compared key by key. Test objects lived in a
-disposable folder, except four throwaway folders created at the root for the
-two root folder cases. Before deletion the disposable folder held 47 children:
-42 files and 5 folders directly, plus 2 files inside its subfolder. In total
-there were 44 files and 10 folders: 44 files (42 direct and 2 nested), 5
-folders inside the disposable folder, 4 root folders, and the disposable folder
-itself. All 44 files and 10 folders were deleted (including all 4 root
-folders), no untracked child was listed, and the disposable folder was
-confirmed unreadable. The account is a personal Google account; ids, the
+creation ran nested, at the root and with an empty `parentFolderId` on both
+`v1` and `v1self`. Upload text and the blank Sheet, rename, trash and unnamed
+copy also ran on `v1self`; named copy and native copy ran on `v1`. Both files in
+a comparison pair started with the same name and bytes (Drive allows duplicate
+names). Content replacement uses the upstream `upload_file_revision` tool,
+which `v1self` does not serve, so those cases ran on `v1`. Effects were read
+back over REST and results compared key by key. Test objects lived in a
+disposable folder, except eight throwaway folders created at the root for the
+root and empty-parent folder cases. Before deletion the disposable folder held
+47 children: 42 files and 5 folders directly, plus 2 files inside its
+subfolder. In total there were 44 files and 14 folders: 44 files (42 direct and
+2 nested), 5 folders inside the disposable folder, 8 root folders, and the
+disposable folder itself. All 44 files and 14 folders were deleted (including
+all 8 root folders), no untracked child was listed, and the disposable folder
+was confirmed unreadable. The account is a personal Google account; ids, the
 address and the account id are masked. `v1` and `v1self` are the two upstream
-tool sets selected by `--mcp-variant`; `exact` and `partial` are the parity
-levels defined in `docs/TOOLS.md`. The readback summary is
+tool sets selected by `--mcp-variant`; `exact`, `additive` and `partial` are the
+parity levels defined in `docs/TOOLS.md`. The readback summary is
 `docs/research/write-audit-drive-2026-12-17.json`.
 
 ## Results
 
-- `google_drive_create_folder`: nested and root folder creation matched result
-  keys and values and REST readback on both `v1` and `v1self` (four cases). It
-  is `exact` and routes in `auto`.
+- `google_drive_create_folder`: nested, root and empty-parent folder creation
+  matched result keys and values and REST readback on both `v1` and `v1self`
+  (six cases). An empty `parentFolderId` is omitted, matching REST root
+  placement. It is `exact` and routes in `auto`.
 - `google_drive_upload`: text, JSON, nested-folder, blank Google Doc, blank
-  Google Sheet (`v1self`) and a Google Doc with empty-string content matched
-  REST result keys and values and REST readback on `v1` and `v1self`, apart
-  from native `size`; text and JSON downloads matched REST bytes. Native files
-  have no downloadable bytes without an export type, so download was skipped
-  for them. Google reports `size` as `1` or `1024` for a Google-native file,
-  and the value varied between the REST and bridge files in this run: the blank
-  Sheet's creation result and the readbacks of the blank Doc, blank Sheet and
-  native copy differed, while the empty-string Doc read back `1024` on both and
-  the native copy's creation result matched. Native `size` is excluded from the
-  parity comparison (`compared-excluding-size` in the JSON). An empty
+  Google Sheet and a Google Doc with empty-string content matched REST result
+  keys and values and REST readback on `v1`, and text and the blank Sheet also
+  on `v1self`, apart from native `size`; text and JSON downloads matched REST
+  bytes. Native files have no downloadable bytes without an export type, so
+  download was skipped for them. Google reports `size` as `1` or `1024` for a
+  Google-native file, and the value differed between the REST and bridge files
+  in this run: the blank Doc's creation result and readback, and the native
+  copy's readback, returned different values, while the empty-string Doc and
+  blank Sheet matched at each step. Native `size` is excluded from the parity
+  comparison (`compared-excluding-size` in the JSON). An empty
   non-Google-native upload (no content, or `content: ""`) creates a 0-byte file
   through REST while upstream rejects empty files for other types; the adapter
-  now refuses before the call, naming `--mode rest`. A local `path` and any
-  content other than omitted or empty string on a Google-native type are refused
-  before the call on both variants, and the folder listing returned 44 items
-  before and after the refusal checks. Stays `partial`.
+  now refuses before the call, naming `--mode rest`. An empty `parentFolderId`
+  is omitted, so upload places the file at the root as REST does. A local `path`
+  and any content other than omitted or empty string on a Google-native type
+  are refused before the call on both variants, and the folder listing returned
+  44 items before and after the refusal checks. Stays `partial`.
 - `google_drive_update`: rename matched result and readback on `v1` and
-  `v1self`. Content replacement matched REST readback and bytes. The stored
+  `v1self`. Content replacement matched REST readback and bytes on `v1`. The stored
   `mimeType` follows the content type on both sides: updating content with
   `mimeType: text/html` read back `text/html` through REST and the bridge, and
   a content-only update to a `text/csv` file read back `text/plain` through
@@ -65,8 +68,8 @@ levels defined in `docs/TOOLS.md`. The readback summary is
   native Google Doc copy matched result and creation values (`size: "1"` on
   both) on `v1`; its immediate readback returned `size: "1"` against `"1024"`
   for the REST copy, the same `size` variation excluded from parity on native
-  uploads. A copy with no `name` keeps the source name on REST; upstream names
-  it `Copy of <name>` (measured on `v1self`). Stays `partial`.
+  uploads. A copy with no `name`, measured on `v1self`, keeps the source name
+  on REST; upstream names it `Copy of <name>`. Stays `partial`.
 
 The adapter's refusals for empty non-native uploads and empty content
 replacement are pre-call errors. Before the adapter change, the upstream tool

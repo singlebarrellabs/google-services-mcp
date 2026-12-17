@@ -80,11 +80,19 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
             "with the app's own tool, or use --mode rest.",
         );
       }
-      if (!isNativeMime && !hasContent) {
-        throw new Error(
-          "Google's Drive MCP creates an empty file only for Google-native types (Docs, Sheets, " +
-            "Slides). For an empty file of another type, use --mode rest.",
-        );
+      if (!isNativeMime) {
+        if (args.content !== undefined && typeof args.content !== "string") {
+          throw new Error(
+            "Google's Drive MCP takes inline content as a string. Use --mode rest to send " +
+              "other content.",
+          );
+        }
+        if (!hasContent) {
+          throw new Error(
+            "Google's Drive MCP creates an empty file only for Google-native types (Docs, " +
+              "Sheets, Slides). For an empty file of another type, use --mode rest.",
+          );
+        }
       }
       const mapped: Args = { title: args.name, mimeType: args.mimeType };
       if (hasContent) {
@@ -94,7 +102,9 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
         // to Google-native files, which the local upload does not.
         mapped.disableConversionToGoogleType = true;
       }
-      if (args.parentFolderId !== undefined) mapped.parentId = args.parentFolderId;
+      if (typeof args.parentFolderId === "string" && args.parentFolderId.length > 0) {
+        mapped.parentId = args.parentFolderId;
+      }
       return mapped;
     },
     mapResult: (raw) => driveFile(raw),
@@ -192,7 +202,9 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     mapArgs: (args) => ({
       title: args.name,
       mimeType: "application/vnd.google-apps.folder",
-      ...(args.parentFolderId !== undefined ? { parentId: args.parentFolderId } : {}),
+      ...(typeof args.parentFolderId === "string" && args.parentFolderId.length > 0
+        ? { parentId: args.parentFolderId }
+        : {}),
     }),
     mapResult: (raw) => driveFile(raw),
   },

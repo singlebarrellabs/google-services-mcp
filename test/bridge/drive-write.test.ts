@@ -108,6 +108,29 @@ describe("Drive write adapters", () => {
     ).toThrow(/--mode rest/);
   });
 
+  it("refuses non-string content on a non-native type with a content message", () => {
+    expect(() => upload.mapArgs({ name: "notes.txt", mimeType: "text/plain", content: 5 })).toThrow(
+      /inline content as a string/,
+    );
+  });
+
+  it("omits an empty parentFolderId, matching REST root placement", () => {
+    expect(
+      upload.mapArgs({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        content: "hello",
+        parentFolderId: "",
+      }),
+    ).toEqual({
+      title: "notes.txt",
+      mimeType: "text/plain",
+      textContent: "hello",
+      contentMimeType: "text/plain",
+      disableConversionToGoogleType: true,
+    });
+  });
+
   it("creates a blank Google-native file when content is omitted", () => {
     expect(
       upload.mapArgs({
@@ -181,6 +204,10 @@ describe("Drive write adapters", () => {
       title: "Folder",
       mimeType: "application/vnd.google-apps.folder",
       parentId: "p1",
+    });
+    expect(createFolder.mapArgs({ name: "Folder", parentFolderId: "" })).toEqual({
+      title: "Folder",
+      mimeType: "application/vnd.google-apps.folder",
     });
   });
 
