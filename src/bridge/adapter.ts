@@ -18,14 +18,15 @@ export interface BridgedToolAdapter {
   /** Google exposes this tool only on `/mcp/v1`, not `/mcp/v1self`. */
   v1Only?: boolean;
   /**
-   * How closely the bridged result matches the REST one.
+   * How closely the bridged result matches the REST one; the parity levels and
+   * value-level audit are defined in docs/TOOLS.md under "Bridge status".
    *
-   * `exact` returns the same keys, `additive` returns them plus extras, and
-   * `partial` cannot: a key is missing, renamed, or the arguments cannot be
-   * honored. `auto` mode routes only exact and additive adapters that are not
-   * held by `holdFromAuto`; everything else keeps its REST handler there. The
-   * strict `google-mcp` surface ignores this field, because its purpose is to
-   * avoid REST entirely.
+   * `exact` returns the same keys and values as REST, `additive` returns them
+   * plus extras, and `partial` cannot: a key is missing, renamed, a value
+   * differs, or the arguments cannot be honored. `auto` mode routes only exact
+   * and additive adapters that are not held by `holdFromAuto`; everything else
+   * keeps its REST handler there. The strict `google-mcp` surface ignores this
+   * field, because its purpose is to avoid REST entirely.
    */
   parity: "exact" | "additive" | "partial";
   /**

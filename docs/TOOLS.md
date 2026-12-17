@@ -41,8 +41,9 @@ Context Protocol (MCP) can serve equivalently. Each tool has one status:
 `exact` returns the same keys and values as REST after a value-level audit;
 `additive` returns the same keys plus extras; `partial` omits, renames or
 changes a key or argument. A value-level audit runs the bridged and REST tools
-on throwaway objects and compares result keys, values and readback. `auto`
-routes only audited `exact` and `additive` adapters.
+on throwaway objects and compares result keys, values and readback (the record
+read back over REST after the write). `auto` routes only audited `exact` and
+`additive` adapters.
 
 52 bridged (23 read, 29 write), 19 planned-write, 58 rest-only, 5 local.
 
@@ -259,9 +260,10 @@ Meet link, but its result carries no conference data, so the local tool's
 The Drive writes upload inline text or blank native files, rename, replace a
 blob's content, copy, trash and create folders. They refuse a local `path`
 (upstream takes inline content), a combined rename and content replacement, a
-type-only change, content on a Google-native type, an empty non-Google-native
-upload (content omitted or empty), and an empty content replacement, each
-naming `--mode rest`. A content replacement uses a `v1`-only upstream tool and
+type-only change, non-empty content on a Google-native type (an empty string is
+treated as omitted), an empty non-Google-native upload (content omitted or
+empty), and an empty content replacement, each naming `--mode rest`. A content
+replacement uses a `v1`-only upstream tool and
 is refused on `v1self`. A content update's result carries only `id`, `mimeType`
 and `modifiedTime`, because the revision tool returns no other fields; the
 stored `mimeType` follows the content type as it does on REST. An empty
@@ -270,19 +272,23 @@ the root as REST does. A copy with no `name` is named `Copy of <name>` on
 `v1self` where REST keeps the source name, and `google_drive_trash` prompts for
 approval on both variants and returns no file record. Google appends the
 signed-in account id as `ouid` to file view links; the Drive read and write
-adapters drop that parameter so links match REST.
+adapters drop that parameter, and a live `google_drive_get` on a native Doc
+matched the REST link with no `ouid`.
 
 The Drive writes were audited against REST on 2026-12-17. Nested, root and
 empty-parent folder creation matched REST result, readback and link on `v1` and
 `v1self`, so `google_drive_create_folder` is `exact` and routes in `auto`.
-Upload of text, JSON, blank native files and nested files (text and the blank
-Sheet also on `v1self`); rename and trash on `v1` and `v1self`; content
-replacement (`v1` only); copy (named and native on `v1`, unnamed on `v1self`);
-and folder creation matched results and REST readback except the gaps above;
-Google reports `size` as `1` or `1024` for
-Google-native files created by blank upload or copy, so native `size` is
-excluded from the parity comparison. The other four writes stay `partial` and
-on REST in `auto` (audit: `docs/research/write-audit-drive-2026-12-17.md`).
+Uploads of text, JSON, nested files and blank native files matched REST result
+keys and values on `v1`; text and the blank Sheet also matched on `v1self`, and
+uploads with an empty `parentFolderId` matched root placement on both variants.
+Rename and trash matched on `v1` and `v1self`. Content replacement matched on
+`v1` only; its result stays `partial` because it omits fields REST returns.
+Named and native copies matched result keys and values on `v1`; an unnamed copy
+is named `Copy of <name>` on `v1self`, as noted above. Google reports `size` as
+`1` or `1024` for Google-native files across reads and writes, so native `size`
+is excluded from the parity comparison. The other four writes stay `partial`
+and on REST in `auto` (audit:
+`docs/research/write-audit-drive-2026-12-17.md`).
 
 `google_drive_move` stays on REST:
 `update_file` with `parentId` was measured to make the destination the only
