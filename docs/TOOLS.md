@@ -282,9 +282,10 @@ matched the REST link with no `ouid`.
 The Drive writes were audited against REST on 2026-12-17. Nested, root and
 empty-parent folder creation matched REST result, readback and link on `v1` and
 `v1self`, so `google_drive_create_folder` is `exact` and routes in `auto`.
-Uploads of text, JSON, nested files and blank native files matched REST result
-keys and values on `v1`; text and the blank Sheet also matched on `v1self`, and
-uploads with an empty `parentFolderId` matched root placement on both variants.
+Uploads of text, JSON, nested files and blank native Docs matched REST result
+keys and values on `v1`; text also matched on `v1self`, the blank Sheet matched
+on `v1self`, and uploads with an empty `parentFolderId` matched root placement
+on both variants.
 Rename and trash matched on `v1` and `v1self`. Content replacement matched on
 `v1` only; its result stays `partial` because it omits fields REST returns,
 and a content replacement on an existing native file fails upstream where REST
