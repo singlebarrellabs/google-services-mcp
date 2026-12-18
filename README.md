@@ -68,23 +68,25 @@ project, so these changes apply to your project, not to the maintainer.
 What that means for this server:
 
 - **Tiers apply to your project.** Standard is free and enforces the published
-  quotas for each API. Google's pricing page caps the generally available Google
-  MCP servers it names (Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat and
-  Tasks) at 5,000 requests per day, per project, per product on Standard;
-  `search_threads` and `list_drafts` each count as 10 requests per call. REST
-  calls use each API's own published quotas. Over 99% of active developers sit
-  inside these limits.
+  quotas for each API. Google's pricing page caps the eight generally available
+  Google MCP servers it names (Gmail, Calendar, Drive, Docs, Sheets, Slides,
+  Chat and Tasks) at 5,000 requests per day, per project, per product on
+  Standard; People is a generally available server, but the pricing page does
+  not name it in that cap. `search_threads` and `list_drafts` each count as 10
+  requests per call. REST calls use each API's own published quotas. Over 99%
+  of active developers sit inside these limits.
 - **External agent use over REST is not the compliant path from 2027-02-01.**
   External AI agents or similar access tools must use a Google MCP or the
   Workspace CLI to obtain Workspace data; external agents calling REST APIs
   directly are limited to Standard Tier quotas regardless of the tier chosen,
   so Scaled does not buy headroom for `--mode rest`. Internal agentic use
-  cases may choose REST, MCP or the CLI, and the Standard Tier internal-use
-  exception can raise quotas without Scaled Tier. `--mode google-mcp` is the
-  Google MCP path: 66 bridged tools on the default `v1self` variant plus the 5
-  local account tools (71 total). `--mode auto` keeps all 134 tools
-  (`docs/TOOLS.md`: 73 bridged, 56 rest-only, 5 local) registered and routes
-  audited tools to Google MCP.
+  cases may choose REST, MCP or the CLI. The Standard Tier internal-use
+  exception, which requires a Cloud project used exclusively by internal
+  organizational users and not shared externally, can raise quotas without
+  Scaled Tier. `--mode google-mcp` is the Google MCP path: 66 bridged tools on
+  the default `v1self` variant plus the 5 local account tools (71 total).
+  `--mode auto` keeps all 134 tools (`docs/TOOLS.md`: 73 bridged, 56 rest-only,
+  5 local) registered and routes audited tools to Google MCP.
 - **Gmail send is covered on Google's side.** The live `gmailmcp` endpoint
   exposes `send_message`, `reply`, `forward`, `update_draft`, labels and
   filters. Gmail attachments are the exception: Google exposes no attachment

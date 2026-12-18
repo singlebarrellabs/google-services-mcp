@@ -4,15 +4,17 @@ Policy re-check of the Google Workspace Model Context Protocol (MCP) endpoints
 ahead of the 2027-02-01 enforcement date: live `tools/list` on all ten
 endpoints, diff against the 2026-11-27 spike and the bridge adapters, and a
 read of Google's current policy, pricing and release notes. Unauthenticated
-`tools/list` is public; no tokens or account data are used.
+`tools/list` is public; no tokens or account data are used. REST means Google
+Workspace Representational State Transfer APIs, and API means application
+programming interface.
 
 Routing terms follow [docs/TOOLS.md](../TOOLS.md): a *bridged* tool is one of
 this package's local tools whose call an adapter forwards to Google's MCP
 endpoint; `exact`, `additive` and `partial` are adapter parity levels; `auto`
 is the server mode that routes only audited `exact` and `additive` adapters to
-Google MCP and leaves the rest on REST. The *form-elicitation gate* is the
-strict-surface precaution for reads that may ask for confirmation through MCP
-form elicitation; in `auto` it keeps six `exact` reads on REST.
+Google MCP and leaves the rest on REST. The *form-elicitation gate* applies to
+reads that may ask for confirmation through MCP form elicitation; in `auto` it
+keeps six `exact` reads on REST.
 
 ## Live tool surface
 
@@ -87,8 +89,8 @@ Release notes and the live schemas explain the drift:
   tool uses `workspacemcp`.
 - **Gmail `RAW` format restriction (2026-12-01):** `get_message` and
   `get_draft` reject `RAW` for messages or drafts with attachments or non-body
-  parts ([release notes][release-notes]). The Gmail adapters never send `RAW`:
-  `threadFormat` in `src/bridge/adapters/gmail-read.ts` maps thread format to
+  parts ([release notes][release-notes]). No `RAW` value appears in
+  `src/bridge/adapters/gmail-read.ts`: `threadFormat` maps thread format to
   `FULL_CONTENT`, `METADATA_ONLY` or `MINIMAL`, and the `google_gmail_get` and
   `google_gmail_drafts_get` adapters send `messageFormat: "FULL_CONTENT"`.
 
@@ -137,16 +139,18 @@ Checked on 2026-12-18:
 
 - **Workspace AI Tools Addendum** (last modified 2026-11-24,
   <https://workspace.google.com/terms/ai-tools/>): unchanged since the prior
-  review. It requires a GWS Access Tool driven by an AI agent to use a Google
-  MCP and prohibits obfuscating that requirement.
+  review. It requires a Google Workspace (GWS) Access Tool driven by an AI
+  agent to use a Google MCP and prohibits obfuscating that requirement.
 - **API and MCP pricing** (<https://developers.google.com/workspace/guides/quota-pricing>):
-  Standard Tier remains free; across the generally available Google Workspace
-  MCP servers it names (Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat and
-  Tasks), use is capped at 5,000 requests per day, per project, per product.
-  Scaled Tier is available for the Gmail, Calendar and Drive APIs and for
-  generally available Google Workspace MCP servers. Scaled Tier MCP billing
-  applies to the Gmail, Calendar and Drive MCP servers. Google's wording
-  (`gwscli` is the Workspace CLI):
+  Standard Tier remains free; across the eight generally available Google
+  Workspace MCP servers named on the pricing page (Gmail, Calendar, Drive,
+  Docs, Sheets, Slides, Chat and Tasks), use is capped at 5,000 requests per
+  day, per project, per product. People is a generally available server, but
+  the pricing page does not name it in that cap. Scaled Tier is available for
+  the Gmail, Calendar and Drive APIs and for generally available Google
+  Workspace MCP servers. Scaled Tier MCP billing applies to the Gmail,
+  Calendar and Drive MCP servers. Google's wording (`gwscli` is the Workspace
+  CLI):
   "External AI agents or similar access tools must use MCP or gwscli to obtain
   data from Google Workspace APIs. Starting February 1, 2027, external AI
   agents calling Google Workspace REST APIs directly are limited to Standard
@@ -162,9 +166,9 @@ Checked on 2026-12-18:
   Standard daily cap.
 - **Deadlines unchanged:** 2027-02-01 for the MCP/CLI requirement and
   2027-04-01 for Scaled billing.
-- **No Forms or Admin SDK MCP endpoint.** The generally available servers
-  remain the nine above; Classroom and Universal Search stay in Developer
-  Preview.
+- **No Forms or Admin SDK MCP endpoint.** The generally available server
+  reference lists nine servers: the eight named in the pricing cap plus
+  People. Classroom and Universal Search stay in Developer Preview.
 - **Personal-account reads (2026-12-17):** Workspace MCP servers now allow
   read, list and search requests for personal Google Accounts without
   confirmation prompts, while shared or external writes and trashing actions
