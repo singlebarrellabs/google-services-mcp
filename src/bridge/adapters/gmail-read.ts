@@ -142,12 +142,11 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "get_message",
     readOnly: true,
-    // Value-level audit 2026-12-17: FULL_CONTENT matches REST's body for
-    // HTML-only messages; multipart text parts differ in line endings and
-    // sender/date strings lose header formatting, so this stays partial.
+    // Value-level audit 2026-12-17: the audited inbox message's body differed
+    // (REST 796 characters against upstream 777) and sender, recipient and
+    // date strings lose header formatting, so this stays partial.
     parity: "partial",
-    // Ask for every body field: the upstream default is PLAIN_TEXT, which
-    // converts an HTML-only message to plain text while REST returns the HTML.
+    // Ask for every body field explicitly.
     mapArgs: (args) => ({ messageId: args.id, messageFormat: "FULL_CONTENT" }),
     mapResult: normalizeGmailMessage,
   },
@@ -193,8 +192,8 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "get_draft",
     readOnly: true,
-    // Value-level audit 2026-12-17: FULL_CONTENT matches REST's body for the
-    // HTML-only draft; sender/date formatting still differ, so it stays partial.
+    // Value-level audit 2026-12-17: the audited draft's body matched REST with
+    // FULL_CONTENT; sender/date formatting still differ, so it stays partial.
     parity: "partial",
     mapArgs: (args) => ({ draftId: args.id, messageFormat: "FULL_CONTENT" }),
     mapResult: normalizeGmailDraft,
