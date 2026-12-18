@@ -867,9 +867,9 @@ Docs and Slides batch tools remain partial.
 A reads audit ran on 2026-12-17 on both variants (record:
 `docs/research/read-audit-2026-12-17.md`). Docs get/read, Sheets read (ROWS and
 COLUMNS), Slides get/get-page and Drive export matched REST key for key and
-value for value and are now `exact`. They stay held from `auto` because
-upstream can ask for form elicitation on files the app cannot open directly, so
-the routed set is still 3 of 23 reads and 4 of 29 writes. Docs get/read lift the
+value for value and are now `exact`. They stay held from `auto` as a
+precaution for the documented form-elicitation gate (no prompt appeared in the
+audit), so the routed set is still 3 of 23 reads and 4 of 29 writes. Docs get/read lift the
 first tab's body, styles and named styles from the upstream tabs envelope,
 Sheets read transposes rows locally for COLUMNS, and Drive export strips the
 UTF-8 byte-order mark Google prepends to text/plain exports. Gmail thread and

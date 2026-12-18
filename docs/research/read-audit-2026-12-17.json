@@ -13,9 +13,15 @@
       "v1": {
         "comparison": "compared",
         "resultEqual": false,
-        "diffCount": 2,
+        "diffCount": 4,
         "diffTruncated": false,
         "diff": [
+          {
+            "path": "body",
+            "rest": "<str:796>",
+            "bridge": "<str:777>",
+            "commonPrefix": 54
+          },
           {
             "path": "date",
             "rest": "<str:31>",
@@ -24,7 +30,13 @@
           },
           {
             "path": "from",
-            "rest": "<str:34>",
+            "rest": "<str:41>",
+            "bridge": "<email>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "to",
+            "rest": "<str:79>",
             "bridge": "<email>",
             "commonPrefix": 0
           }
@@ -33,30 +45,21 @@
       "v1self": {
         "comparison": "compared",
         "resultEqual": false,
-        "diffCount": 2,
+        "diffCount": 4,
         "diffTruncated": false
       }
     },
     "gmail_threads_list": {
       "v1": {
         "comparison": "compared",
-        "resultEqual": false,
-        "diffCount": 1,
-        "diffTruncated": false,
-        "diff": [
-          {
-            "path": "nextPageToken",
-            "rest": "<id:20>",
-            "bridge": "<id:20>",
-            "commonPrefix": 0
-          }
-        ]
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
       },
       "v1self": {
         "comparison": "compared",
-        "resultEqual": false,
-        "diffCount": 1,
-        "diffTruncated": false
+        "resultEqual": true,
+        "diffCount": 0
       }
     },
     "gmail_threads_list_cap": {
@@ -75,9 +78,15 @@
       "v1": {
         "comparison": "compared",
         "resultEqual": false,
-        "diffCount": 2,
+        "diffCount": 4,
         "diffTruncated": false,
         "diff": [
+          {
+            "path": "messages[0].body",
+            "rest": "<str:796>",
+            "bridge": "<str:777>",
+            "commonPrefix": 54
+          },
           {
             "path": "messages[0].date",
             "rest": "<str:31>",
@@ -86,7 +95,13 @@
           },
           {
             "path": "messages[0].from",
-            "rest": "<str:34>",
+            "rest": "<str:41>",
+            "bridge": "<email>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "messages[0].to",
+            "rest": "<str:79>",
             "bridge": "<email>",
             "commonPrefix": 0
           }
@@ -95,7 +110,7 @@
       "v1self": {
         "comparison": "compared",
         "resultEqual": false,
-        "diffCount": 2,
+        "diffCount": 4,
         "diffTruncated": false
       }
     },
@@ -103,7 +118,7 @@
       "v1": {
         "comparison": "compared",
         "resultEqual": false,
-        "diffCount": 4,
+        "diffCount": 5,
         "diffTruncated": false,
         "diff": [
           {
@@ -114,26 +129,32 @@
           },
           {
             "path": "messages[0].from",
-            "rest": "<str:34>",
+            "rest": "<str:41>",
             "bridge": "<email>",
             "commonPrefix": 0
           },
           {
             "path": "messages[0].snippet",
-            "rest": "<str:197>",
+            "rest": "<str:193>",
             "bridge": "<absent>"
           },
           {
             "path": "messages[0].subject",
-            "rest": "<str:49>",
+            "rest": "<str:125>",
             "bridge": "<absent>"
+          },
+          {
+            "path": "messages[0].to",
+            "rest": "<str:79>",
+            "bridge": "<email>",
+            "commonPrefix": 0
           }
         ]
       },
       "v1self": {
         "comparison": "compared",
         "resultEqual": false,
-        "diffCount": 4,
+        "diffCount": 5,
         "diffTruncated": false
       }
     },
@@ -817,6 +838,32 @@
       }
     },
     "sheets_read_columns": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "sheets_read_rows_uneven": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "sheets_read_columns_uneven": {
       "v1": {
         "comparison": "compared",
         "resultEqual": true,

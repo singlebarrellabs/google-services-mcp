@@ -18,8 +18,9 @@
 // the first tab matches REST key for key and value for value on a single-tab
 // document and on a document with three tabs (REST also reports only the first
 // tab). Derived text matched REST, including table flattening. Both adapters
-// are `exact`; they stay held from `auto` because upstream can ask for form
-// elicitation on files the app cannot open directly.
+// are `exact`; they stay held from `auto` as a precaution for the strict
+// surface's form-elicitation gate (docs/TOOLS.md), which did not prompt in the
+// 2026-12-17 audit.
 
 import { documentTextFromContent } from "../../services/docs.js";
 import type { BridgedToolAdapter } from "../adapter.js";
@@ -93,8 +94,9 @@ export const DocsReadAdapters: BridgedToolAdapter[] = [
     googleTool: "read_doc",
     readOnly: true,
     parity: "exact",
-    // Upstream can ask for form elicitation on files the app cannot open
-    // directly; keep the tool on REST in auto so those files still work.
+    // Precautionary hold: upstream may ask for form elicitation on files the
+    // app cannot open directly (not triggered in the 2026-12-17 audit); keep
+    // the tool on REST in auto so those files still work.
     holdFromAuto: true,
     mapArgs: (args) => compact({ documentId: args.documentId }),
     mapResult: normalizeDocument,

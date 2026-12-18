@@ -11,15 +11,18 @@
 //
 // There is no upstream parameter for the local `majorDimension`; upstream
 // always returns rows. Value-level audit 2026-12-17: a ROWS read matched REST
-// exactly, and transposing the returned rows (dropping undefined cells past a
-// shorter row's end and trailing empty cells from each column) matched REST's
-// COLUMNS result for ragged rows with an interior empty cell and a trailing
-// empty cell. `google_sheets_read` now honors both dimensions and is `exact`;
-// it stays held from `auto` because upstream can ask for form elicitation on
-// files the app cannot open directly. `google_sheets_get` without a range
-// matched REST's metadata document; it stays `partial` because the local
-// `range` argument also returns cell values and upstream `get_spreadsheet`
-// returns metadata only, so the adapter refuses a range.
+// exactly, and transposing the returned rows (filling a shorter row's missing
+// cell with an empty string to keep later values on their row, then trimming
+// trailing empty cells from each column) matched REST's COLUMNS result for
+// ragged rows with an interior empty cell, a trailing empty cell and leading
+// missing cells; a live probe confirmed REST keeps leading empty cells.
+// `google_sheets_read` now honors both dimensions and is `exact`; it stays
+// held from `auto` as a precaution for the strict surface's form-elicitation
+// gate (docs/TOOLS.md), which did not prompt in the 2026-12-17 audit.
+// `google_sheets_get` without a range matched REST's metadata document; it
+// stays `partial` because the local `range` argument also returns cell values
+// and upstream `get_spreadsheet` returns metadata only, so the adapter refuses
+// a range.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 
@@ -51,15 +54,19 @@ function valuesFrom(raw: unknown): unknown[][] {
 }
 
 /**
- * Turn rows into columns the way `values.get` does with COLUMNS: keep each
- * row's present cells, then trim trailing empty cells from the column as
- * Sheets trims them from any returned row.
+ * Turn rows into columns the way `values.get` does with COLUMNS: a shorter
+ * row's missing cell is an empty string so later values keep their row
+ * position, then trailing empty cells are trimmed from the column as Sheets
+ * trims them from any returned row.
  */
 function transposeRows(rows: unknown[][]): unknown[][] {
   const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
   const columns: unknown[][] = [];
   for (let column = 0; column < width; column += 1) {
-    const values = rows.map((row) => row[column]).filter((value) => value !== undefined);
+    const values = rows.map((row) => {
+      const value = row[column];
+      return value === undefined ? "" : value;
+    });
     while (values.length > 0 && values[values.length - 1] === "") values.pop();
     columns.push(values);
   }
@@ -92,8 +99,9 @@ export const SheetsReadAdapters: BridgedToolAdapter[] = [
     googleTool: "get_values",
     readOnly: true,
     parity: "exact",
-    // Upstream can ask for form elicitation on files the app cannot open
-    // directly; keep the tool on REST in auto so those files still work.
+    // Precautionary hold: upstream may ask for form elicitation on files the
+    // app cannot open directly (not triggered in the 2026-12-17 audit); keep
+    // the tool on REST in auto so those files still work.
     holdFromAuto: true,
     // get_values has no majorDimension and always returns rows; COLUMNS is
     // produced by transposing them locally.

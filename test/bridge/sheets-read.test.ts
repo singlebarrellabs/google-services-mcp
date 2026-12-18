@@ -94,7 +94,7 @@ describe("Sheets read adapters", () => {
     );
   });
 
-  it("transposes rows when COLUMNS is requested, dropping undefined tails", () => {
+  it("transposes rows when COLUMNS is requested, keeping row positions", () => {
     expect(
       adapter("google_sheets_read").mapArgs({
         spreadsheetId: "s1",
@@ -122,6 +122,20 @@ describe("Sheets read adapters", () => {
         { majorDimension: "COLUMNS" },
       ),
     ).toEqual([["h1", "a", "x"], ["h2"], ["h3", "c"]]);
+    // A shorter earlier row keeps later values on their own row; leading
+    // empty cells are preserved and only trailing empties are trimmed.
+    expect(
+      adapter("google_sheets_read").mapResult?.(
+        {
+          values: [["a"], ["x", "y"], ["", "", "z"]],
+        },
+        { majorDimension: "COLUMNS" },
+      ),
+    ).toEqual([
+      ["a", "x"],
+      ["", "y"],
+      ["", "", "z"],
+    ]);
     expect(
       adapter("google_sheets_read").mapResult?.(
         { values: [["a", "b"]] },

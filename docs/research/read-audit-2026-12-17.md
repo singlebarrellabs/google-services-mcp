@@ -25,12 +25,17 @@ is `docs/research/read-audit-2026-12-17.json`.
   top level). The adapter lifts the first tab's `body`, `documentStyle` and
   `namedStyles` out of upstream's tabs envelope and drops `tabs`; plain text
   uses the same helper as the REST reader, including table flattening. Both are
-  `exact` and stay held from `auto` by the form-elicitation gate below.
+  `exact` and stay held from `auto` as a precaution for the form-elicitation
+  gate below (no prompt was recorded).
 - `google_sheets_read`: both variants matched REST for ROWS and COLUMNS on the
-  spreadsheet with ragged rows and an interior empty cell. Upstream has no
+  spreadsheet with ragged rows and an interior empty cell, and on rows with
+  leading missing cells (`[["a"], ["x", "y"], ["", "", "z"]]` returned
+  `[["a", "x"], ["", "y"], ["", "", "z"]]` on both sides). Upstream has no
   `majorDimension` parameter, so COLUMNS is produced by transposing the rows
-  locally and trimming trailing empty cells from each column as Sheets does.
-  `exact`, held from `auto` by the form-elicitation gate.
+  locally, keeping a shorter row's missing cell as an empty string so later
+  values stay on their row, and trimming trailing empty cells from each column
+  as Sheets does. `exact`, held from `auto` as a precaution for the
+  form-elicitation gate.
 - `google_sheets_get`: without a range both variants matched REST's metadata
   document. A supplied `range` is refused before the upstream call because
   `get_spreadsheet` returns metadata only while the local tool also returns
@@ -38,13 +43,14 @@ is `docs/research/read-audit-2026-12-17.json`.
   `partial`.
 - `google_slides_get` and `google_slides_get_page`: both variants matched REST
   key for key and value for value on the two-slide deck with a created text box
-  and text. Both are `exact`, held from `auto` by the form-elicitation gate.
+  and text. Both are `exact`, held from `auto` as a precaution for the
+  form-elicitation gate.
 - `google_drive_export`: both variants matched REST for `text/plain`,
   `text/html`, `application/pdf` and `text/csv` exports, and for a `saveToPath`
   export (same result object and the same bytes written). Google prepends a
   UTF-8 byte-order mark to the MCP `text/plain` payload; the adapter strips a
   leading byte-order mark for text exports before decoding or saving. `exact`,
-  held from `auto` by the form-elicitation gate.
+  held from `auto` as a precaution for the form-elicitation gate.
 - `google_gmail_get`, `google_gmail_drafts_get`: `FULL_CONTENT` now makes an
   HTML-only message and the audited HTML-only draft match REST's `body`; the
   remaining differences are the `date` string (RFC 2822 header against an ISO
@@ -103,9 +109,9 @@ is `docs/research/read-audit-2026-12-17.json`.
   requesting `orderBy: "modifiedTime desc"`; the only differences are the
   extra `parents` and `trashed` fields (additive) for the matched item. The
   no-query recent listing sent with the local default page size (25, now sent
-  explicitly instead of upstream's 10) matched the first nine items' core
-  fields but differed at items 9 and 10 (different ids, names, MIME types,
-  sizes, links and timestamps) and in `nextPageToken`, because
+  explicitly instead of upstream's 10) matched the core fields of items 0-7
+  but differed at items 8 and 9 (different ids, names, MIME types, sizes,
+  links and timestamps) and in `nextPageToken`, because
   `list_recent_files` returns a different item set from REST's Drive listing.
   Stays `partial`.
 - Refusals: `google_gmail_threads_list` and `google_gmail_drafts_list` with
@@ -114,11 +120,12 @@ is `docs/research/read-audit-2026-12-17.json`.
   `google_sheets_read` and `--mode rest`, on both variants. All ran before an
   upstream call.
 
-The form-elicitation gate remains why the six `exact` reads stay on REST in
-`auto`: upstream can ask for confirmation on files the app cannot open
-directly, and a client that cannot render the prompt would fail where REST
-succeeds. The audited standard files did not prompt; the gate is the behavior
-recorded for docs, sheets and slides reads and Drive export.
+The six `exact` reads stay on REST in `auto` as a precaution for the strict
+surface's form-elicitation gate (`docs/TOOLS.md`, "Bridge status"): upstream
+may ask for confirmation on files the app cannot open directly, and a client
+that cannot render the prompt would fail where REST succeeds. This audit
+recorded no prompts on the standard files tested, so the gate was not observed
+here and the hold is precautionary.
 
 ## Consequence
 

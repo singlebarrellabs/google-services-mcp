@@ -62,11 +62,13 @@ defined above), or adds keys without dropping them, and the call needs no
 confirmation the client cannot render. Three of the 23 meet that bar without a
 hold: `google_drive_get`, `google_drive_download` and
 `google_drive_list_permissions`. Six more matched REST key for key and value
-for value in the 2026-12-17 value-level audit and are `exact` — `google_docs_get`,
-`google_docs_read`, `google_sheets_read`, `google_slides_get`,
-`google_slides_get_page` and `google_drive_export` — but stay held from `auto`
-because upstream can ask for form elicitation on files the app cannot open
-directly; a client without form elicitation would fail where REST succeeds. The
+for value in the 2026-12-17 value-level audit and are `exact`:
+`google_docs_get`, `google_docs_read`, `google_sheets_read`,
+`google_slides_get`, `google_slides_get_page` and `google_drive_export`. They
+stay held from `auto` as a precaution for the form-elicitation gate described
+above: the audit recorded no prompts, so the gate is unmeasured for these
+reads, while a client without form elicitation would fail where REST succeeds
+if upstream asks for confirmation on a file the app cannot open directly. The
 other fourteen reads are `partial` and keep their REST handler there, because
 the upstream tool omits a key or an item, renames one, uses a different id, or
 refuses a supported argument. Of the twenty-nine bridged writes, twenty-five
@@ -373,10 +375,12 @@ The bridged reads were audited against REST on 2026-12-17 (record:
 `docs/research/read-audit-2026-12-17.md`). Docs get/read, Sheets read (ROWS and
 COLUMNS), Slides get/get-page and Drive export matched REST key for key and
 value for value on both `v1` and `v1self` and are `exact`; they stay held from
-`auto` by the form-elicitation gate above. Docs get/read lift the first tab's
-`body`, `documentStyle` and `namedStyles` from upstream's tabs envelope, Sheets
-read transposes rows locally for COLUMNS, and Drive export strips the UTF-8
-byte-order mark Google prepends to `text/plain` exports. Gmail thread and draft
+`auto` as a precaution for the form-elicitation gate above (the audit recorded
+no prompts). Docs get/read lift the first tab's `body`, `documentStyle` and
+`namedStyles` from upstream's tabs envelope, Sheets read transposes rows
+locally for COLUMNS (preserving leading empty cells and trimming trailing
+ones), and Drive export strips the UTF-8 byte-order mark Google prepends to
+`text/plain` exports. Gmail thread and draft
 list items, thread and draft detail `historyId`, thread list items and label
 casing now project to the REST shape; those reads stay `partial` because
 multipart text bodies differ in line endings, sender/date strings lose header

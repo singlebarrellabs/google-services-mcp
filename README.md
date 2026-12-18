@@ -301,10 +301,12 @@ back as an error and is never retried on REST.
 
 Three of the 23 bridged reads meet that bar today and route: Drive get,
 download and permission listing. Six more reads passed the 2026-12-17
-value-level audit and are `exact` — Docs get and read, Sheets read, Slides get
-and get-page, and Drive export — but stay held from `auto` because Google can
-ask for form elicitation on files the app cannot open directly, and a client
-that cannot render the prompt would fail where REST succeeds (record:
+value-level audit and are `exact`: Docs get and read, Sheets read, Slides get
+and get-page, and Drive export. They stay held from `auto` as a precaution for
+the form-elicitation gate described below; the audit recorded no prompts, so
+whether upstream asks for confirmation on files the app cannot open directly
+is unmeasured for these reads, while a client that cannot render such a prompt
+would fail where REST succeeds (record:
 `docs/research/read-audit-2026-12-17.md`). Of the twenty-nine bridged writes,
 twenty-five are partial until a value-level audit passes, so `auto` keeps them
 on REST; the audited `google_sheets_batch_update`, Gmail label create/update and
@@ -312,7 +314,7 @@ on REST; the audited `google_sheets_batch_update`, Gmail label create/update and
 2026-12-17: folder creation routes and the other four stay `partial` (record:
 `docs/research/write-audit-drive-2026-12-17.md`). The other twenty reads keep
 their REST handler in `auto` mode: six are the audited `exact` reads held by
-the confirmation gate above, and fourteen are `partial`:
+the confirmation precaution above, and fourteen are `partial`:
 
 - Gmail message, draft and thread detail reads (`google_gmail_get`,
   `google_gmail_drafts_get`, `google_gmail_threads_get`): `FULL_CONTENT`

@@ -26,8 +26,9 @@
 // binary flag and save bytes after stripping the UTF-8 byte-order mark Google
 // prepends to `download_file_content` text/plain exports (text/html, text/csv
 // and application/pdf matched unchanged), so it is `exact`; it stays held from
-// `auto` because upstream can ask for form elicitation on files the app cannot
-// open directly. `google_drive_list` stays `partial`: search_files with a query
+// `auto` as a precaution for the strict surface's form-elicitation gate
+// (docs/TOOLS.md), which did not prompt in the 2026-12-17 audit.
+// `google_drive_list` stays `partial`: search_files with a query
 // matched item values and order once `orderBy: modifiedTime desc` is sent, but
 // list_recent_files returned a different item set from REST's Drive listing
 // (7 of the top 10 shared even with the same sort order), and the default
@@ -373,8 +374,9 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     googleTool: "download_file_content",
     readOnly: true,
     parity: "exact",
-    // Upstream can ask for form elicitation on files the app cannot open
-    // directly; keep the tool on REST in auto so those files still work.
+    // Precautionary hold: upstream may ask for form elicitation on files the
+    // app cannot open directly (not triggered in the 2026-12-17 audit); keep
+    // the tool on REST in auto so those files still work.
     holdFromAuto: true,
     mapArgs: (args) => compact({ fileId: args.fileId, exportMimeType: args.mimeType }),
     mapResult: (raw, args) => downloadResult(raw, args, { stripLeadingBomForText: true }),
