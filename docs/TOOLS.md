@@ -29,12 +29,12 @@ Context Protocol (MCP) can serve equivalently. Each tool has one status:
   absent from `v1self`, where Google does not expose it. Some gated writes,
   such as filter creation, exist on both variants and ask for confirmation
   either way.
-- **planned-write** — a write. Not bridged yet, so it is absent from
-  `tools/list` in `google-mcp` mode.
+- **planned-write** — a write not bridged yet, so it is absent from
+  `tools/list` in `google-mcp` mode. None remain.
 - **rest-only** — no equivalent Google MCP tool, or only one that cannot honor
   the local tool's contract (message listing, recurring events, free/busy,
-  contact lookup by name, attachments, sharing, Forms, YouTube). Absent in
-  `google-mcp` mode.
+  contact lookup by name, attachments, permanent delete, permission changes,
+  Forms, YouTube). Absent in `google-mcp` mode.
 - **local** — account management. Runs in-process in both modes.
 
 `exact`, `additive` and `partial` are the parity levels for bridged tools.
@@ -46,7 +46,7 @@ value-level audit runs the bridged and REST tools on throwaway objects and
 compares result keys, values and readback (the record read back over REST after
 the write). `auto` routes only audited `exact` and `additive` adapters.
 
-52 bridged (23 read, 29 write), 19 planned-write, 58 rest-only, 5 local.
+73 bridged (23 read, 50 write), 0 planned-write, 56 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` may ask for confirmation through MCP form elicitation
@@ -73,13 +73,26 @@ reads, while a client without form elicitation would fail where REST succeeds
 if upstream asks for confirmation on a file the app cannot open directly. The
 other fourteen reads are `partial` and keep their REST handler there, because
 the upstream tool omits a key or an item, renames one, uses a different id, or
-refuses a supported argument. Of the twenty-nine bridged writes, twenty-five
-are partial and stay on REST in `auto` until a value-level audit passes;
-`google_sheets_batch_update`, the two Gmail label writes
-(`google_gmail_labels_create`, `google_gmail_labels_update`) and
-`google_drive_create_folder` passed their audits and route. `planned-write` and
-`rest-only` tools also stay on REST, and
-`local` tools run in-process.
+refuses a supported argument. Of the fifty bridged writes, twenty-four are
+`exact` or `additive` and audited; twenty-two of those route in `auto` and two
+are held by `holdFromAuto` because they ask for confirmation on both variants
+(`google_sheets_delete_sheet` and `google_sheets_delete_rows`). The routable
+writes are `google_sheets_batch_update`, `google_sheets_add_sheet`,
+`google_sheets_rename_sheet`, `google_sheets_insert_rows`,
+`google_sheets_set_named_range`, the five Docs granular writers
+(`google_docs_insert_text`, `google_docs_replace_text`,
+`google_docs_delete_range`, `google_docs_insert_table`,
+`google_docs_insert_inline_image`), the seven Slides granular writers
+(`google_slides_replace_text`, `google_slides_add_slide`,
+`google_slides_delete_slide`, `google_slides_duplicate_slide`,
+`google_slides_move_slide`, `google_slides_create_textbox`,
+`google_slides_create_image`), the two Tasks list writes
+(`google_tasks_create_list`, `google_tasks_update_list`), the two Gmail label
+writes (`google_gmail_labels_create`, `google_gmail_labels_update`) and
+`google_drive_create_folder`. The other twenty-six bridged writes are
+`partial` and stay on REST in `auto` until a value-level audit passes;
+`google_drive_share` stays `partial` for its refusals. `rest-only` tools also
+stay on REST, and `local` tools run in-process.
 
 | Tool | Status |
 | --- | --- |
@@ -134,30 +147,32 @@ are partial and stay on REST in `auto` until a value-level audit passes;
 | `google_drive_create_folder` | bridged-write |
 | `google_drive_copy` | bridged-write |
 | `google_drive_move` | rest-only |
-| `google_tasks_delete_list` | planned-write |
+| `google_drive_share` | bridged-write |
+| `google_tasks_create_list` | bridged-write |
+| `google_tasks_update_list` | bridged-write |
 | `google_sheets_write` | bridged-write |
 | `google_sheets_append` | bridged-write |
 | `google_sheets_batch_update` | bridged-write |
-| `google_sheets_add_sheet` | planned-write |
-| `google_sheets_delete_sheet` | planned-write |
-| `google_sheets_rename_sheet` | planned-write |
-| `google_sheets_insert_rows` | planned-write |
-| `google_sheets_delete_rows` | planned-write |
-| `google_sheets_set_named_range` | planned-write |
-| `google_docs_insert_text` | planned-write |
-| `google_docs_replace_text` | planned-write |
+| `google_sheets_add_sheet` | bridged-write |
+| `google_sheets_delete_sheet` | bridged-write |
+| `google_sheets_rename_sheet` | bridged-write |
+| `google_sheets_insert_rows` | bridged-write |
+| `google_sheets_delete_rows` | bridged-write |
+| `google_sheets_set_named_range` | bridged-write |
+| `google_docs_insert_text` | bridged-write |
+| `google_docs_replace_text` | bridged-write |
 | `google_docs_batch_update` | bridged-write |
-| `google_docs_delete_range` | planned-write |
-| `google_docs_insert_table` | planned-write |
-| `google_docs_insert_inline_image` | planned-write |
-| `google_slides_replace_text` | planned-write |
-| `google_slides_add_slide` | planned-write |
-| `google_slides_delete_slide` | planned-write |
+| `google_docs_delete_range` | bridged-write |
+| `google_docs_insert_table` | bridged-write |
+| `google_docs_insert_inline_image` | bridged-write |
+| `google_slides_replace_text` | bridged-write |
+| `google_slides_add_slide` | bridged-write |
+| `google_slides_delete_slide` | bridged-write |
 | `google_slides_batch_update` | bridged-write |
-| `google_slides_duplicate_slide` | planned-write |
-| `google_slides_move_slide` | planned-write |
-| `google_slides_create_textbox` | planned-write |
-| `google_slides_create_image` | planned-write |
+| `google_slides_duplicate_slide` | bridged-write |
+| `google_slides_move_slide` | bridged-write |
+| `google_slides_create_textbox` | bridged-write |
+| `google_slides_create_image` | bridged-write |
 | `google_gmail_list` | rest-only |
 | `google_gmail_list_attachments` | rest-only |
 | `google_gmail_get_attachment` | rest-only |
@@ -174,15 +189,13 @@ are partial and stay on REST in `auto` until a value-level audit passes;
 | `google_calendar_delete` | rest-only |
 | `google_calendar_free_busy` | rest-only |
 | `google_drive_restore` | rest-only |
-| `google_drive_share` | rest-only |
 | `google_drive_delete_permission` | rest-only |
 | `google_contacts_list` | rest-only |
 | `google_contacts_create` | rest-only |
 | `google_contacts_update` | rest-only |
 | `google_contacts_get` | rest-only |
 | `google_contacts_delete` | rest-only |
-| `google_tasks_create_list` | rest-only |
-| `google_tasks_update_list` | rest-only |
+| `google_tasks_delete_list` | rest-only |
 | `google_sheets_create` | rest-only |
 | `google_sheets_get_named_ranges` | rest-only |
 | `google_docs_create` | rest-only |
@@ -312,6 +325,18 @@ and on REST in `auto` (audit:
 parent, while the local tool removes just the named one. Permanent delete,
 restore and permission changes also stay on REST.
 
+`google_drive_share` is bridged on `v1` only (`share_file` is absent from
+`v1self`) and stays `partial`. Domain sharing, an owner or `transferOwnership`
+role and `sendNotificationEmail: false` are refused naming `--mode rest`. Link
+sharing returns the REST `{id: "anyoneWithLink"}` result. User and group shares
+read the permission id back with `get_file_permissions`; if no permission
+matches, the result is `{id: null, warning}` saying the share may be in effect
+instead of an error. The call prompts for an `approval_choice` on `v1`. The
+REST share service now sends `sendNotificationEmail` only for user and group
+permissions, because the
+[Drive `permissions.create` reference][drive-permissions-create] allows that
+parameter only for those types.
+
 The Sheets value writers and the three raw batch-update tools are bridged:
 `google_sheets_write`, `google_sheets_append`, `google_sheets_batch_update`,
 `google_docs_batch_update` and `google_slides_batch_update`. The batch tools
@@ -325,9 +350,34 @@ returns the REST keys plus `status`, so `auto` routes it. The Docs batch result
 omits `commentUpdateState` and `suggestionResponses`; the Slides batch result
 omits `commentUpdateState` and `writeControl`. Both stay `partial` and on REST
 in `auto`. `google_sheets_create`, `google_docs_create` and
-`google_slides_create` stay on REST: no upstream tool creates them. The
-granular Docs, Sheets and Slides writers also stay on REST; their operations
-are reachable through the batch tools.
+`google_slides_create` stay on REST: no upstream tool creates them.
+
+The granular Docs, Sheets and Slides writers were bridged and audited against
+REST on 2026-12-18 (record:
+`docs/research/write-audit-workspace-2026-12-18.md`).
+`google_sheets_add_sheet`, `google_sheets_rename_sheet`,
+`google_sheets_insert_rows` and `google_sheets_delete_rows` return the REST
+keys plus `status`, so they are `additive`; the Sheets deletes ask for an
+`approval_choice` on both variants, so `google_sheets_delete_sheet` and
+`google_sheets_delete_rows` carry `holdFromAuto` and stay on REST in `auto`.
+`google_sheets_set_named_range` is `exact` and routes. The five Docs writers
+(`google_docs_insert_text`, `google_docs_replace_text`,
+`google_docs_delete_range`, `google_docs_insert_table`,
+`google_docs_insert_inline_image`) and the seven Slides writers
+(`google_slides_replace_text`, `google_slides_add_slide`,
+`google_slides_delete_slide`, `google_slides_duplicate_slide`,
+`google_slides_move_slide`, `google_slides_create_textbox`,
+`google_slides_create_image`) matched REST result and readback and are `exact`,
+routing in `auto`. Docs `update_doc` wraps each batch reply in an
+`api_replies` envelope; the adapters flatten it back to the REST `replies`
+array, and the rechecked `google_docs_batch_update` stays `partial` for the two
+missing keys. A non-empty `errors` entry inside the envelope fails the call
+with an unconfirmed-write message instead of reporting success. The five
+granular Docs writers also require at least one reply before claiming success.
+`google_slides_move_slide` confirms the expected post-move position from
+before-and-after deck reads on both backends, because `updateSlidesPosition`
+returns an empty reply, and reports it as `position`. The REST service's move
+result was fixed the same way.
 
 Tasks ids from Google's MCP endpoint are raw strings, while the REST API and
 the local tools use unpadded base64url. The bridge converts the observed
@@ -349,6 +399,12 @@ named task list is rejected rather than silently ignored. Google's
 `complete_task` marks the task hidden, so `google_tasks_list` omits it where a
 REST-completed task stays listed. All four Tasks writes stay `partial` and on
 REST in `auto` (audit: `docs/research/write-audit-tasks-2026-12-14.md`).
+A live `tools/list` on 2026-12-18 shows the Tasks endpoint now also serves
+`create_task_list` and `update_task_list` on both variants, along with
+`get_task`, `move_task`, `uncomplete_task` and `undelete_task`. The two list
+writes are bridged, matched REST result and list readback in the 2026-12-18
+audit, are `exact` and route in `auto`. No upstream tool deletes a whole task
+list, so `google_tasks_delete_list` stays on REST.
 
 The Gmail writes refuse local attachments, Drive file ids, `from`, `replyTo`,
 and a `threadId` on a draft update (upstream has no field for them). They also
@@ -1442,7 +1498,13 @@ Returns the new slide object ID.
 ### `google_slides_move_slide`
 
 Move a slide to a new position. Args: `presentationId`, `slideObjectId`,
-`insertionIndex` (required, 0-based).
+`insertionIndex` (required, 0-based; Google interprets it against the
+arrangement before the move, so an index after the slide's current position
+lands one earlier: see the [UpdateSlidesPositionRequest reference][slides-position]).
+Returns `{slideObjectIds, position}`, where `position` is the confirmed 0-based
+index after the move. A failed readback returns `position: null` with a
+`warning` saying the move may be in effect; a readback that disagrees with the
+expected index or omits the slide fails with an unconfirmed-write error.
 
 ### `google_slides_create_textbox`
 
@@ -1621,3 +1683,6 @@ response ID already in the tab do not update its exported row. Returns
 `appendedRows`, `responses` and `skippedExisting`. A tab that does not exist yet
 counts as empty; a tab that cannot be read fails the call rather than risking
 duplicates.
+
+[drive-permissions-create]: https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
+[slides-position]: https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest

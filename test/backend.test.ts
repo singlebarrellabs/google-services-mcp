@@ -70,14 +70,45 @@ describe("backendFor", () => {
   it("routes exactly the adapters that pass their audit today", () => {
     const routed = names.filter((name) => backendFor(name, "auto", "v1self") === "google-mcp");
     expect(routed.sort()).toEqual([
+      "google_docs_delete_range",
+      "google_docs_insert_inline_image",
+      "google_docs_insert_table",
+      "google_docs_insert_text",
+      "google_docs_replace_text",
       "google_drive_create_folder",
       "google_drive_download",
       "google_drive_get",
       "google_drive_list_permissions",
       "google_gmail_labels_create",
       "google_gmail_labels_update",
+      "google_sheets_add_sheet",
       "google_sheets_batch_update",
+      "google_sheets_insert_rows",
+      "google_sheets_rename_sheet",
+      "google_sheets_set_named_range",
+      "google_slides_add_slide",
+      "google_slides_create_image",
+      "google_slides_create_textbox",
+      "google_slides_delete_slide",
+      "google_slides_duplicate_slide",
+      "google_slides_move_slide",
+      "google_slides_replace_text",
+      "google_tasks_create_list",
+      "google_tasks_update_list",
     ]);
+  });
+
+  it("keeps audited Sheets deletes on REST in auto because they ask for approval", () => {
+    for (const [name, parity] of [
+      ["google_sheets_delete_sheet", "exact"],
+      ["google_sheets_delete_rows", "additive"],
+    ] as const) {
+      const adapter = getBridgedAdapter(name);
+      expect(adapter?.parity, name).toBe(parity);
+      expect(adapter?.holdFromAuto, name).toBe(true);
+      expect(backendFor(name, "auto", "v1self"), name).toBe("rest");
+      expect(backendFor(name, "google-mcp", "v1self"), name).toBe("google-mcp");
+    }
   });
 
   it("keeps audited exact reads held from auto when upstream can ask for elicitation", () => {

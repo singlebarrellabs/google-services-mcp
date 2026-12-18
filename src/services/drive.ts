@@ -294,8 +294,9 @@ export async function shareDriveFile(
   opts: ShareDriveOptions,
 ): Promise<{ id: string }> {
   const drive = google.drive({ version: "v3", auth: client });
+  const type = opts.type ?? "user";
   const requestBody: drive_v3.Schema$Permission = {
-    type: opts.type ?? "user",
+    type,
     role: opts.role,
   };
   if (opts.email) requestBody.emailAddress = opts.email;
@@ -304,9 +305,15 @@ export async function shareDriveFile(
     fileId: opts.fileId,
     requestBody,
     fields: "id",
-    sendNotificationEmail: opts.sendNotificationEmail !== false,
     ...SHARED_DRIVE,
   };
+  // The Drive permissions.create reference limits sendNotificationEmail to
+  // user and group permissions ("not allowed for other requests"), so send
+  // it only there, where the local default is true:
+  // https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
+  if (type === "user" || type === "group") {
+    params.sendNotificationEmail = opts.sendNotificationEmail !== false;
+  }
   if (opts.transferOwnership) params.transferOwnership = true;
   const res = await drive.permissions.create(params);
   const id = res.data.id;

@@ -32,6 +32,12 @@
 // `google_tasks_list` where a REST-completed task stays listed. Delete matched
 // REST once the approval form answered `ALLOW_ONCE`. All four stay `partial`
 // because of the refused arguments and, for complete, the hidden difference.
+//
+// Measured 2026-12-18 with an unauthenticated `tools/list`: the endpoint now
+// also lists `create_task_list` and `update_task_list` (title, and taskListId
+// plus title) on both `v1` and `v1self`, along with `get_task`, `move_task`,
+// `uncomplete_task` and `undelete_task`. No upstream tool deletes a whole task
+// list, so `google_tasks_delete_list` stays rest-only.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 import {
@@ -114,6 +120,34 @@ function taskIdToMcp(args: Record<string, unknown>, tool: string): string {
     throw new Error(`${tool} requires a taskId.`);
   }
   return restIdToMcp(taskId, "taskId");
+}
+
+/** The task list id in the REST encoding the local tools use, converted for MCP. */
+function taskListIdToMcp(args: Record<string, unknown>, tool: string): string {
+  const tasklistId = args.tasklistId;
+  if (typeof tasklistId !== "string" || tasklistId.length === 0) {
+    throw new Error(`${tool} requires a tasklistId.`);
+  }
+  if (tasklistId === "@default" || tasklistId === "~default") return "~default";
+  return restIdToMcp(tasklistId, "tasklistId");
+}
+
+/** The local list tools return `{ id, title }`. */
+function taskListSummary(raw: unknown): Record<string, unknown> {
+  const record = recordFrom(raw);
+  // Accept a bare list or the same list under `taskList`.
+  const list = record.taskList === undefined ? record : recordFrom(record.taskList);
+  const id = typeof list.id === "string" ? list.id : undefined;
+  const summary = compact({
+    id: id === undefined ? list.id : mcpIdToRest(id),
+    title: list.title,
+  });
+  // A completed write must report success even when Google returns an id in a
+  // shape we cannot convert; flag the raw value instead of failing the call.
+  if (id !== undefined && !isRecognizedTasksId(id)) {
+    summary.warning = UNRECOGNIZED_TASK_ID_WARNING;
+  }
+  return summary;
 }
 
 export const TasksWriteAdapters: BridgedToolAdapter[] = [
@@ -203,5 +237,31 @@ export const TasksWriteAdapters: BridgedToolAdapter[] = [
       return { taskId: taskIdToMcp(args, "delete_task") };
     },
     mapResult: (_raw, args) => ({ status: "deleted", taskId: args.taskId }),
+  },
+  {
+    localName: "google_tasks_create_list",
+    domain: "tasks",
+    googleTool: "create_task_list",
+    readOnly: false,
+    // Value-level audit 2026-12-18: result keys and values (converted list id
+    // apart) and the list readback matched REST on v1 and v1self.
+    parity: "exact",
+    mapArgs: (args) => ({ title: args.title }),
+    mapResult: (raw) => taskListSummary(raw),
+  },
+  {
+    localName: "google_tasks_update_list",
+    domain: "tasks",
+    googleTool: "update_task_list",
+    readOnly: false,
+    // Value-level audit 2026-12-18: the renamed list readback matched REST on
+    // a named list (default list delegation is unit-tested); both variants
+    // matched.
+    parity: "exact",
+    mapArgs: (args) => ({
+      taskListId: taskListIdToMcp(args, "update_task_list"),
+      title: args.title,
+    }),
+    mapResult: (raw) => taskListSummary(raw),
   },
 ];

@@ -260,3 +260,34 @@ adapters carry the measured property names in their module headers.
 the same thing the local thread listing returns. Gmail single-message reads are
 normalized back to the local field names so a prompt written for `--mode rest`
 keeps working.
+
+## Corrections measured 2026-12-18
+
+- **Tasks serves 12 tools on `/mcp/v1` and 11 on `/mcp/v1self`** (live
+  `tools/list`, 2026-12-18; the 2026-11-27 spike counted 9 and 8). The
+  2026-12-18 list includes `get_task`, `move_task`, `uncomplete_task`,
+  `undelete_task`, `create_task_list` and `update_task_list`; `delete_task`
+  is still absent from `v1self`. `google_tasks_create_list` and
+  `google_tasks_update_list` map directly to `create_task_list` and
+  `update_task_list` and were bridged; no upstream tool deletes a task list, so
+  `google_tasks_delete_list` stays rest-only (the earlier `delete_task`
+  composite row above is wrong).
+- **Drive `share_file` exists on `/mcp/v1` only.** `google_drive_share` now maps
+  to it with `partial` parity: domain sharing, owner or ownership-transfer
+  roles and `sendNotificationEmail: false` are refused; link sharing returns
+  the fixed `anyoneWithLink` permission id, and user or group shares read the
+  permission id back with `get_file_permissions`, returning `{id: null, warning}`
+  if no permission matches.
+- **The 18 planned granular Docs, Sheets and Slides writers are bridged** via
+  `update_spreadsheet`, `update_doc` and `update_presentation`. Their value
+  audit on both variants is `docs/research/write-audit-workspace-2026-12-18.md`.
+  Docs `update_doc` replies now arrive wrapped in `api_replies`; the adapters
+  flatten the envelope back to REST `replies`, and a non-empty `errors` entry
+  fails the call instead of reporting success.
+- The Sheets batch response now carries `commentUpdateState`, and
+  `update_spreadsheet` adds `status: "success"`; the granular Sheets results
+  are `additive`, while the `delete_sheet` adapter mirrors the REST tool
+  wrapper's `status: "deleted"` and `sheetId` around the adapted content.
+- **Slides `updateSlidesPosition` returns an empty reply** on both backends.
+  The REST service and bridge adapter compare before-and-after deck reads and
+  return the confirmed post-move `position`.

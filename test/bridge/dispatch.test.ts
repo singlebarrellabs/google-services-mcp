@@ -59,7 +59,7 @@ describe("google-mcp dispatch", () => {
     expect(names).toContain("google_gmail_threads_list");
     expect(names).toContain("google_gmail_send");
     expect(names).not.toContain("google_gmail_delete");
-    expect(names).not.toContain("google_drive_share");
+    expect(names).not.toContain("google_drive_delete");
     expect(names).not.toContain("google_forms_create");
     // Five account tools plus every adapter the registry holds.
     expect(names).toHaveLength(listBridgedToolNames().length + 5);
@@ -127,25 +127,28 @@ describe("google-mcp dispatch", () => {
     await v1.client.close();
   });
 
-  it("registers 52 bridged tools plus 5 account tools on v1", async () => {
+  it("registers 73 bridged tools plus 5 account tools on v1", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1" });
     await client.close();
-    expect(names).toHaveLength(57);
-    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(52);
+    expect(names).toHaveLength(78);
+    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(73);
   });
 
-  it("drops Contacts and the v1-only tools on v1self, leaving 51", async () => {
+  it("drops Contacts and the v1-only tools on v1self, leaving 71", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1self" });
     await client.close();
-    expect(names).toHaveLength(51);
+    expect(names).toHaveLength(71);
     expect(names.some((name) => name.startsWith("google_contacts_"))).toBe(false);
     expect(names).not.toContain("google_tasks_delete");
     expect(names).not.toContain("google_gmail_send");
     expect(names).not.toContain("google_gmail_reply");
     expect(names).not.toContain("google_gmail_drafts_send");
     expect(names).not.toContain("google_calendar_delete_event");
-    // Filter creation is gated but exists on v1self.
+    expect(names).not.toContain("google_drive_share");
+    // Filter creation is gated but exists on v1self, and the list writes are not gated.
     expect(names).toContain("google_gmail_filters_create");
+    expect(names).toContain("google_tasks_create_list");
+    expect(names).toContain("google_tasks_update_list");
   });
 
   it("leaves rest mode untouched", async () => {

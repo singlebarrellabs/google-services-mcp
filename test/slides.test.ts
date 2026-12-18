@@ -110,20 +110,84 @@ describe("slides service", () => {
     expect(body.requests[0].duplicateObject).toEqual({ objectId: "s1" });
   });
 
-  it("moveSlide reorders a slide to insertionIndex", async () => {
-    mockPresentations.batchUpdate.mockResolvedValue({
-      data: { replies: [{ updateSlidesPosition: { slideObjectIds: ["s2"], insertionIndex: 1 } }] },
-    });
+  it("moveSlide confirms the expected post-move position from before and after decks", async () => {
+    mockPresentations.batchUpdate.mockResolvedValue({ data: { replies: [{}] } });
+    mockPresentations.get
+      .mockResolvedValueOnce({ data: { slides: [{ objectId: "s1" }, { objectId: "s2" }] } })
+      .mockResolvedValueOnce({ data: { slides: [{ objectId: "s2" }, { objectId: "s1" }] } });
     const result = await moveSlide(client, {
       presentationId: "p1",
       slideObjectId: "s2",
-      insertionIndex: 1,
+      insertionIndex: 0,
     });
-    expect(result.insertionIndex).toBe(1);
+    expect(result).toEqual({ slideObjectIds: ["s2"], position: 0 });
+    expect(mockPresentations.get).toHaveBeenCalledTimes(2);
+    expect(mockPresentations.get).toHaveBeenNthCalledWith(1, { presentationId: "p1" });
+    expect(mockPresentations.get).toHaveBeenNthCalledWith(2, { presentationId: "p1" });
     const body = mockPresentations.batchUpdate.mock.calls[0][0].requestBody;
     expect(body.requests[0].updateSlidesPosition).toEqual({
       slideObjectIds: ["s2"],
-      insertionIndex: 1,
+      insertionIndex: 0,
+    });
+  });
+
+  it("moveSlide shifts an insertion index after the pre-move index by one", async () => {
+    mockPresentations.batchUpdate.mockResolvedValue({ data: { replies: [{}] } });
+    mockPresentations.get
+      .mockResolvedValueOnce({
+        data: { slides: [{ objectId: "s1" }, { objectId: "s2" }, { objectId: "s3" }] },
+      })
+      .mockResolvedValueOnce({
+        data: { slides: [{ objectId: "s2" }, { objectId: "s1" }, { objectId: "s3" }] },
+      });
+    const result = await moveSlide(client, {
+      presentationId: "p1",
+      slideObjectId: "s1",
+      insertionIndex: 2,
+    });
+    expect(result).toEqual({ slideObjectIds: ["s1"], position: 1 });
+  });
+
+  it("moveSlide reports a missing pre-move slide accurately and sends no write", async () => {
+    mockPresentations.get.mockResolvedValueOnce({ data: { slides: [{ objectId: "s1" }] } });
+    const error = await moveSlide(client, {
+      presentationId: "p1",
+      slideObjectId: "missing",
+      insertionIndex: 0,
+    }).then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/not in the presentation; no change was sent/);
+    expect((error as Error).message).not.toMatch(/may have moved/);
+    expect(mockPresentations.batchUpdate).not.toHaveBeenCalled();
+  });
+
+  it("moveSlide throws when the readback shows the slide did not move", async () => {
+    mockPresentations.batchUpdate.mockResolvedValue({ data: { replies: [{}] } });
+    mockPresentations.get
+      .mockResolvedValueOnce({ data: { slides: [{ objectId: "s1" }, { objectId: "s2" }] } })
+      .mockResolvedValueOnce({ data: { slides: [{ objectId: "s1" }, { objectId: "s2" }] } });
+    await expect(
+      moveSlide(client, { presentationId: "p1", slideObjectId: "s2", insertionIndex: 0 }),
+    ).rejects.toThrow(/unconfirmed/);
+  });
+
+  it("moveSlide returns a warning when the readback fails after the move", async () => {
+    mockPresentations.batchUpdate.mockResolvedValue({ data: { replies: [{}] } });
+    mockPresentations.get
+      .mockResolvedValueOnce({ data: { slides: [{ objectId: "s1" }, { objectId: "s2" }] } })
+      .mockRejectedValueOnce(new Error("readback failed"));
+    const result = await moveSlide(client, {
+      presentationId: "p1",
+      slideObjectId: "s2",
+      insertionIndex: 0,
+    });
+    expect(result).toEqual({
+      slideObjectIds: ["s2"],
+      position: null,
+      warning: expect.stringMatching(/may be in effect/),
     });
   });
 
@@ -201,10 +265,14 @@ describe("slides unconfirmed writes", () => {
     ).rejects.toThrow(/object id/i);
   });
 
-  it("moveSlide throws instead of echoing the requested position", async () => {
+  it("moveSlide throws when the readback does not contain the moved slide", async () => {
+    mockPresentations.batchUpdate.mockResolvedValue({ data: { replies: [{}] } });
+    mockPresentations.get
+      .mockResolvedValueOnce({ data: { slides: [{ objectId: "s1" }, { objectId: "s2" }] } })
+      .mockResolvedValueOnce({ data: { slides: [{ objectId: "s1" }] } });
     await expect(
-      moveSlide(client, { presentationId: "p1", slideObjectId: "s2", insertionIndex: 1 }),
-    ).rejects.toThrow(/no reply/i);
+      moveSlide(client, { presentationId: "p1", slideObjectId: "s2", insertionIndex: 0 }),
+    ).rejects.toThrow(/unconfirmed/i);
   });
 
   it("createImage throws when the reply has no object id", async () => {
