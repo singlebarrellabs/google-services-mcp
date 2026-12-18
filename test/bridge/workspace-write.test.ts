@@ -555,13 +555,42 @@ describe("Workspace write adapters", () => {
           callTool: async (tool) => {
             moveCalls.push(tool);
             return {
-              content: { slides: [{ objectId: "s1" }, { objectId: "s2" }] },
+              content: { slides: [{ objectId: "s2" }, { objectId: "s1" }] },
             };
           },
         },
+        1,
       ),
-    ).toEqual({ slideObjectIds: ["s2"], position: 1 });
+    ).toEqual({ slideObjectIds: ["s2"], position: 0 });
     expect(moveCalls).toEqual(["read_presentation"]);
+    await expect(
+      slidesMoveSlide.mapResult?.(
+        { replies: [{}] },
+        { presentationId: "p1", slideObjectId: "s2", insertionIndex: 0 },
+        {
+          callTool: async () => ({
+            content: { slides: [{ objectId: "s1" }, { objectId: "s2" }] },
+          }),
+        },
+        1,
+      ),
+    ).rejects.toThrow(/unconfirmed/);
+    expect(
+      await slidesMoveSlide.mapResult?.(
+        { replies: [{}] },
+        { presentationId: "p1", slideObjectId: "s2", insertionIndex: 0 },
+        {
+          callTool: async () => {
+            throw new Error("readback failed");
+          },
+        },
+        1,
+      ),
+    ).toEqual({
+      slideObjectIds: ["s2"],
+      position: null,
+      warning: expect.stringMatching(/may be in effect/),
+    });
     expect(
       slidesCreateTextbox.mapResult?.({ replies: [{ createShape: { objectId: "tb1" } }] }, {}),
     ).toEqual({ objectId: "tb1" });
@@ -574,15 +603,20 @@ describe("Workspace write adapters", () => {
         { replies: [{}] },
         { presentationId: "p1", slideObjectId: "s2", insertionIndex: 0 },
         { callTool: async () => ({ content: { slides: [{ objectId: "s1" }] } }) },
+        1,
       ),
     ).rejects.toThrow(/unconfirmed/);
-    await expect(
-      slidesMoveSlide.mapResult?.(
+    expect(
+      await slidesMoveSlide.mapResult?.(
         { replies: [{}] },
         { presentationId: "p1", slideObjectId: "s2", insertionIndex: 0 },
         undefined,
       ),
-    ).rejects.toThrow(/follow-up read/);
+    ).toEqual({
+      slideObjectIds: ["s2"],
+      position: null,
+      warning: expect.stringMatching(/may be in effect/),
+    });
   });
 });
 
@@ -677,10 +711,11 @@ describe("Workspace write dispatch", () => {
     });
   });
 
-  it("confirms a Slides move with a follow-up read on the same endpoint", async () => {
+  it("reads the pre-move deck, moves, and confirms the position on the same endpoint", async () => {
     const { executeBridgedTool } = await import("../../src/bridge/adapter.js");
     const { BridgeClientPool } = await import("../../src/bridge/client.js");
     const { startMockGoogleMcp } = await import("../helpers/mock-google-mcp.js");
+    let reads = 0;
     mock = await startMockGoogleMcp({
       tools: [
         {
@@ -691,16 +726,21 @@ describe("Workspace write dispatch", () => {
         },
         {
           name: "read_presentation",
-          handler: () => ({
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  content: { slides: [{ objectId: "s1" }, { objectId: "s2" }] },
-                }),
-              },
-            ],
-          }),
+          handler: () => {
+            reads += 1;
+            const slides =
+              reads === 1
+                ? [{ objectId: "s1" }, { objectId: "s2" }]
+                : [{ objectId: "s2" }, { objectId: "s1" }];
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({ content: { slides } }),
+                },
+              ],
+            };
+          },
         },
       ],
     });
@@ -714,13 +754,15 @@ describe("Workspace write dispatch", () => {
     );
 
     expect(mock.calls.map((call) => call.name)).toEqual([
+      "read_presentation",
       "update_presentation",
       "read_presentation",
     ]);
-    expect(mock.calls[1]?.args).toEqual({ presentationId: "p1" });
+    expect(mock.calls[0]?.args).toEqual({ presentationId: "p1" });
+    expect(mock.calls[2]?.args).toEqual({ presentationId: "p1" });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       slideObjectIds: ["s2"],
-      position: 1,
+      position: 0,
     });
   });
 

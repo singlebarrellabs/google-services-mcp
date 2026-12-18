@@ -65,7 +65,8 @@ function driveFile(raw: unknown): Args {
  * `share_file` returns only `{shareableLink}` for link sharing (whose Drive
  * permission id is the fixed `anyoneWithLink`) and an empty object for other
  * recipients, so a user or group share reads the permission id back from
- * `get_file_permissions`.
+ * `get_file_permissions`. When that readback fails or finds no match, the
+ * result is `{ id: null, warning }` because the share may be in effect.
  */
 function unconfirmedShare(warning: string): Args {
   return { id: null, warning };
@@ -295,11 +296,8 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     v1Only: true,
     // Value-level audit 2026-12-18: link sharing matched REST result (`id`
     // `anyoneWithLink`) and permission readback on v1; the call prompted for
-    // an approval_choice once. The user and group get_file_permissions
-    // readback is unit-tested only (not live-audited) and returns
-    // {id: null, warning} when no permission matches. Domain sharing,
-    // ownership transfer, and sendNotificationEmail: false are refused, so it
-    // stays partial.
+    // an approval_choice once. Domain sharing, ownership transfer, and
+    // sendNotificationEmail: false are refused, so it stays partial.
     parity: "partial",
     mapArgs: (args) => {
       if (args.type === "domain" || args.domain !== undefined) {

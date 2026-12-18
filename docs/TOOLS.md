@@ -328,13 +328,12 @@ restore and permission changes also stay on REST.
 `google_drive_share` is bridged on `v1` only (`share_file` is absent from
 `v1self`) and stays `partial`. Domain sharing, an owner or `transferOwnership`
 role and `sendNotificationEmail: false` are refused naming `--mode rest`. Link
-sharing returns the REST `{id: "anyoneWithLink"}` result; that is the only share
-path measured live in the 2026-12-18 audit. User and group shares read the
-permission id back with `get_file_permissions` (unit-tested, not live-audited);
-if no permission matches, the result is `{id: null, warning}` saying the share
-may be in effect instead of an error. The call prompts for an `approval_choice`
-on `v1`. The REST share service now sends `sendNotificationEmail` only for user
-and group permissions, because the
+sharing returns the REST `{id: "anyoneWithLink"}` result. User and group shares
+read the permission id back with `get_file_permissions`; if no permission
+matches, the result is `{id: null, warning}` saying the share may be in effect
+instead of an error. The call prompts for an `approval_choice` on `v1`. The
+REST share service now sends `sendNotificationEmail` only for user and group
+permissions, because the
 [Drive `permissions.create` reference][drive-permissions-create] allows that
 parameter only for those types.
 
@@ -375,11 +374,10 @@ array, and the rechecked `google_docs_batch_update` stays `partial` for the two
 missing keys. A non-empty `errors` entry inside the envelope fails the call
 with an unconfirmed-write message instead of reporting success. The five
 granular Docs writers also require at least one reply before claiming success.
-`google_slides_move_slide` confirms the new position by reading the deck back
-on both backends, because `updateSlidesPosition` returns an empty reply, and
-returns it as `position` (the request `insertionIndex` indexes the arrangement
-before the move; see the [UpdateSlidesPositionRequest reference][slides-position]).
-The REST service's move result was fixed the same way.
+`google_slides_move_slide` confirms the expected post-move position from
+before-and-after deck reads on both backends, because `updateSlidesPosition`
+returns an empty reply, and reports it as `position`. The REST service's move
+result was fixed the same way.
 
 Tasks ids from Google's MCP endpoint are raw strings, while the REST API and
 the local tools use unpadded base64url. The bridge converts the observed
@@ -1500,9 +1498,13 @@ Returns the new slide object ID.
 ### `google_slides_move_slide`
 
 Move a slide to a new position. Args: `presentationId`, `slideObjectId`,
-`insertionIndex` (required, 0-based, interpreted against the arrangement
-before the move). Returns `{slideObjectIds, position}`, where `position` is the
-confirmed 0-based index after the move.
+`insertionIndex` (required, 0-based; Google interprets it against the
+arrangement before the move, so an index after the slide's current position
+lands one earlier: see the [UpdateSlidesPositionRequest reference][slides-position]).
+Returns `{slideObjectIds, position}`, where `position` is the confirmed 0-based
+index after the move. A failed readback returns `position: null` with a
+`warning` saying the move may be in effect; a readback that disagrees with the
+expected index or omits the slide fails with an unconfirmed-write error.
 
 ### `google_slides_create_textbox`
 

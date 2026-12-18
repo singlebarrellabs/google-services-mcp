@@ -276,9 +276,8 @@ keeps working.
   to it with `partial` parity: domain sharing, owner or ownership-transfer
   roles and `sendNotificationEmail: false` are refused; link sharing returns
   the fixed `anyoneWithLink` permission id, and user or group shares read the
-  permission id back with `get_file_permissions` (unit-tested; only link
-  sharing was live-audited), returning `{id: null, warning}` if no permission
-  matches.
+  permission id back with `get_file_permissions`, returning `{id: null, warning}`
+  if no permission matches.
 - **The 18 planned granular Docs, Sheets and Slides writers are bridged** via
   `update_spreadsheet`, `update_doc` and `update_presentation`. Their value
   audit on both variants is `docs/research/write-audit-workspace-2026-12-18.md`.
@@ -290,7 +289,5 @@ keeps working.
   are `additive`, while the `delete_sheet` adapter mirrors the REST tool
   wrapper's `status: "deleted"` and `sheetId` around the adapted content.
 - **Slides `updateSlidesPosition` returns an empty reply** on both backends.
-  The REST service and bridge adapter confirm the post-move position by
-  reading the deck back and return it as `position`; Google interprets the
-  request `insertionIndex` against the arrangement before the move
-  (`UpdateSlidesPositionRequest`).
+  The REST service and bridge adapter compare before-and-after deck reads and
+  return the confirmed post-move `position`.

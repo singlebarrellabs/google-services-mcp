@@ -13,7 +13,9 @@ ids), the run tag and addresses are masked or treated as placeholders. The
 account is a personal Google account. Test objects were 3 spreadsheets, 3
 documents, 3 presentations and 2 folders; all 11 Drive items were deleted and
 confirmed unreadable (all 11 delete calls succeeded), and all 6 task lists were
-deleted with no tagged list remaining.
+deleted with no tagged list remaining. This record is from the final run on
+2026-12-18 after the review fixes; an earlier run that day recorded one
+presentation delete as `File not found` because it was already gone.
 The readback summary is `docs/research/write-audit-workspace-2026-12-18.json`.
 
 ## Results
@@ -63,17 +65,15 @@ The readback summary is `docs/research/write-audit-workspace-2026-12-18.json`.
   `google_slides_delete_slide`: result keys and values (generated object ids
   apart) and the deck readback summary (slide count, element counts and text)
   matched REST on both variants. All seven are `exact` and route in `auto`.
-  `move_slide` is confirmed by reading the deck back: Google Slides returns an
-  empty reply `{replies: [{}]}` for `updateSlidesPosition` on both REST and the
-  MCP endpoint. The local REST service previously threw
+  `move_slide` is confirmed from before-and-after deck reads: Google Slides
+  returns an empty reply `{replies: [{}]}` for `updateSlidesPosition` on both
+  REST and the MCP endpoint. The local REST service previously threw
   "the API returned no move result, so the new position is unconfirmed" after
-  the move had already happened; it now reads the deck back and returns the
-  confirmed post-move position as `{slideObjectIds, position}`, and the adapter
-  confirms with `read_presentation`. The request argument remains
-  `insertionIndex`, which Google interprets against the arrangement before the
-  move (see the
-  [UpdateSlidesPositionRequest reference](https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest)),
-  so the requested index and the reported `position` can differ.
+  the move had already happened; both backends now compare the readback with
+  the expected post-move index and return `{slideObjectIds, position}`; the
+  failed-readback warning and mismatch error are unit-tested. The request
+  argument remains `insertionIndex`; the index-to-position mapping is
+  documented under `google_slides_move_slide` in `docs/TOOLS.md`.
 - `google_tasks_create_list`: result `{id, title}` matched REST (after the raw
   list id is converted to the REST encoding) and the list readback matched on
   both variants. `exact`; routes in `auto`.
@@ -86,13 +86,10 @@ The readback summary is `docs/research/write-audit-workspace-2026-12-18.json`.
   for an `approval_choice` once. Refusals for domain sharing, owner or
   ownership-transfer roles, and `sendNotificationEmail: false` fired before the
   call, named `--mode rest`, and left the permission list unchanged. Only this
-  link-sharing path was measured live. The user and group permission-id
-  readback through `get_file_permissions` is unit-tested, not live-audited;
-  `get_file_permissions` accepts only `fileId` (no page token), so the readback
-  searches the listing the upstream tool returns and yields
-  `{id: null, warning}` saying the share may be in effect when no permission
-  matches. Stays `partial` for the refusals and because notification delivery
-  is not exposed by the upstream tool.
+  link-sharing path was measured live; the user and group permission-id
+  readback through `get_file_permissions` is unit-tested, not live-audited.
+  Stays `partial` for the refusals and because notification delivery is not
+  exposed by the upstream tool.
 
 ## Upstream shapes measured during the audit
 
@@ -120,11 +117,7 @@ The readback summary is `docs/research/write-audit-workspace-2026-12-18.json`.
   says `sendNotificationEmail` applies to users and groups and "is not allowed
   for other requests"; the REST `google_drive_share` tool still sent it for
   `anyone` and `domain` permissions and failed, so it now sends the flag only
-  for user and group shares. The adapter returns `anyoneWithLink` for link
-  sharing, and reads a user or group permission id back with
-  `get_file_permissions`; that readback is unit-tested only (not part of this
-  live audit), accepts only `fileId` on the upstream tool, and returns
-  `{id: null, warning}` instead of throwing when no permission matches.
+  for user and group shares.
 - The `tasksmcp` `tools/list` on 2026-12-18 serves 12 tools including
   `create_task_list` and `update_task_list` on both variants, plus `get_task`,
   `move_task`, `uncomplete_task` and `undelete_task`. No upstream tool deletes

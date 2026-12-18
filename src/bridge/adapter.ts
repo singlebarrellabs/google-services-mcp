@@ -9,7 +9,7 @@ import type { BridgeClientPool } from "./client.js";
 import { type BridgeDomain, getEndpointUrl, type McpVariant } from "./endpoints.js";
 import { toToolError } from "./errors.js";
 
-/** Upstream read tools a result adapter may call for follow-up confirmation. */
+/** Upstream read tools a result adapter may call around a write. */
 export type BridgeFollowUpReadTool = "get_file_permissions" | "read_presentation";
 
 const BRIDGE_FOLLOW_UP_READ_TOOLS: ReadonlySet<string> = new Set<BridgeFollowUpReadTool>([
@@ -20,10 +20,10 @@ const BRIDGE_FOLLOW_UP_READ_TOOLS: ReadonlySet<string> = new Set<BridgeFollowUpR
 /** Extra upstream calls a result adapter may make against the same endpoint. */
 export interface BridgeCallContext {
   /**
-   * Call another upstream read tool and return its parsed content. Used when
-   * the write reply carries no confirmation (for example a move position or a
-   * permission id) and a follow-up read can supply it. Only the allowlisted
-   * read tools are permitted; any other name is refused before the call.
+   * Call another upstream read tool and return its parsed content. Used before
+   * a write to capture state a result needs, or after it to confirm the write.
+   * Only the allowlisted read tools are permitted; any other name is refused
+   * before the call.
    */
   callTool: (googleTool: BridgeFollowUpReadTool, args: Record<string, unknown>) => Promise<unknown>;
 }
@@ -67,10 +67,20 @@ export interface BridgedToolAdapter {
     args: Record<string, unknown>,
     context?: { variant: McpVariant },
   ) => Record<string, unknown>;
+  /**
+   * Optional read-only preparation before the upstream write, for tools whose
+   * result can only be confirmed against pre-write state. Its return value is
+   * passed to mapResult as the fourth argument.
+   */
+  beforeWrite?: (
+    args: Record<string, unknown>,
+    context: BridgeCallContext,
+  ) => unknown | Promise<unknown>;
   mapResult?: (
     raw: unknown,
     args: Record<string, unknown>,
     context?: BridgeCallContext,
+    prepared?: unknown,
   ) => unknown | Promise<unknown>;
 }
 
@@ -115,23 +125,25 @@ export async function executeBridgedTool(
     const upstreamName =
       typeof adapter.googleTool === "function" ? adapter.googleTool(args) : adapter.googleTool;
     const mappedArgs = adapter.mapArgs(args, { variant: deps.variant });
+    const context: BridgeCallContext = {
+      callTool: async (googleTool, toolArgs) => {
+        if (!BRIDGE_FOLLOW_UP_READ_TOOLS.has(googleTool)) {
+          throw new Error(
+            `Bridge follow-up calls are limited to read tools (${[
+              ...BRIDGE_FOLLOW_UP_READ_TOOLS,
+            ].join(", ")}); ${googleTool} is not allowed.`,
+          );
+        }
+        const result = await deps.pool.callTool(accountName, endpointUrl, googleTool, toolArgs);
+        return parseContent(result.content);
+      },
+    };
+    const prepared =
+      adapter.beforeWrite === undefined ? undefined : await adapter.beforeWrite(args, context);
     const result = await deps.pool.callTool(accountName, endpointUrl, upstreamName, mappedArgs);
     const raw = parseContent(result.content);
     if (adapter.mapResult !== undefined) {
-      const context: BridgeCallContext = {
-        callTool: async (googleTool, toolArgs) => {
-          if (!BRIDGE_FOLLOW_UP_READ_TOOLS.has(googleTool)) {
-            throw new Error(
-              `Bridge follow-up calls are limited to read tools (${[
-                ...BRIDGE_FOLLOW_UP_READ_TOOLS,
-              ].join(", ")}); ${googleTool} is not allowed.`,
-            );
-          }
-          const result = await deps.pool.callTool(accountName, endpointUrl, googleTool, toolArgs);
-          return parseContent(result.content);
-        },
-      };
-      return ok(await adapter.mapResult(raw, args, context));
+      return ok(await adapter.mapResult(raw, args, context, prepared));
     }
     if (typeof raw === "string") return text(raw);
     return ok(raw);

@@ -1,6 +1,7 @@
 import type { Auth, slides_v1 } from "googleapis";
 import { google } from "googleapis";
 import {
+  confirmedSlideMove,
   createImageObjectIdFromReplies,
   createImageRequest,
   createShapeObjectIdFromReplies,
@@ -11,8 +12,10 @@ import {
   duplicateSlideObjectIdFromReplies,
   replaceAllTextFromReplies,
   replaceAllTextRequest,
+  type SlideMoveResult,
   slideIndexFromPresentation,
   textboxRequests,
+  unconfirmedSlideMove,
   updateSlidesPositionRequest,
 } from "../util/workspace-requests.js";
 
@@ -130,21 +133,23 @@ export interface MoveSlideArgs {
 export async function moveSlide(
   client: Auth.OAuth2Client,
   { presentationId, slideObjectId, insertionIndex }: MoveSlideArgs,
-): Promise<{ slideObjectIds: string[]; position: number }> {
+): Promise<SlideMoveResult> {
   const slides = google.slides({ version: "v1", auth: client });
+  // Read the deck before and after the write: the empty updateSlidesPosition
+  // reply is confirmed against the expected post-move index.
+  const before = await slides.presentations.get({ presentationId });
+  const preMoveIndex = slideIndexFromPresentation(before.data, slideObjectId);
   await slides.presentations.batchUpdate({
     presentationId,
     requestBody: { requests: [updateSlidesPositionRequest(slideObjectId, insertionIndex)] },
   });
-  // Google Slides returns an empty reply for updateSlidesPosition, so read the
-  // deck back to confirm where the slide landed. The result reports that
-  // post-move position under `position`, not the request's insertionIndex,
-  // because the request index is interpreted against the arrangement before
-  // the move:
-  // https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest
-  const presentation = await slides.presentations.get({ presentationId });
-  const position = slideIndexFromPresentation(presentation.data, slideObjectId);
-  return { slideObjectIds: [slideObjectId], position };
+  let after: slides_v1.Schema$Presentation | undefined;
+  try {
+    after = (await slides.presentations.get({ presentationId })).data;
+  } catch {
+    return unconfirmedSlideMove(slideObjectId);
+  }
+  return confirmedSlideMove(slideObjectId, preMoveIndex, insertionIndex, after);
 }
 
 export interface CreateTextboxArgs {

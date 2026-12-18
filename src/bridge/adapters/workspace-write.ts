@@ -26,6 +26,7 @@
 import {
   addNamedRangeRequest,
   addSheetRequest,
+  confirmedSlideMove,
   createImageObjectIdFromReplies,
   createImageRequest,
   createShapeObjectIdFromReplies,
@@ -49,6 +50,7 @@ import {
   replaceAllTextRequest,
   slideIndexFromPresentation,
   textboxRequests,
+  unconfirmedSlideMove,
   updateSlidesPositionRequest,
 } from "../../util/workspace-requests.js";
 import type { BridgedToolAdapter } from "../adapter.js";
@@ -541,12 +543,8 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "slides",
     googleTool: "update_presentation",
     readOnly: false,
-    // Value-level audit 2026-12-18: the write reply is empty, so the adapter
-    // confirms the post-move position with read_presentation like the REST
-    // service reads the deck back; result and deck readback matched on v1 and
-    // v1self. Google interprets the request's insertionIndex against the
-    // arrangement before the move, so the result reports `position`:
-    // https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest
+    // Value-level audit 2026-12-18: result and deck readback matched REST on
+    // v1 and v1self.
     parity: "exact",
     mapArgs: (args) => ({
       presentationId: args.presentationId,
@@ -557,18 +555,32 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
         ),
       ],
     }),
-    mapResult: async (_raw, args, context) => {
-      // update_presentation returns an empty reply for updateSlidesPosition, so
-      // confirm the position with a follow-up read of the deck.
-      if (context === undefined) {
-        throw new Error("moveSlide needs a follow-up read to confirm the new position.");
-      }
+    beforeWrite: async (args, context) => {
       const slideObjectId = requiredString(args, "slideObjectId");
       const deck = await context.callTool("read_presentation", {
         presentationId: requiredString(args, "presentationId"),
       });
-      const position = slideIndexFromPresentation(deck, slideObjectId);
-      return { slideObjectIds: [slideObjectId], position };
+      return slideIndexFromPresentation(deck, slideObjectId);
+    },
+    mapResult: async (_raw, args, context, prepared) => {
+      const slideObjectId = requiredString(args, "slideObjectId");
+      if (context === undefined || typeof prepared !== "number") {
+        return unconfirmedSlideMove(slideObjectId, "the deck position could not be confirmed");
+      }
+      let deck: unknown;
+      try {
+        deck = await context.callTool("read_presentation", {
+          presentationId: requiredString(args, "presentationId"),
+        });
+      } catch {
+        return unconfirmedSlideMove(slideObjectId);
+      }
+      return confirmedSlideMove(
+        slideObjectId,
+        prepared,
+        requiredNumber(args, "insertionIndex"),
+        deck,
+      );
     },
   },
   {

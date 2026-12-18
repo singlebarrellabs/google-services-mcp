@@ -901,12 +901,12 @@ reads and 22 of 50 writes. The audit also measured new upstream shapes: Docs
 `update_doc` wraps replies in an `api_replies` envelope (the adapters flatten
 it back and `google_docs_batch_update` stays partial for its two missing keys),
 Sheets `update_spreadsheet` adds `status`, the Slides move reply is empty on
-both backends (both now read the deck back and report the post-move `position`,
-and the REST service was fixed), and `share_file` returns no permission id
-(link sharing maps to the fixed `anyoneWithLink` id; user and group shares read
-the permission id back with `get_file_permissions`, unit-tested and not
-live-audited, returning `{id: null, warning}` when no permission matches). The
-REST Drive share service now sends
+both backends (both now read the deck before and after and report the
+confirmed post-move `position`, and the REST service was fixed), and
+`share_file` returns no permission id (link sharing maps to the fixed
+`anyoneWithLink` id; user and group shares read the permission id back with
+`get_file_permissions`, returning `{id: null, warning}` when no permission
+matches). The REST Drive share service now sends
 `sendNotificationEmail` only for user and group permissions. No upstream tool
 deletes a whole task list, so `google_tasks_delete_list` is rest-only. Record:
 `docs/research/write-audit-workspace-2026-12-18.md`.

@@ -254,11 +254,7 @@ export function duplicateObjectRequest(objectId: string): slides_v1.Schema$Reque
   return { duplicateObject: { objectId } };
 }
 
-/**
- * Request to move one slide. `insertionIndex` is interpreted against the slide
- * arrangement before the move, so the post-move index can differ:
- * https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest
- */
+/** Request to move one slide; see `expectedSlidePosition` for the index mapping. */
 export function updateSlidesPositionRequest(
   slideObjectId: string,
   insertionIndex: number,
@@ -285,8 +281,8 @@ export function duplicateSlideObjectIdFromReplies(replies: unknown[] | null | un
 /**
  * Index of a slide in a presentation read. Slides batchUpdate returns an empty
  * reply for updateSlidesPosition, so both backends confirm the move by reading
- * the deck back. Accepts the bare REST Presentation and the MCP `content`
- * envelope.
+ * the deck before and after the write. Accepts the bare REST Presentation and
+ * the MCP `content` envelope.
  */
 export function slideIndexFromPresentation(raw: unknown, slideObjectId: string): number {
   const record =
@@ -312,6 +308,57 @@ export function slideIndexFromPresentation(raw: unknown, slideObjectId: string):
     );
   }
   return index;
+}
+
+export interface SlideMoveResult {
+  slideObjectIds: string[];
+  position: number | null;
+  warning?: string;
+}
+
+/**
+ * Expected post-move index for one slide: the request's `insertionIndex`
+ * indexes the pre-move arrangement (docs/TOOLS.md, `google_slides_move_slide`),
+ * so it shifts by one when it is after the slide's current index.
+ */
+export function expectedSlidePosition(preMoveIndex: number, insertionIndex: number): number {
+  return insertionIndex <= preMoveIndex ? insertionIndex : insertionIndex - 1;
+}
+
+/** Result for a move whose position could not be confirmed after Google accepted it. */
+export function unconfirmedSlideMove(
+  slideObjectId: string,
+  reason = "the deck readback failed",
+): SlideMoveResult {
+  return {
+    slideObjectIds: [slideObjectId],
+    position: null,
+    warning:
+      `Google accepted the move but ${reason}. The move may be in effect; check the deck ` +
+      "before retrying.",
+  };
+}
+
+/**
+ * Confirm a single-slide move against the post-move deck. Throws when the
+ * slide is missing or landed at an index other than the expected one.
+ */
+export function confirmedSlideMove(
+  slideObjectId: string,
+  preMoveIndex: number,
+  insertionIndex: number,
+  postDeck: unknown,
+): SlideMoveResult {
+  const position = slideIndexFromPresentation(postDeck, slideObjectId);
+  const expected = expectedSlidePosition(preMoveIndex, insertionIndex);
+  if (position !== expected) {
+    throw new Error(
+      `moveSlide: the deck readback shows the slide at index ${position}, not the expected ` +
+        `index ${expected}, so the move is unconfirmed and the slide may have moved. ` +
+        "Check the deck before retrying.",
+    );
+  }
+  return { slideObjectIds: [slideObjectId], position };
 }
 
 export function createShapeObjectIdFromReplies(
