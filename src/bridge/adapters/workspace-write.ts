@@ -144,13 +144,20 @@ function repliesFrom(raw: unknown, tool: string): unknown[] {
  * Docs `update_doc` wraps the batchUpdate replies in a per-reply envelope:
  * `{replies: [{errors, warnings, api_replies: [...]}]}`. Flatten `api_replies`
  * back into the REST `replies` array; a bare REST reply is kept as-is so a
- * shape change on either side still parses.
+ * shape change on either side still parses. A non-empty `errors` array on an
+ * envelope means the request failed even though the call returned no error.
  */
 function docsRepliesFrom(raw: unknown): unknown[] {
   const outer = arrayAt(raw, "replies", "update_doc");
   const flattened: unknown[] = [];
   for (const item of outer) {
     const record = recordFrom(item);
+    if (Array.isArray(record.errors) && record.errors.length > 0) {
+      throw new Error(
+        "Google's update_doc reported a request error inside its reply envelope, so the write " +
+          "is unconfirmed and the change may be in effect. Check the document or use --mode rest.",
+      );
+    }
     if (Array.isArray(record.api_replies)) {
       for (const reply of record.api_replies) flattened.push(reply);
     } else {
@@ -158,6 +165,18 @@ function docsRepliesFrom(raw: unknown): unknown[] {
     }
   }
   return flattened;
+}
+
+/** A fixed-result Docs write needs at least one reply before claiming success. */
+function requireDocsReply(raw: unknown): void {
+  const replies = docsRepliesFrom(raw);
+  const first = replies[0];
+  if (first === undefined || first === null) {
+    throw new Error(
+      "Google's update_doc returned no reply for this request, so the change is unconfirmed " +
+        "and may be in effect. Check the document or use --mode rest.",
+    );
+  }
 }
 
 export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
@@ -214,8 +233,11 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     domain: "sheets",
     googleTool: "update_spreadsheet",
     readOnly: false,
-    // Value-level audit 2026-12-18: the result matched REST keys and values
-    // and the tab was gone on v1 and v1self. The call prompted for an
+    // Value-level audit 2026-12-18: the result matched the REST tool result
+    // keys and values and the tab was gone on v1 and v1self. The REST tool
+    // wrapper (src/tools/index.ts google_sheets_delete_sheet) adds
+    // `status: "deleted"` and `sheetId` to the service result, and this
+    // adapter mirrors that tool result. The call prompted for an
     // approval_choice on both variants, so auto keeps it on REST.
     parity: "exact",
     holdFromAuto: true,
@@ -342,7 +364,10 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
         }),
       ],
     }),
-    mapResult: () => ({ inserted: true }),
+    mapResult: (raw) => {
+      requireDocsReply(raw);
+      return { inserted: true };
+    },
   },
   {
     localName: "google_docs_replace_text",
@@ -381,7 +406,10 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
         }),
       ],
     }),
-    mapResult: () => ({ deleted: true }),
+    mapResult: (raw) => {
+      requireDocsReply(raw);
+      return { deleted: true };
+    },
   },
   {
     localName: "google_docs_insert_table",
@@ -401,7 +429,10 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
         }),
       ],
     }),
-    mapResult: () => ({ inserted: true }),
+    mapResult: (raw) => {
+      requireDocsReply(raw);
+      return { inserted: true };
+    },
   },
   {
     localName: "google_docs_insert_inline_image",
@@ -511,8 +542,11 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     googleTool: "update_presentation",
     readOnly: false,
     // Value-level audit 2026-12-18: the write reply is empty, so the adapter
-    // confirms the new index with read_presentation like the REST service
-    // reads the deck back; result and deck readback matched on v1 and v1self.
+    // confirms the post-move position with read_presentation like the REST
+    // service reads the deck back; result and deck readback matched on v1 and
+    // v1self. Google interprets the request's insertionIndex against the
+    // arrangement before the move, so the result reports `position`:
+    // https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest
     parity: "exact",
     mapArgs: (args) => ({
       presentationId: args.presentationId,
@@ -533,8 +567,8 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
       const deck = await context.callTool("read_presentation", {
         presentationId: requiredString(args, "presentationId"),
       });
-      const index = slideIndexFromPresentation(deck, slideObjectId);
-      return { slideObjectIds: [slideObjectId], insertionIndex: index };
+      const position = slideIndexFromPresentation(deck, slideObjectId);
+      return { slideObjectIds: [slideObjectId], position };
     },
   },
   {

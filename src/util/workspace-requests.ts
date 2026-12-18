@@ -104,7 +104,10 @@ export function namedRangeFromReplies(
   };
   const namedRange = reply.addNamedRange?.namedRange;
   if (!namedRange?.namedRangeId) {
-    throw new Error(`${request}: the API returned no named range id, so the range is unconfirmed.`);
+    throw new Error(
+      `${request}: the API returned no named range id, so the named range may be in effect ` +
+        "but its id is unconfirmed. Check the sheet before retrying.",
+    );
   }
   return namedRange;
 }
@@ -138,7 +141,8 @@ export function replaceAllTextFromReplies(
     .replaceAllText;
   if (!result) {
     throw new Error(
-      "replaceAllText: the API returned no replacement result, so nothing is confirmed.",
+      "replaceAllText: the API returned no replacement result, so the change may be in effect " +
+        "but the replacement count is unconfirmed. Check the document before retrying.",
     );
   }
   return result;
@@ -209,7 +213,11 @@ export function insertTableRequest({
 }
 
 export interface InsertInlineImageRequestArgs {
-  /** Publicly accessible PNG/JPEG/GIF URI (< 50MB, <= 25MP). */
+  /**
+   * Publicly accessible PNG, JPEG or GIF image URI, less than 50 MB and at
+   * most 25 megapixels, per the Docs API InsertInlineImageRequest reference:
+   * https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/request#InsertInlineImageRequest
+   */
   uri: string;
   /** 1-based index inside an existing paragraph. */
   index: number;
@@ -246,6 +254,11 @@ export function duplicateObjectRequest(objectId: string): slides_v1.Schema$Reque
   return { duplicateObject: { objectId } };
 }
 
+/**
+ * Request to move one slide. `insertionIndex` is interpreted against the slide
+ * arrangement before the move, so the post-move index can differ:
+ * https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest
+ */
 export function updateSlidesPositionRequest(
   slideObjectId: string,
   insertionIndex: number,
@@ -294,7 +307,8 @@ export function slideIndexFromPresentation(raw: unknown, slideObjectId: string):
   );
   if (index === -1) {
     throw new Error(
-      "moveSlide: the presentation did not return the moved slide after the update, so the new position is unconfirmed.",
+      "moveSlide: the presentation did not return the moved slide after the update, so the " +
+        "slide may have moved and the new position is unconfirmed. Read the deck before retrying.",
     );
   }
   return index;

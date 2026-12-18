@@ -263,10 +263,11 @@ keeps working.
 
 ## Corrections measured 2026-12-18
 
-- **Tasks grew from 9 to 12 tools on `/mcp/v1`** (11 on `/mcp/v1self`). The
-  endpoint now serves `get_task`, `move_task`, `uncomplete_task`,
-  `undelete_task`, `create_task_list` and `update_task_list`;
-  `delete_task` is still absent from `v1self`. `google_tasks_create_list` and
+- **Tasks serves 12 tools on `/mcp/v1` and 11 on `/mcp/v1self`** (live
+  `tools/list`, 2026-12-18; the 2026-11-27 spike counted 9 and 8). The
+  2026-12-18 list includes `get_task`, `move_task`, `uncomplete_task`,
+  `undelete_task`, `create_task_list` and `update_task_list`; `delete_task`
+  is still absent from `v1self`. `google_tasks_create_list` and
   `google_tasks_update_list` map directly to `create_task_list` and
   `update_task_list` and were bridged; no upstream tool deletes a task list, so
   `google_tasks_delete_list` stays rest-only (the earlier `delete_task`
@@ -274,13 +275,22 @@ keeps working.
 - **Drive `share_file` exists on `/mcp/v1` only.** `google_drive_share` now maps
   to it with `partial` parity: domain sharing, owner or ownership-transfer
   roles and `sendNotificationEmail: false` are refused; link sharing returns
-  the fixed `anyoneWithLink` permission id and user or group shares read the
-  permission id back with `get_file_permissions`.
+  the fixed `anyoneWithLink` permission id, and user or group shares read the
+  permission id back with `get_file_permissions` (unit-tested; only link
+  sharing was live-audited), returning `{id: null, warning}` if no permission
+  matches.
 - **The 18 planned granular Docs, Sheets and Slides writers are bridged** via
   `update_spreadsheet`, `update_doc` and `update_presentation`. Their value
   audit on both variants is `docs/research/write-audit-workspace-2026-12-18.md`.
   Docs `update_doc` replies now arrive wrapped in `api_replies`; the adapters
-  flatten the envelope back to REST `replies`.
+  flatten the envelope back to REST `replies`, and a non-empty `errors` entry
+  fails the call instead of reporting success.
 - The Sheets batch response now carries `commentUpdateState`, and
   `update_spreadsheet` adds `status: "success"`; the granular Sheets results
-  are `additive`, while `delete_sheet` overwrites `status` to match REST.
+  are `additive`, while the `delete_sheet` adapter mirrors the REST tool
+  wrapper's `status: "deleted"` and `sheetId` around the adapted content.
+- **Slides `updateSlidesPosition` returns an empty reply** on both backends.
+  The REST service and bridge adapter confirm the post-move position by
+  reading the deck back and return it as `position`; Google interprets the
+  request `insertionIndex` against the arrangement before the move
+  (`UpdateSlidesPositionRequest`).

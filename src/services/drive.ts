@@ -307,8 +307,10 @@ export async function shareDriveFile(
     fields: "id",
     ...SHARED_DRIVE,
   };
-  // Drive rejects sendNotificationEmail for anyone and domain permissions, so
-  // send it only for user and group shares, where the local default is true.
+  // The Drive permissions.create reference limits sendNotificationEmail to
+  // user and group permissions ("not allowed for other requests"), so send
+  // it only there, where the local default is true:
+  // https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
   if (type === "user" || type === "group") {
     params.sendNotificationEmail = opts.sendNotificationEmail !== false;
   }

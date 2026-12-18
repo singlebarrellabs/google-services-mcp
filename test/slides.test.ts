@@ -110,7 +110,7 @@ describe("slides service", () => {
     expect(body.requests[0].duplicateObject).toEqual({ objectId: "s1" });
   });
 
-  it("moveSlide reorders a slide and confirms its new index from the deck", async () => {
+  it("moveSlide confirms the post-move position from the deck, not the request index", async () => {
     mockPresentations.batchUpdate.mockResolvedValue({ data: { replies: [{}] } });
     mockPresentations.get.mockResolvedValue({
       data: { slides: [{ objectId: "s1" }, { objectId: "s2" }] },
@@ -118,14 +118,14 @@ describe("slides service", () => {
     const result = await moveSlide(client, {
       presentationId: "p1",
       slideObjectId: "s2",
-      insertionIndex: 1,
+      insertionIndex: 0,
     });
-    expect(result).toEqual({ slideObjectIds: ["s2"], insertionIndex: 1 });
+    expect(result).toEqual({ slideObjectIds: ["s2"], position: 1 });
     expect(mockPresentations.get).toHaveBeenCalledWith({ presentationId: "p1" });
     const body = mockPresentations.batchUpdate.mock.calls[0][0].requestBody;
     expect(body.requests[0].updateSlidesPosition).toEqual({
       slideObjectIds: ["s2"],
-      insertionIndex: 1,
+      insertionIndex: 0,
     });
   });
 

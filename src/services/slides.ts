@@ -130,17 +130,21 @@ export interface MoveSlideArgs {
 export async function moveSlide(
   client: Auth.OAuth2Client,
   { presentationId, slideObjectId, insertionIndex }: MoveSlideArgs,
-): Promise<{ slideObjectIds?: string[]; insertionIndex?: number }> {
+): Promise<{ slideObjectIds: string[]; position: number }> {
   const slides = google.slides({ version: "v1", auth: client });
   await slides.presentations.batchUpdate({
     presentationId,
     requestBody: { requests: [updateSlidesPositionRequest(slideObjectId, insertionIndex)] },
   });
   // Google Slides returns an empty reply for updateSlidesPosition, so read the
-  // deck back to confirm where the slide landed instead of echoing the input.
+  // deck back to confirm where the slide landed. The result reports that
+  // post-move position under `position`, not the request's insertionIndex,
+  // because the request index is interpreted against the arrangement before
+  // the move:
+  // https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest
   const presentation = await slides.presentations.get({ presentationId });
-  const index = slideIndexFromPresentation(presentation.data, slideObjectId);
-  return { slideObjectIds: [slideObjectId], insertionIndex: index };
+  const position = slideIndexFromPresentation(presentation.data, slideObjectId);
+  return { slideObjectIds: [slideObjectId], position };
 }
 
 export interface CreateTextboxArgs {

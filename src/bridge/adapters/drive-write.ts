@@ -67,6 +67,10 @@ function driveFile(raw: unknown): Args {
  * recipients, so a user or group share reads the permission id back from
  * `get_file_permissions`.
  */
+function unconfirmedShare(warning: string): Args {
+  return { id: null, warning };
+}
+
 async function sharedPermissionId(
   raw: unknown,
   args: Args,
@@ -79,10 +83,19 @@ async function sharedPermissionId(
   if (args.type === "anyone") return { id: "anyoneWithLink" };
   const email = typeof args.email === "string" ? args.email.toLowerCase() : undefined;
   if (context !== undefined && typeof args.fileId === "string" && email !== undefined) {
-    const listing = recordFrom(
-      await context.callTool("get_file_permissions", { fileId: args.fileId }),
-    );
-    const entries = Array.isArray(listing.permissions) ? listing.permissions : [];
+    let listing: unknown;
+    try {
+      // get_file_permissions accepts only fileId (no page token), so the
+      // readback searches the listing that tool returns.
+      listing = await context.callTool("get_file_permissions", { fileId: args.fileId });
+    } catch {
+      return unconfirmedShare(
+        "Google's share_file reported success but the permission readback failed. The share " +
+          "may be in effect; check permissions with --mode rest before retrying.",
+      );
+    }
+    const permissions = recordFrom(listing).permissions;
+    const entries = Array.isArray(permissions) ? permissions : [];
     const match = entries
       .map((entry) => recordFrom(entry))
       .find(
@@ -92,10 +105,16 @@ async function sharedPermissionId(
     if (match !== undefined && typeof match.id === "string" && match.id.length > 0) {
       return { id: match.id };
     }
+    return unconfirmedShare(
+      "Google's share_file reported success but returned no permission id, and no matching " +
+        "permission was listed by get_file_permissions. The share may be in effect; check " +
+        "permissions with --mode rest before retrying.",
+    );
   }
-  throw new Error(
-    "Google's share_file reported success but returned no permission id and no matching " +
-      "permission was listed when read back. The share may be in effect; use --mode rest to check permissions.",
+  return unconfirmedShare(
+    "Google's share_file reported success without a permission id, and no permission readback " +
+      "was available. The share may be in effect; check permissions with --mode rest before " +
+      "retrying.",
   );
 }
 
@@ -276,9 +295,11 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     v1Only: true,
     // Value-level audit 2026-12-18: link sharing matched REST result (`id`
     // `anyoneWithLink`) and permission readback on v1; the call prompted for
-    // an approval_choice once. User and group shares read the permission id
-    // back from get_file_permissions. Domain sharing, ownership transfer, and
-    // sendNotificationEmail: false are refused, so it stays partial.
+    // an approval_choice once. The user and group get_file_permissions
+    // readback is unit-tested only (not live-audited) and returns
+    // {id: null, warning} when no permission matches. Domain sharing,
+    // ownership transfer, and sendNotificationEmail: false are refused, so it
+    // stays partial.
     parity: "partial",
     mapArgs: (args) => {
       if (args.type === "domain" || args.domain !== undefined) {

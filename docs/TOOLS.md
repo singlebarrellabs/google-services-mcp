@@ -328,11 +328,15 @@ restore and permission changes also stay on REST.
 `google_drive_share` is bridged on `v1` only (`share_file` is absent from
 `v1self`) and stays `partial`. Domain sharing, an owner or `transferOwnership`
 role and `sendNotificationEmail: false` are refused naming `--mode rest`. Link
-sharing returns the REST `{id: "anyoneWithLink"}` result, user and group shares
-read the permission id back with `get_file_permissions`, and the call prompts
-for an `approval_choice` on `v1`. The REST share service now sends
-`sendNotificationEmail` only for user and group permissions, because Drive
-rejects that parameter for `anyone` and `domain` shares.
+sharing returns the REST `{id: "anyoneWithLink"}` result; that is the only share
+path measured live in the 2026-12-18 audit. User and group shares read the
+permission id back with `get_file_permissions` (unit-tested, not live-audited);
+if no permission matches, the result is `{id: null, warning}` saying the share
+may be in effect instead of an error. The call prompts for an `approval_choice`
+on `v1`. The REST share service now sends `sendNotificationEmail` only for user
+and group permissions, because the
+[Drive `permissions.create` reference][drive-permissions-create] allows that
+parameter only for those types.
 
 The Sheets value writers and the three raw batch-update tools are bridged:
 `google_sheets_write`, `google_sheets_append`, `google_sheets_batch_update`,
@@ -368,9 +372,14 @@ keys plus `status`, so they are `additive`; the Sheets deletes ask for an
 routing in `auto`. Docs `update_doc` wraps each batch reply in an
 `api_replies` envelope; the adapters flatten it back to the REST `replies`
 array, and the rechecked `google_docs_batch_update` stays `partial` for the two
-missing keys. `google_slides_move_slide` confirms the new position by reading
-the deck back on both backends, because `updateSlidesPosition` returns an empty
-reply; the REST service's move result was fixed the same way.
+missing keys. A non-empty `errors` entry inside the envelope fails the call
+with an unconfirmed-write message instead of reporting success. The five
+granular Docs writers also require at least one reply before claiming success.
+`google_slides_move_slide` confirms the new position by reading the deck back
+on both backends, because `updateSlidesPosition` returns an empty reply, and
+returns it as `position` (the request `insertionIndex` indexes the arrangement
+before the move; see the [UpdateSlidesPositionRequest reference][slides-position]).
+The REST service's move result was fixed the same way.
 
 Tasks ids from Google's MCP endpoint are raw strings, while the REST API and
 the local tools use unpadded base64url. The bridge converts the observed
@@ -1491,7 +1500,9 @@ Returns the new slide object ID.
 ### `google_slides_move_slide`
 
 Move a slide to a new position. Args: `presentationId`, `slideObjectId`,
-`insertionIndex` (required, 0-based).
+`insertionIndex` (required, 0-based, interpreted against the arrangement
+before the move). Returns `{slideObjectIds, position}`, where `position` is the
+confirmed 0-based index after the move.
 
 ### `google_slides_create_textbox`
 
@@ -1670,3 +1681,6 @@ response ID already in the tab do not update its exported row. Returns
 `appendedRows`, `responses` and `skippedExisting`. A tab that does not exist yet
 counts as empty; a tab that cannot be read fails the call rather than risking
 duplicates.
+
+[drive-permissions-create]: https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
+[slides-position]: https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest

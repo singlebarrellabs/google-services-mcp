@@ -9,14 +9,23 @@ import type { BridgeClientPool } from "./client.js";
 import { type BridgeDomain, getEndpointUrl, type McpVariant } from "./endpoints.js";
 import { toToolError } from "./errors.js";
 
+/** Upstream read tools a result adapter may call for follow-up confirmation. */
+export type BridgeFollowUpReadTool = "get_file_permissions" | "read_presentation";
+
+const BRIDGE_FOLLOW_UP_READ_TOOLS: ReadonlySet<string> = new Set<BridgeFollowUpReadTool>([
+  "get_file_permissions",
+  "read_presentation",
+]);
+
 /** Extra upstream calls a result adapter may make against the same endpoint. */
 export interface BridgeCallContext {
   /**
-   * Call another upstream tool and return its parsed content. Used when the
-   * write reply carries no confirmation (for example a move position or a
-   * permission id) and a follow-up read can supply it.
+   * Call another upstream read tool and return its parsed content. Used when
+   * the write reply carries no confirmation (for example a move position or a
+   * permission id) and a follow-up read can supply it. Only the allowlisted
+   * read tools are permitted; any other name is refused before the call.
    */
-  callTool: (googleTool: string, args: Record<string, unknown>) => Promise<unknown>;
+  callTool: (googleTool: BridgeFollowUpReadTool, args: Record<string, unknown>) => Promise<unknown>;
 }
 
 export interface BridgedToolAdapter {
@@ -111,6 +120,13 @@ export async function executeBridgedTool(
     if (adapter.mapResult !== undefined) {
       const context: BridgeCallContext = {
         callTool: async (googleTool, toolArgs) => {
+          if (!BRIDGE_FOLLOW_UP_READ_TOOLS.has(googleTool)) {
+            throw new Error(
+              `Bridge follow-up calls are limited to read tools (${[
+                ...BRIDGE_FOLLOW_UP_READ_TOOLS,
+              ].join(", ")}); ${googleTool} is not allowed.`,
+            );
+          }
           const result = await deps.pool.callTool(accountName, endpointUrl, googleTool, toolArgs);
           return parseContent(result.content);
         },

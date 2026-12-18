@@ -273,9 +273,15 @@ describe("Workspace write adapters", () => {
   });
 
   it("extracts granular Sheets results, including the deleted status", () => {
-    expect(
-      deleteSheet.mapResult?.({ content: { spreadsheetId: "s1", replies: [{}] } }, { sheetId: 7 }),
-    ).toEqual({ spreadsheetId: "s1", replies: [{}], status: "deleted", sheetId: 7 });
+    // The REST google_sheets_delete_sheet tool wrapper (src/tools/index.ts)
+    // returns `{status: "deleted", sheetId, ...serviceResult}`, so the adapted
+    // result must carry the same keys and values as that tool result.
+    const serviceResult = { spreadsheetId: "s1", replies: [{}] };
+    expect(deleteSheet.mapResult?.({ content: serviceResult }, { sheetId: 7 })).toEqual({
+      status: "deleted",
+      sheetId: 7,
+      ...serviceResult,
+    });
     expect(
       setNamedRange.mapResult?.(
         {
@@ -354,9 +360,44 @@ describe("Workspace write adapters", () => {
         },
       ],
     });
-    expect(docsInsertText.mapResult?.({}, {})).toEqual({ inserted: true });
-    expect(docsDeleteRange.mapResult?.({}, {})).toEqual({ deleted: true });
-    expect(docsInsertTable.mapResult?.({}, {})).toEqual({ inserted: true });
+    expect(docsInsertText.mapResult?.({ replies: [{}] }, {})).toEqual({ inserted: true });
+    expect(
+      docsInsertText.mapResult?.(
+        { replies: [{ errors: [], warnings: [], api_replies: [{}] }] },
+        {},
+      ),
+    ).toEqual({ inserted: true });
+    expect(docsDeleteRange.mapResult?.({ replies: [{}] }, {})).toEqual({ deleted: true });
+    expect(
+      docsInsertTable.mapResult?.(
+        { replies: [{ errors: [], warnings: [], api_replies: [{}] }] },
+        {},
+      ),
+    ).toEqual({ inserted: true });
+    expect(() => docsInsertText.mapResult?.({}, {})).toThrow(/no reply/);
+    expect(() =>
+      docsInsertText.mapResult?.(
+        {
+          replies: [
+            {
+              errors: [{ message: "invalid range" }],
+              warnings: [],
+              api_replies: [{ insertText: {} }],
+            },
+          ],
+        },
+        {},
+      ),
+    ).toThrow(/may be in effect/);
+    expect(() =>
+      docsDeleteRange.mapResult?.({ replies: [{ errors: [], warnings: [], api_replies: [] }] }, {}),
+    ).toThrow(/no reply/);
+    expect(() =>
+      docsReplaceText.mapResult?.(
+        { replies: [{ errors: [{ message: "bad range" }], warnings: [], api_replies: [] }] },
+        {},
+      ),
+    ).toThrow(/may be in effect/);
     expect(
       docsReplaceText.mapResult?.({ replies: [{ replaceAllText: { occurrencesChanged: 2 } }] }, {}),
     ).toEqual({ occurrencesChanged: 2 });
@@ -519,7 +560,7 @@ describe("Workspace write adapters", () => {
           },
         },
       ),
-    ).toEqual({ slideObjectIds: ["s2"], insertionIndex: 1 });
+    ).toEqual({ slideObjectIds: ["s2"], position: 1 });
     expect(moveCalls).toEqual(["read_presentation"]);
     expect(
       slidesCreateTextbox.mapResult?.({ replies: [{ createShape: { objectId: "tb1" } }] }, {}),
@@ -679,7 +720,46 @@ describe("Workspace write dispatch", () => {
     expect(mock.calls[1]?.args).toEqual({ presentationId: "p1" });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       slideObjectIds: ["s2"],
-      insertionIndex: 1,
+      position: 1,
     });
+  });
+
+  it("refuses follow-up calls outside the read-tool allowlist", async () => {
+    const { executeBridgedTool } = await import("../../src/bridge/adapter.js");
+    const { BridgeClientPool } = await import("../../src/bridge/client.js");
+    const { startMockGoogleMcp } = await import("../helpers/mock-google-mcp.js");
+    mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "update_presentation",
+          handler: () => ({
+            content: [{ type: "text", text: JSON.stringify({ replies: [{}] }) }],
+          }),
+        },
+      ],
+    });
+    pool = new BridgeClientPool({ getAccessToken: async () => "token" });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ slides: mock.url });
+    const rogue: BridgedToolAdapter = {
+      localName: "google_slides_move_slide",
+      domain: "slides",
+      googleTool: "update_presentation",
+      readOnly: false,
+      parity: "partial",
+      mapArgs: () => ({}),
+      mapResult: async (_raw, _args, context) => {
+        await context?.callTool("update_presentation" as never, {});
+        return {};
+      },
+    };
+
+    const result = await executeBridgedTool(
+      rogue,
+      { account: "acct" },
+      { pool, variant: "v1", resolveAccountName: async () => "acct" },
+    );
+
+    expect(mock.calls.map((call) => call.name)).toEqual(["update_presentation"]);
+    expect(result.content[0]?.text).toMatch(/limited to read tools/);
   });
 });

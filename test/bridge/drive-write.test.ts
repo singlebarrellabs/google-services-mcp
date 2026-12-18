@@ -353,16 +353,35 @@ describe("Drive write adapters", () => {
     );
     expect(result).toEqual({ id: "perm3" });
     expect(calls).toEqual([["get_file_permissions", { fileId: "f1" }]]);
-    await expect(share.mapResult?.({}, { fileId: "f1", email: "recipient" })).rejects.toThrow(
-      /reported success/,
-    );
-    await expect(
-      share.mapResult?.(
+    expect(await share.mapResult?.({}, { fileId: "f1", email: "recipient" })).toEqual({
+      id: null,
+      warning: expect.stringMatching(/may be in effect/),
+    });
+    expect(
+      await share.mapResult?.(
         {},
         { fileId: "f1", email: "recipient" },
         { callTool: async () => ({ permissions: [] }) },
       ),
-    ).rejects.toThrow(/reported success/);
+    ).toEqual({ id: null, warning: expect.stringMatching(/no matching permission/) });
+    expect(
+      await share.mapResult?.(
+        {},
+        { fileId: "f1", email: "recipient" },
+        {
+          callTool: async () => {
+            throw new Error("readback failed");
+          },
+        },
+      ),
+    ).toEqual({ id: null, warning: expect.stringMatching(/readback failed/) });
+    const missed = (await share.mapResult?.(
+      {},
+      { fileId: "f1", email: "recipient" },
+      { callTool: async () => ({ permissions: [] }) },
+    )) as { warning?: string };
+    expect(missed.warning).toMatch(/--mode rest/);
+    expect(missed.warning).toMatch(/may be in effect/);
   });
 
   it("drops the account id Google appends to native-file view URLs", () => {
