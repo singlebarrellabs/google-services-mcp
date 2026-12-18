@@ -157,9 +157,9 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     googleTool: "search_threads",
     readOnly: true,
     // Value-level audit 2026-12-17: items project to the REST summary
-    // (snippet and historyId from the last message match for all 10 sampled
-    // threads), but upstream caps a page at 50 while the local tool accepts
-    // up to 100, so a larger request is refused and the adapter stays partial.
+    // (snippet and historyId from the last message matched REST on the audited
+    // page), but upstream caps a page at 50 while the local tool accepts up to
+    // 100, so a larger request is refused and the adapter stays partial.
     parity: "partial",
     mapArgs: threadListArgs,
     mapResult: (raw) => listPage(raw, "threads", "search_threads", normalizeGmailThreadSummary),

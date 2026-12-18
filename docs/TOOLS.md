@@ -51,8 +51,8 @@ the write). `auto` routes only audited `exact` and `additive` adapters.
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` may ask for confirmation through MCP form elicitation
 for files the app cannot open directly. That file-prompt gate is a precaution
-from earlier bridge planning and was not observed in the 2026-12-17 read audit
-(no prompts were recorded). The bridge relays any prompt to the connected
+whose source is not recorded, and it was not observed in the 2026-12-17 read
+audit (no prompts were recorded). The bridge relays any prompt to the connected
 client and returns its answer. A client that does not advertise form
 elicitation gets an error naming `--mode rest` instead of waiting for a prompt
 it cannot show.
@@ -384,9 +384,10 @@ locally for COLUMNS (preserving leading empty cells and trimming trailing
 ones), and Drive export strips the UTF-8 byte-order mark Google prepends to
 `text/plain` exports. Gmail thread and draft
 list items, thread and draft detail `historyId`, thread list items and label
-casing now project to the REST shape; those reads stay `partial` because
-multipart bodies differ, sender, recipient and date strings lose header
-formatting, upstream's metadata format omits subject and snippet, labels omit
+casing now project to the REST shape; those reads stay `partial` because the
+audited inbox message's body differed (REST 796 characters against upstream
+777), sender, recipient and date strings lose header formatting, upstream's
+metadata format omits subject and snippet, labels omit
 the legacy `YELLOW_STAR` system label, filters omit `action.forward` and
 `criteria.excludeChats` and use `criteria.containWords` for `query`, and the
 50-per-page upstream cap refuses a 51-100 `maxResults` instead of reducing it.

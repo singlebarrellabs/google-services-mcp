@@ -319,9 +319,9 @@ the confirmation precaution above, and fourteen are `partial`:
 
 - Gmail message, draft and thread detail reads (`google_gmail_get`,
   `google_gmail_drafts_get`, `google_gmail_threads_get`): `FULL_CONTENT`
-  returns the HTML body for HTML-only messages, but multipart bodies differ,
-  `from`, `to` and `date` lose header formatting, and upstream's metadata
-  format omits subject and snippet.
+  returned the REST body for the audited draft, but the audited inbox message's
+  `body` differed, `from`, `to` and `date` lose header formatting, and
+  upstream's metadata format omits subject and snippet.
 - `google_gmail_threads_list`, `google_gmail_drafts_list`: items now project to
   the REST summaries and matched on the audited account, but upstream caps a
   page at 50 while the local tools accept up to 100, so a larger `maxResults`

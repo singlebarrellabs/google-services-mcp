@@ -874,11 +874,12 @@ first tab's body, styles and named styles from the upstream tabs envelope,
 Sheets read transposes rows locally for COLUMNS, and Drive export strips the
 UTF-8 byte-order mark Google prepends to text/plain exports. Gmail thread and
 draft list items, thread and draft detail historyId, thread-list items and
-label casing now match REST; Gmail reads stay partial for multipart bodies,
-sender, recipient and date header formatting, the metadata shape, the missing
-YELLOW_STAR label, filter field differences, and the 50-per-page cap refusing
-maxResults above 50. Calendar get_event matched an override-reminder event
-after mapping UTC times to the stored offset, the link host and reminders; it
+label casing now match REST; Gmail reads stay partial for the body difference
+on the audited inbox message, sender, recipient and date header formatting,
+the metadata shape, the missing YELLOW_STAR label, filter field differences,
+and the 50-per-page cap refusing maxResults above 50. Calendar get_event
+matched an override-reminder event after mapping UTC times to the stored
+offset, the link host and reminders; it
 still omits default reminders and carries upstream attendee fields, and
 list_calendars omits isPrimary and accessRole. Drive list requests the REST
 sort order and default page size 25, matches on a query apart from extra

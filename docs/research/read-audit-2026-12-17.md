@@ -57,10 +57,10 @@ message is sampled on a rerun. No prompts were recorded. The summary is
   `google_gmail_get` differed in `body` (REST 796 characters against upstream
   777, common prefix 54), `date` (RFC 2822 header against an ISO timestamp),
   `from` (REST display-name header against the bare address) and `to` (REST
-  formatted recipient header against the bare addresses). The HTML-only draft
+  formatted recipient header against the bare addresses). The audited draft
   matched REST's `body` with `FULL_CONTENT`; its differences were `date` and
-  `from`. Multipart bodies come back in REST's stored form against upstream's
-  normalized plain text. Stays `partial`.
+  `from`. Body differences therefore remain possible on messages the audit did
+  not sample. Stays `partial`.
 - `google_gmail_threads_get`: the adapter now takes `historyId` from the last
   message (matching REST) and no longer adds a top-level `snippet` REST does
   not return. `FULL_CONTENT` left the same `body`, `date`, `from` and `to`
@@ -69,7 +69,7 @@ message is sampled on a rerun. No prompts were recorded. The summary is
   them, and also differed in `date`, `from` and `to`. Stays `partial`.
 - `google_gmail_threads_list`: items now project to REST's
   `{id, snippet, historyId}` using the last message (snippet and historyId
-  matched REST on all 10 sampled threads), and values matched; `nextPageToken`
+  matched REST on the sampled page), and values matched; `nextPageToken`
   values are backend-specific opaque strings. A `maxResults` above 50 is
   refused with the 50-per-page message rather than clamped. Stays `partial`.
 - `google_gmail_drafts_list`: the upstream flat draft items now project to
