@@ -148,6 +148,22 @@ describe("slides service", () => {
     expect(result).toEqual({ slideObjectIds: ["s1"], position: 1 });
   });
 
+  it("moveSlide reports a missing pre-move slide accurately and sends no write", async () => {
+    mockPresentations.get.mockResolvedValueOnce({ data: { slides: [{ objectId: "s1" }] } });
+    const error = await moveSlide(client, {
+      presentationId: "p1",
+      slideObjectId: "missing",
+      insertionIndex: 0,
+    }).then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/not in the presentation; no change was sent/);
+    expect((error as Error).message).not.toMatch(/may have moved/);
+    expect(mockPresentations.batchUpdate).not.toHaveBeenCalled();
+  });
+
   it("moveSlide throws when the readback shows the slide did not move", async () => {
     mockPresentations.batchUpdate.mockResolvedValue({ data: { replies: [{}] } });
     mockPresentations.get

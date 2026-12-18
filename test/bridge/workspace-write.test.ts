@@ -546,6 +546,16 @@ describe("Workspace write adapters", () => {
     expect(
       slidesDuplicateSlide.mapResult?.({ replies: [{ duplicateObject: { objectId: "sl2" } }] }, {}),
     ).toEqual({ objectId: "sl2" });
+    await expect(
+      slidesMoveSlide.beforeWrite?.(
+        { presentationId: "p1", slideObjectId: "missing" },
+        {
+          callTool: async () => ({
+            content: { slides: [{ objectId: "s1" }] },
+          }),
+        },
+      ),
+    ).rejects.toThrow(/not in the presentation; no change was sent/);
     const moveCalls: string[] = [];
     expect(
       await slidesMoveSlide.mapResult?.(

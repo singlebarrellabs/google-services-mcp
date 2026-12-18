@@ -45,10 +45,10 @@ import {
   insertTableRequest,
   insertTextRequest,
   namedRangeFromReplies,
+  preMoveSlideIndex,
   renameSheetRequest,
   replaceAllTextFromReplies,
   replaceAllTextRequest,
-  slideIndexFromPresentation,
   textboxRequests,
   unconfirmedSlideMove,
   updateSlidesPositionRequest,
@@ -560,7 +560,7 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
       const deck = await context.callTool("read_presentation", {
         presentationId: requiredString(args, "presentationId"),
       });
-      return slideIndexFromPresentation(deck, slideObjectId);
+      return preMoveSlideIndex(deck, slideObjectId);
     },
     mapResult: async (_raw, args, context, prepared) => {
       const slideObjectId = requiredString(args, "slideObjectId");

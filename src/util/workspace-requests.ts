@@ -278,13 +278,7 @@ export function duplicateSlideObjectIdFromReplies(replies: unknown[] | null | un
   return requireObjectId(reply.duplicateObject?.objectId, "duplicateSlide");
 }
 
-/**
- * Index of a slide in a presentation read. Slides batchUpdate returns an empty
- * reply for updateSlidesPosition, so both backends confirm the move by reading
- * the deck before and after the write. Accepts the bare REST Presentation and
- * the MCP `content` envelope.
- */
-export function slideIndexFromPresentation(raw: unknown, slideObjectId: string): number {
+function findSlideIndex(raw: unknown, slideObjectId: string): number {
   const record =
     raw !== null && typeof raw === "object" && !Array.isArray(raw)
       ? (raw as Record<string, unknown>)
@@ -295,12 +289,37 @@ export function slideIndexFromPresentation(raw: unknown, slideObjectId: string):
       ? (resource as Record<string, unknown>)
       : {};
   const slides = Array.isArray(resourceRecord.slides) ? resourceRecord.slides : [];
-  const index = slides.findIndex(
+  return slides.findIndex(
     (slide) =>
       slide !== null &&
       typeof slide === "object" &&
       (slide as Record<string, unknown>).objectId === slideObjectId,
   );
+}
+
+/**
+ * Index of a slide in a pre-move presentation read. Throws before any write is
+ * sent when the slide is absent, so the message does not imply a move happened.
+ * Accepts the bare REST Presentation and the MCP `content` envelope.
+ */
+export function preMoveSlideIndex(raw: unknown, slideObjectId: string): number {
+  const index = findSlideIndex(raw, slideObjectId);
+  if (index === -1) {
+    throw new Error(
+      `moveSlide: slide ${slideObjectId} is not in the presentation; no change was sent.`,
+    );
+  }
+  return index;
+}
+
+/**
+ * Index of a slide in a post-move presentation read. Slides batchUpdate returns
+ * an empty reply for updateSlidesPosition, so both backends confirm the move by
+ * reading the deck before and after the write. Accepts the bare REST
+ * Presentation and the MCP `content` envelope.
+ */
+export function slideIndexFromPresentation(raw: unknown, slideObjectId: string): number {
+  const index = findSlideIndex(raw, slideObjectId);
   if (index === -1) {
     throw new Error(
       "moveSlide: the presentation did not return the moved slide after the update, so the " +

@@ -1,5 +1,6 @@
 {
   "date": "2026-12-18",
+  "run": "final rerun on 2026-12-18 after review fixes",
   "method": "Each tool ran twice on separate throwaway objects: once through the REST server and once through the google-mcp server with --mcp-variant v1 and v1self (drive_share is v1 only). Effects were read back over REST and result objects compared key by key. Generated ids, generated numeric sheet ids, revision ids, the run tag and addresses are masked or treated as placeholders. docs_batch_update was rechecked alongside.",
   "variants": {
     "rest": [

@@ -10,10 +10,10 @@ import {
   deleteObjectRequest,
   duplicateObjectRequest,
   duplicateSlideObjectIdFromReplies,
+  preMoveSlideIndex,
   replaceAllTextFromReplies,
   replaceAllTextRequest,
   type SlideMoveResult,
-  slideIndexFromPresentation,
   textboxRequests,
   unconfirmedSlideMove,
   updateSlidesPositionRequest,
@@ -138,7 +138,7 @@ export async function moveSlide(
   // Read the deck before and after the write: the empty updateSlidesPosition
   // reply is confirmed against the expected post-move index.
   const before = await slides.presentations.get({ presentationId });
-  const preMoveIndex = slideIndexFromPresentation(before.data, slideObjectId);
+  const preMoveIndex = preMoveSlideIndex(before.data, slideObjectId);
   await slides.presentations.batchUpdate({
     presentationId,
     requestBody: { requests: [updateSlidesPositionRequest(slideObjectId, insertionIndex)] },
