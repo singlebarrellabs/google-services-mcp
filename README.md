@@ -71,10 +71,11 @@ What that means for this server:
   quotas for each API. Google's pricing page caps the eight generally available
   Google MCP servers it names (Gmail, Calendar, Drive, Docs, Sheets, Slides,
   Chat and Tasks) at 5,000 requests per day, per project, per product on
-  Standard; People is a generally available server, but the pricing page does
-  not name it in that cap. `search_threads` and `list_drafts` each count as 10
-  requests per call. REST calls use each API's own published quotas. Over 99%
-  of active developers sit inside these limits.
+  Standard; People is a generally available server in the
+  [MCP server tools reference][tools-ref], but the pricing page does not name
+  it in that cap. `search_threads` and `list_drafts` each count as 10 requests
+  per call. REST calls use each API's own published quotas. Over 99% of active
+  developers sit inside these limits.
 - **External agent use over REST is not the compliant path from 2027-02-01.**
   External AI agents or similar access tools must use a Google MCP or the
   Workspace CLI to obtain Workspace data; external agents calling REST APIs
@@ -106,12 +107,14 @@ What that means for this server:
   [docs/TOOLS.md](docs/TOOLS.md) for every tool's bridge status and parity
   notes.
 
-Sources: [usage tiers and quotas][tiers], [API and MCP pricing][pricing] and the
+Sources: [usage tiers and quotas][tiers], [API and MCP pricing][pricing],
+[MCP server tools reference][tools-ref] and the
 [Workspace AI Tools Addendum][addendum]. This section was last reviewed on
 2026-12-18; the next review is due in January 2027 before 2027-02-01.
 
 [tiers]: https://developers.google.com/workspace/guides/quota-usage-tiers
 [pricing]: https://developers.google.com/workspace/guides/quota-pricing
+[tools-ref]: https://developers.google.com/workspace/guides/mcp-server-tools
 [addendum]: https://workspace.google.com/terms/ai-tools/
 
 ## Install

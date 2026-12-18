@@ -4,9 +4,9 @@ Policy re-check of the Google Workspace Model Context Protocol (MCP) endpoints
 ahead of the 2027-02-01 enforcement date: live `tools/list` on all ten
 endpoints, diff against the 2026-11-27 spike and the bridge adapters, and a
 read of Google's current policy, pricing and release notes. Unauthenticated
-`tools/list` is public; no tokens or account data are used. REST means Google
-Workspace Representational State Transfer APIs, and API means application
-programming interface.
+`tools/list` is public; no tokens or account data are used. API means
+application programming interface, and REST means the HTTP APIs of Google
+Workspace, built on Representational State Transfer.
 
 Routing terms follow [docs/TOOLS.md](../TOOLS.md): a *bridged* tool is one of
 this package's local tools whose call an adapter forwards to Google's MCP
