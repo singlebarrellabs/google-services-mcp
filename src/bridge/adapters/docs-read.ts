@@ -9,8 +9,19 @@
 //
 // Both local tools are `documentId`, so mapArgs is a straight pass-through.
 // `google_docs_get` wants the structural JSON; `google_docs_read` wants plain
-// text, which is derived here from the document's `textRun` nodes.
+// text, which is derived from the same body the REST text helper reads.
+//
+// Value-level audit 2026-12-17: `read_doc` returns the document in tabs form
+// (`content.tabs[].documentTab`), while the REST `documents.get` result the
+// local tool returns carries the first tab's `body`, `documentStyle` and
+// `namedStyles` at the top level and no `tabs`. Lifting those three fields from
+// the first tab matches REST key for key and value for value on a single-tab
+// document and on a document with three tabs (REST also reports only the first
+// tab). Derived text matched REST, including table flattening. Both adapters
+// are `exact`; they stay held from `auto` because upstream can ask for form
+// elicitation on files the app cannot open directly.
 
+import { documentTextFromContent } from "../../services/docs.js";
 import type { BridgedToolAdapter } from "../adapter.js";
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -35,26 +46,30 @@ function documentContent(raw: unknown): unknown {
   return raw;
 }
 
-/** Collect every `textRun.content` in document order (paragraphs, tables, list items). */
-function collectTextRuns(node: unknown, out: string[]): void {
-  if (Array.isArray(node)) {
-    for (const item of node) collectTextRuns(item, out);
-    return;
-  }
-  const record = asRecord(node);
-  if (record === undefined) return;
-  for (const [key, value] of Object.entries(record)) {
-    if (key === "textRun") {
-      const run = asRecord(value);
-      if (typeof run?.content === "string") out.push(run.content);
-      continue;
-    }
-    collectTextRuns(value, out);
-  }
+/**
+ * Project the upstream tabs representation onto the REST document shape:
+ * the first tab's `body`, `documentStyle` and `namedStyles` sit at the top
+ * level and `tabs` is absent.
+ */
+function normalizeDocument(raw: unknown): unknown {
+  const content = documentContent(raw);
+  const record = asRecord(content);
+  if (record === undefined) return content;
+  const tabs = record.tabs;
+  if (!Array.isArray(tabs) || tabs.length === 0) return content;
+  const documentTab = asRecord(asRecord(tabs[0])?.documentTab);
+  if (documentTab === undefined) return content;
+  const { tabs: _tabs, ...rest } = record;
+  return compact({
+    ...rest,
+    body: documentTab.body,
+    documentStyle: documentTab.documentStyle,
+    namedStyles: documentTab.namedStyles,
+  });
 }
 
 function documentText(raw: unknown): string {
-  const content = documentContent(raw);
+  const content = normalizeDocument(raw);
   if (typeof content === "string") return content;
   const record = asRecord(content);
   if (record !== undefined) {
@@ -62,11 +77,11 @@ function documentText(raw: unknown): string {
       const value = record[key];
       if (typeof value === "string") return value;
     }
+    const body = asRecord(record.body);
+    if (body !== undefined) {
+      return documentTextFromContent(body.content as Parameters<typeof documentTextFromContent>[0]);
+    }
   }
-  const runs: string[] = [];
-  collectTextRuns(content, runs);
-  const text = runs.join("");
-  if (text.length > 0) return text;
   // Nothing recognizable: return the structure rather than claiming the read failed.
   return JSON.stringify(content, null, 2);
 }
@@ -77,20 +92,21 @@ export const DocsReadAdapters: BridgedToolAdapter[] = [
     domain: "docs",
     googleTool: "read_doc",
     readOnly: true,
-    parity: "partial",
+    parity: "exact",
+    // Upstream can ask for form elicitation on files the app cannot open
+    // directly; keep the tool on REST in auto so those files still work.
+    holdFromAuto: true,
     mapArgs: (args) => compact({ documentId: args.documentId }),
-    mapResult: (raw) => documentContent(raw),
+    mapResult: normalizeDocument,
   },
   {
     localName: "google_docs_read",
     domain: "docs",
-    // Mapping-table note: this is marked direct, but read_doc answers with the
-    // structural document, so plain text is derived from its textRun nodes
-    // instead of being returned by Google verbatim.
     googleTool: "read_doc",
     readOnly: true,
-    parity: "partial",
+    parity: "exact",
+    holdFromAuto: true,
     mapArgs: (args) => compact({ documentId: args.documentId }),
-    mapResult: (raw) => documentText(raw),
+    mapResult: documentText,
   },
 ];

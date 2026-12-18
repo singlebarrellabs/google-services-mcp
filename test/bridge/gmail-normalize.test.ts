@@ -63,15 +63,19 @@ describe("normalizeGmailThread", () => {
     expect(() => normalizeGmailThread({ id: "t1", messageList: [] })).toThrow(/messages/);
   });
 
-  it("normalizes every message and lifts the thread snippet", () => {
+  it("normalizes every message and takes the thread historyId from the last message", () => {
     const thread = normalizeGmailThread({
       id: "t1",
       messageCount: 2,
-      messages: [{ id: "m1", snippet: "first", sender: "a@example.com" }, { id: "m2" }],
+      messages: [
+        { id: "m1", snippet: "first", historyId: "101", sender: "a@example.com" },
+        { id: "m2", snippet: "last", historyId: "102" },
+      ],
     });
 
     expect(thread.id).toBe("t1");
-    expect(thread.snippet).toBe("first");
+    expect(thread.historyId).toBe("102");
+    expect(thread).not.toHaveProperty("snippet");
     expect(thread.messages).toHaveLength(2);
     expect((thread.messages as { id: string }[])[1]?.id).toBe("m2");
   });

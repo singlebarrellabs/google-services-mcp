@@ -6,9 +6,30 @@
 // `raw`, `htmlBody`) are dropped rather than leaked: a caller that needs them
 // is asking for something the REST tool never returned either.
 
-import { requiredArrayAt } from "./wire-shape.js";
+import { compact, recordFrom, requiredArrayAt } from "./wire-shape.js";
 
 type Args = Record<string, unknown>;
+
+/** Upstream label results use caps; the REST API returns the camelCase forms. */
+export function restLabelVisibility(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
+  const normalized = value.toUpperCase();
+  if (normalized === "SHOW") return "show";
+  if (normalized === "HIDE") return "hide";
+  if (normalized === "LABEL_SHOW") return "labelShow";
+  if (normalized === "LABEL_HIDE") return "labelHide";
+  if (normalized === "LABEL_SHOW_IF_UNREAD") return "labelShowIfUnread";
+  // Drop an unknown spelling rather than leaking the upstream casing into an
+  // exact result.
+  return undefined;
+}
+
+/** Upstream label types are caps (`SYSTEM`, `USER`); REST returns lowercase. */
+export function restLabelType(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
+  const normalized = value.toLowerCase();
+  return normalized === "system" || normalized === "user" ? normalized : value;
+}
 
 function isRecord(value: unknown): value is Args {
   return value !== null && typeof value === "object";
@@ -82,18 +103,45 @@ export function normalizeGmailMessage(raw: unknown): Record<string, unknown> {
   };
 }
 
-/** `get_thread` returns `{ id, messageCount, messages }`; the local tool returns thread + messages. */
+/**
+ * `get_thread` returns `{ id, messageCount, messages }`; the local tool returns
+ * the REST thread detail (`{ id, historyId, messages }`). Upstream has no
+ * thread-level historyId, but every message carries the current one, so the
+ * last message supplies it as Gmail's own thread detail does.
+ */
 export function normalizeGmailThread(raw: unknown): Record<string, unknown> {
   const thread = isRecord(raw) ? raw : {};
-  const messages = requiredArrayAt(raw, "messages", "get_thread").map((message) =>
-    normalizeGmailMessage(message),
-  );
-  const first = messages[0];
-  return {
+  const rawMessages = requiredArrayAt(raw, "messages", "get_thread");
+  const last = rawMessages.length > 0 ? recordFrom(rawMessages[rawMessages.length - 1]) : {};
+  return compact({
     id: str(thread.id) ?? "",
-    snippet: first?.snippet,
-    messages,
-  };
+    historyId: str(thread.historyId) ?? str(last.historyId),
+    messages: rawMessages.map((message) => normalizeGmailMessage(message)),
+  });
+}
+
+/** `search_threads` items carry full threads; project to the REST summary shape. */
+export function normalizeGmailThreadSummary(raw: unknown): Record<string, unknown> {
+  const thread = recordFrom(raw);
+  const messages = Array.isArray(thread.messages) ? thread.messages : [];
+  const last = messages.length > 0 ? recordFrom(messages[messages.length - 1]) : {};
+  return compact({
+    id: thread.id,
+    snippet: str(last.snippet),
+    historyId: str(last.historyId),
+  });
+}
+
+/** `list_drafts` items repeat the draft fields at the top level; project the summary. */
+export function normalizeGmailDraftSummary(raw: unknown): Record<string, unknown> {
+  const draft = recordFrom(raw);
+  const message = isRecord(draft.message) ? recordFrom(draft.message) : draft;
+  return compact({
+    id: draft.id,
+    messageId: message.messageId,
+    threadId: message.threadId,
+    snippet: str(message.snippet),
+  });
 }
 
 /** `get_draft` flattens the draft id and message id into the message object. */

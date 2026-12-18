@@ -66,8 +66,16 @@ describe("calendar read adapters", () => {
     const { mapArgs, mapResult } = adapterFor("google_calendar_list_calendars");
     expect(mapArgs({ pageToken: "p1", account: "work" })).toEqual({ pageToken: "p1" });
     expect(mapArgs({ account: "work" })).toEqual({});
-    expect(mapResult?.({ calendars: [{ id: "primary" }], nextPageToken: "n" }, {})).toEqual({
-      items: [{ id: "primary" }],
+    expect(
+      mapResult?.(
+        {
+          calendars: [{ id: "primary", summary: "Me", timeZone: "UTC" }],
+          nextPageToken: "n",
+        },
+        {},
+      ),
+    ).toEqual({
+      items: [{ id: "primary", summary: "Me" }],
       nextPageToken: "n",
     });
   });
@@ -79,6 +87,64 @@ describe("calendar read adapters", () => {
       calendarId: "c1",
     });
     expect(mapArgs({ eventId: "e1" })).toEqual({ eventId: "e1" });
+  });
+
+  it("maps upstream event fields to the REST summary shape", () => {
+    const { mapResult } = adapterFor("google_calendar_get_event");
+    expect(
+      mapResult?.(
+        {
+          id: "e1",
+          summary: "Standup",
+          start: { dateTime: "2026-12-20T17:00:00Z", timeZone: "America/Denver" },
+          end: { dateTime: "2026-12-20T18:00:00Z", timeZone: "America/Denver" },
+          htmlLink: "https://calendar.google.com/calendar/event?eid=abc",
+          availability: "AVAILABILITY_FREE",
+          overrideReminders: [{ method: "popup", minutes: 15 }],
+          colorId: "5",
+          created: "2026-12-17T00:00:00Z",
+          visibility: "default",
+        },
+        {},
+      ),
+    ).toEqual({
+      id: "e1",
+      summary: "Standup",
+      start: { dateTime: "2026-12-20T10:00:00-07:00", timeZone: "America/Denver" },
+      end: { dateTime: "2026-12-20T11:00:00-07:00", timeZone: "America/Denver" },
+      htmlLink: "https://www.google.com/calendar/event?eid=abc",
+      reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 15 }] },
+      transparency: "transparent",
+      colorId: "5",
+    });
+    expect(
+      mapResult?.(
+        {
+          id: "e2",
+          start: { date: "2026-12-20" },
+          end: { date: "2026-12-21" },
+          availability: "AVAILABILITY_BUSY",
+        },
+        {},
+      ),
+    ).toEqual({
+      id: "e2",
+      start: { date: "2026-12-20" },
+      end: { date: "2026-12-21" },
+    });
+    expect(
+      mapResult?.(
+        {
+          id: "e3",
+          start: { dateTime: "2026-12-20T10:00:00Z", timeZone: "UTC" },
+          useDefaultReminders: true,
+        },
+        {},
+      ),
+    ).toMatchObject({
+      start: { dateTime: "2026-12-20T10:00:00Z", timeZone: "UTC" },
+      reminders: { useDefault: true },
+    });
   });
 });
 
@@ -109,7 +175,13 @@ describe("calendar read end-to-end", () => {
           name: "get_event",
           inputSchema: { eventId: z.string(), calendarId: z.string().optional() },
           handler: () =>
-            jsonResult({ id: "e1", summary: "Standup", calendarId: "team@example.com" }),
+            jsonResult({
+              id: "e1",
+              summary: "Standup",
+              start: { dateTime: "2026-12-20T17:00:00Z", timeZone: "America/Denver" },
+              end: { dateTime: "2026-12-20T18:00:00Z", timeZone: "America/Denver" },
+              calendarId: "team@example.com",
+            }),
         },
       ],
     );
@@ -122,7 +194,8 @@ describe("calendar read end-to-end", () => {
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       id: "e1",
       summary: "Standup",
-      calendarId: "team@example.com",
+      start: { dateTime: "2026-12-20T10:00:00-07:00", timeZone: "America/Denver" },
+      end: { dateTime: "2026-12-20T11:00:00-07:00", timeZone: "America/Denver" },
     });
   });
 });

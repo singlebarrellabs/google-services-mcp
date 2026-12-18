@@ -864,6 +864,30 @@ non-native uploads and empty content replacements are refused; the error names
 `--mode rest` (record: `docs/research/write-audit-drive-2026-12-17.md`). The
 Docs and Slides batch tools remain partial.
 
+A reads audit ran on 2026-12-17 on both variants (record:
+`docs/research/read-audit-2026-12-17.md`). Docs get/read, Sheets read (ROWS and
+COLUMNS), Slides get/get-page and Drive export matched REST key for key and
+value for value and are now `exact`. They stay held from `auto` because
+upstream can ask for form elicitation on files the app cannot open directly, so
+the routed set is still 3 of 23 reads and 4 of 29 writes. Docs get/read lift the
+first tab's body, styles and named styles from the upstream tabs envelope,
+Sheets read transposes rows locally for COLUMNS, and Drive export strips the
+UTF-8 byte-order mark Google prepends to text/plain exports. Gmail thread and
+draft list items, thread and draft detail historyId, thread-list items and
+label casing now match REST; Gmail reads stay partial for multipart line
+endings, sender/date header formatting, the metadata shape, the missing
+YELLOW_STAR label, filter field differences, and the 50-per-page cap refusing
+maxResults above 50. Calendar get_event matched an override-reminder event
+after mapping UTC times to the stored offset, the link host and reminders; it
+still omits default reminders and carries upstream attendee fields, and
+list_calendars omits isPrimary and accessRole. Drive list requests the REST
+sort order and default page size 25, matches on a query apart from extra
+parents/trashed fields, and differs in item set without a query. Tasks list
+ids still differ (`~default` and a flagged legacy id), and the Contacts REST
+baseline returned an insufficient-scope error. Cleanup removed every throwaway
+file, draft, filter, calendar, and task list; 17 cleanup actions succeeded and
+no tagged Drive item remained.
+
 ### STORY-22: Opt-in routed mode behind a parity gate
 
 - **Tier:** Flagship / standard model

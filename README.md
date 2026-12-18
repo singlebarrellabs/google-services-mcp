@@ -299,39 +299,55 @@ result matches the REST one (same keys, or same keys plus extras; Google-native
 need a confirmation the client cannot render. An upstream failure still comes
 back as an error and is never retried on REST.
 
-Three of the 23 bridged reads meet that bar today: Drive get, download and
-permission listing. Of the twenty-nine bridged writes, twenty-five are partial
-until a value-level audit passes, so `auto` keeps them on REST; the audited
-`google_sheets_batch_update`, Gmail label create/update and
+Three of the 23 bridged reads meet that bar today and route: Drive get,
+download and permission listing. Six more reads passed the 2026-12-17
+value-level audit and are `exact` — Docs get and read, Sheets read, Slides get
+and get-page, and Drive export — but stay held from `auto` because Google can
+ask for form elicitation on files the app cannot open directly, and a client
+that cannot render the prompt would fail where REST succeeds (record:
+`docs/research/read-audit-2026-12-17.md`). Of the twenty-nine bridged writes,
+twenty-five are partial until a value-level audit passes, so `auto` keeps them
+on REST; the audited `google_sheets_batch_update`, Gmail label create/update and
 `google_drive_create_folder` tools route. The Drive writes were audited on
 2026-12-17: folder creation routes and the other four stay `partial` (record:
 `docs/research/write-audit-drive-2026-12-17.md`). The other twenty reads keep
-their REST handler in `auto` mode:
+their REST handler in `auto` mode: six are the audited `exact` reads held by
+the confirmation gate above, and fourteen are `partial`:
 
+- Gmail message, draft and thread detail reads (`google_gmail_get`,
+  `google_gmail_drafts_get`, `google_gmail_threads_get`): `FULL_CONTENT`
+  matches REST for HTML-only messages, but multipart text bodies differ in line
+  endings, sender and date lose header formatting, and upstream's metadata
+  format omits subject and snippet.
+- `google_gmail_threads_list`, `google_gmail_drafts_list`: items now project to
+  the REST summaries and matched on the audited account, but upstream caps a
+  page at 50 while the local tools accept up to 100, so a larger `maxResults`
+  is refused.
 - `google_gmail_labels_list`: upstream omits the legacy `YELLOW_STAR` system
-  label.
-- `google_drive_list`: Google's recent-files listing returns a different set
-  from the Drive query the local tool runs.
-- Gmail message, draft and thread reads (`google_gmail_get`,
-  `google_gmail_drafts_get`, `google_gmail_threads_get`,
-  `google_gmail_threads_list`): Google omits the attachment `size`, the thread
-  `historyId`, and thread snippets.
-- `google_gmail_drafts_list`: the upstream item shape is unmeasured, and the
-  page cap is 50 against the local 100.
-- `google_gmail_filters_list`: the upstream filter object does not carry the
-  local `action` shape.
-- `google_calendar_list_calendars`: no `isPrimary` or `accessRole`.
-- `google_calendar_get_event`: a different projection.
-- `google_contacts_search`: no `resourceName` or phones.
-- `google_tasks_list`, `google_tasks_list_lists`: Google's list ids and the
-  REST ids differ (`~default` against an opaque id), so a chained id would read
-  the wrong list.
-- `google_docs_get`, `google_sheets_get`, `google_sheets_read`,
-  `google_slides_get`, `google_slides_get_page`, `google_drive_export`: Google
-  asks for form elicitation on many files, and a client that cannot render the
-  prompt would fail where REST succeeds.
-- `google_docs_read`: text is assembled differently, without the local line
-  breaks.
+  label (44 against REST's 45).
+- `google_gmail_filters_list`: upstream omits `action.forward` and
+  `criteria.excludeChats`, reports `containWords` instead of `query`, and a
+  truncated page cannot be continued because the local tool has no page token.
+- `google_calendar_list_calendars`: upstream omits `isPrimary` and
+  `accessRole`.
+- `google_calendar_get_event`: matches an override-reminder event on both
+  variants, but upstream omits reminders for calendar-default events (REST
+  reports `{useDefault: true}`), attendee items carry upstream-only fields, and
+  an event with no time zone cannot be converted to its stored offset.
+- `google_contacts_search`: no `resourceName` or phones; the REST baseline also
+  returned an insufficient-scope error on the audited account, so the audit
+  records the upstream shape only.
+- `google_tasks_list`, `google_tasks_list_lists`: Google's list ids and
+  unrecognized task ids differ from REST (`~default` against an opaque id, with
+  a warning for a legacy task id), and `dueBefore`/`dueAfter` are refused
+  because `timeFilter` is a different window.
+- `google_sheets_get`: metadata matches REST without a range, but the local
+  `range` argument also returns cell values and upstream returns metadata only,
+  so a range is refused.
+- `google_drive_list`: the default page size is now 25 and the REST sort order
+  is requested; a query matches REST items, order and values apart from the
+  extra `parents` and `trashed` fields, but the no-query recent listing returns
+  a different item set from REST's Drive listing.
 
 On the strict `google-mcp` surface the bridge relays a confirmation request to
 the connected client and returns its answer. A client that does not advertise

@@ -39,8 +39,12 @@
 import type { BridgedToolAdapter } from "../adapter.js";
 import {
   normalizeGmailDraft,
+  normalizeGmailDraftSummary,
   normalizeGmailMessage,
   normalizeGmailThread,
+  normalizeGmailThreadSummary,
+  restLabelType,
+  restLabelVisibility,
 } from "./gmail-normalize.js";
 import { arrayAt, compact, recordFrom } from "./wire-shape.js";
 
@@ -95,10 +99,18 @@ function threadFormat(value: unknown): string {
   }
 }
 
-/** Reshape an upstream page onto the local `{ items, nextPageToken }` shape. */
-function listPage(raw: unknown, itemsKey: string, tool: string): Args {
+/**
+ * Reshape an upstream page onto the local `{ items, nextPageToken }` shape,
+ * mapping each item with the supplied normalizer.
+ */
+function listPage(
+  raw: unknown,
+  itemsKey: string,
+  tool: string,
+  mapItem: (item: unknown) => unknown,
+): Args {
   const source = recordFrom(raw);
-  const page: Args = { items: arrayAt(raw, itemsKey, tool) };
+  const page: Args = { items: arrayAt(raw, itemsKey, tool).map(mapItem) };
   if (typeof source.nextPageToken === "string") page.nextPageToken = source.nextPageToken;
   return page;
 }
@@ -106,9 +118,10 @@ function listPage(raw: unknown, itemsKey: string, tool: string): Args {
 /**
  * The local tool returns a bare array of `{id, name, type, ...}`; upstream
  * wraps it in `labels` and names the identifier `labelId` and the kind
- * `labelType`. Project back to the local names. The list itself is not
- * equivalent: upstream omits the legacy `YELLOW_STAR` system label, which is
- * why this adapter stays `partial`.
+ * `labelType`. Project back to the local names and REST casing. The list
+ * itself is not equivalent: upstream omits the legacy `YELLOW_STAR` system
+ * label (44 labels against REST's 45 on the audited account), which is why
+ * this adapter stays `partial`.
  */
 function labelList(raw: unknown): unknown {
   return arrayAt(raw, "labels", "list_labels").map((label) => {
@@ -116,9 +129,9 @@ function labelList(raw: unknown): unknown {
     return compact({
       id: record.labelId,
       name: record.name,
-      type: record.labelType,
-      messageListVisibility: record.messageListVisibility,
-      labelListVisibility: record.labelListVisibility,
+      type: restLabelType(record.labelType),
+      messageListVisibility: restLabelVisibility(record.messageListVisibility),
+      labelListVisibility: restLabelVisibility(record.labelListVisibility),
     });
   });
 }
@@ -129,8 +142,13 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "get_message",
     readOnly: true,
+    // Value-level audit 2026-12-17: FULL_CONTENT matches REST's body for
+    // HTML-only messages; multipart text parts differ in line endings and
+    // sender/date strings lose header formatting, so this stays partial.
     parity: "partial",
-    mapArgs: (args) => ({ messageId: args.id }),
+    // Ask for every body field: the upstream default is PLAIN_TEXT, which
+    // converts an HTML-only message to plain text while REST returns the HTML.
+    mapArgs: (args) => ({ messageId: args.id, messageFormat: "FULL_CONTENT" }),
     mapResult: normalizeGmailMessage,
   },
   {
@@ -138,15 +156,22 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "search_threads",
     readOnly: true,
+    // Value-level audit 2026-12-17: items project to the REST summary
+    // (snippet and historyId from the last message match for all 10 sampled
+    // threads), but upstream caps a page at 50 while the local tool accepts
+    // up to 100, so a larger request is refused and the adapter stays partial.
     parity: "partial",
     mapArgs: threadListArgs,
-    mapResult: (raw) => listPage(raw, "threads", "search_threads"),
+    mapResult: (raw) => listPage(raw, "threads", "search_threads", normalizeGmailThreadSummary),
   },
   {
     localName: "google_gmail_threads_get",
     domain: "gmail",
     googleTool: "get_thread",
     readOnly: true,
+    // Value-level audit 2026-12-17: historyId is taken from the last message
+    // and matches REST; sender/date formatting and upstream's METADATA_ONLY
+    // message shape still differ, so this stays partial.
     parity: "partial",
     mapArgs: (args) => ({ threadId: args.id, messageFormat: threadFormat(args.format) }),
     mapResult: normalizeGmailThread,
@@ -156,18 +181,22 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "list_drafts",
     readOnly: true,
-    // The upstream item shape was never measured with a non-empty mailbox.
+    // Value-level audit 2026-12-17: items are projected to the REST summary
+    // keys; the 50-per-page upstream cap still refuses a 51-100 maxResults, so
+    // this stays partial.
     parity: "partial",
     mapArgs: draftListArgs,
-    mapResult: (raw) => listPage(raw, "drafts", "list_drafts"),
+    mapResult: (raw) => listPage(raw, "drafts", "list_drafts", normalizeGmailDraftSummary),
   },
   {
     localName: "google_gmail_drafts_get",
     domain: "gmail",
     googleTool: "get_draft",
     readOnly: true,
+    // Value-level audit 2026-12-17: FULL_CONTENT matches REST's body for the
+    // HTML-only draft; sender/date formatting still differ, so it stays partial.
     parity: "partial",
-    mapArgs: (args) => ({ draftId: args.id }),
+    mapArgs: (args) => ({ draftId: args.id, messageFormat: "FULL_CONTENT" }),
     mapResult: normalizeGmailDraft,
   },
   {
@@ -175,6 +204,8 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "list_labels",
     readOnly: true,
+    // Value-level audit 2026-12-17: casing now matches REST; the list stays
+    // partial because upstream omits the legacy YELLOW_STAR system label.
     parity: "partial",
     mapArgs: () => ({}),
     mapResult: labelList,

@@ -65,9 +65,10 @@ describe("gmail read adapters", () => {
     expect(GmailReadAdapters.every((entry) => entry.readOnly)).toBe(true);
   });
 
-  it("maps gmail_get id to messageId", () => {
+  it("maps gmail_get id to messageId and asks for every body field", () => {
     expect(adapterFor("google_gmail_get").mapArgs({ id: "m1", account: "work" })).toEqual({
       messageId: "m1",
+      messageFormat: "FULL_CONTENT",
     });
   });
 
@@ -110,9 +111,10 @@ describe("gmail read adapters", () => {
     expect(adapterFor("google_gmail_threads_list").mapArgs({})).toEqual({ pageSize: 25 });
   });
 
-  it("maps drafts_get id to draftId", () => {
+  it("maps drafts_get id to draftId and asks for every body field", () => {
     expect(adapterFor("google_gmail_drafts_get").mapArgs({ id: "d1" })).toEqual({
       draftId: "d1",
+      messageFormat: "FULL_CONTENT",
     });
   });
 
@@ -147,6 +149,70 @@ describe("gmail read adapters", () => {
     expect(adapterFor("google_gmail_drafts_list").mapResult?.({ drafts: [] }, {})).toEqual({
       items: [],
     });
+  });
+
+  it("projects thread items from the last message and draft items to REST summaries", () => {
+    expect(
+      adapterFor("google_gmail_threads_list").mapResult?.(
+        {
+          threads: [
+            {
+              id: "t1",
+              messageCount: 2,
+              messages: [
+                { id: "m1", snippet: "first", historyId: "101" },
+                { id: "m2", snippet: "last", historyId: "102" },
+              ],
+              viewUrl: "https://mail.google.com/x",
+            },
+          ],
+        },
+        {},
+      ),
+    ).toEqual({ items: [{ id: "t1", snippet: "last", historyId: "102" }] });
+    expect(
+      adapterFor("google_gmail_drafts_list").mapResult?.(
+        {
+          drafts: [
+            {
+              id: "d1",
+              messageId: "m1",
+              threadId: "t1",
+              sender: "me@example.com",
+              viewUrl: "https://mail.google.com/x",
+            },
+          ],
+        },
+        {},
+      ),
+    ).toEqual({ items: [{ id: "d1", messageId: "m1", threadId: "t1" }] });
+  });
+
+  it("maps upstream label casing back to the REST spellings", () => {
+    expect(
+      adapterFor("google_gmail_labels_list").mapResult?.(
+        {
+          labels: [
+            {
+              labelId: "INBOX",
+              name: "INBOX",
+              labelType: "SYSTEM",
+              messageListVisibility: "HIDE",
+              labelListVisibility: "LABEL_SHOW",
+            },
+          ],
+        },
+        {},
+      ),
+    ).toEqual([
+      {
+        id: "INBOX",
+        name: "INBOX",
+        type: "system",
+        messageListVisibility: "hide",
+        labelListVisibility: "labelShow",
+      },
+    ]);
   });
 
   it("returns labels in the local field names, not the upstream ones", () => {
@@ -193,7 +259,7 @@ describe("gmail read end-to-end", () => {
     ]);
 
     expect(mock?.calls[0]?.name).toBe("get_message");
-    expect(mock?.calls[0]?.args).toEqual({ messageId: "m1" });
+    expect(mock?.calls[0]?.args).toEqual({ messageId: "m1", messageFormat: "FULL_CONTENT" });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       id: "m1",
       labelIds: [],
@@ -271,7 +337,7 @@ describe("gmail read end-to-end", () => {
     ]);
 
     expect(mock?.calls[0]?.name).toBe("get_draft");
-    expect(mock?.calls[0]?.args).toEqual({ draftId: "d1" });
+    expect(mock?.calls[0]?.args).toEqual({ draftId: "d1", messageFormat: "FULL_CONTENT" });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       draftId: "d1",
       id: "m1",

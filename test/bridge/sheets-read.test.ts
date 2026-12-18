@@ -94,23 +94,40 @@ describe("Sheets read adapters", () => {
     );
   });
 
-  it("refuses COLUMNS instead of silently returning rows", () => {
-    expect(() =>
+  it("transposes rows when COLUMNS is requested, dropping undefined tails", () => {
+    expect(
       adapter("google_sheets_read").mapArgs({
         spreadsheetId: "s1",
         range: "Sheet1!A1:B2",
         majorDimension: "COLUMNS",
         account: "acct",
       }),
-    ).toThrow(/majorDimension|COLUMNS/);
-    expect(
-      adapter("google_sheets_read").mapArgs({
-        spreadsheetId: "s1",
-        range: "Sheet1!A1:B2",
-        majorDimension: "ROWS",
-        account: "acct",
-      }),
     ).toEqual({ spreadsheetId: "s1", range: "Sheet1!A1:B2" });
+    expect(
+      adapter("google_sheets_read").mapResult?.(
+        {
+          values: [
+            ["a", "", "c"],
+            ["x", "y"],
+          ],
+        },
+        { majorDimension: "COLUMNS" },
+      ),
+    ).toEqual([["a", "x"], ["", "y"], ["c"]]);
+    expect(
+      adapter("google_sheets_read").mapResult?.(
+        {
+          values: [["h1", "h2", "h3"], ["a", "", "c"], ["x"]],
+        },
+        { majorDimension: "COLUMNS" },
+      ),
+    ).toEqual([["h1", "a", "x"], ["h2"], ["h3", "c"]]);
+    expect(
+      adapter("google_sheets_read").mapResult?.(
+        { values: [["a", "b"]] },
+        { majorDimension: "ROWS" },
+      ),
+    ).toEqual([["a", "b"]]);
   });
 
   it("returns rows from get_values", () => {
@@ -145,6 +162,23 @@ describe("Sheets read adapters", () => {
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
       ["a", "b"],
       ["c", "d"],
+    ]);
+  });
+
+  it("reads COLUMNS end to end by transposing the rows get_values returns", async () => {
+    const result = await call("google_sheets_read", {
+      spreadsheetId: "s1",
+      range: "Sheet1!A1:B2",
+      majorDimension: "COLUMNS",
+    });
+
+    expect(mock.calls.at(-1)).toMatchObject({
+      name: "get_values",
+      args: { spreadsheetId: "s1", range: "Sheet1!A1:B2" },
+    });
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
+      ["a", "c"],
+      ["b", "d"],
     ]);
   });
 

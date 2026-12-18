@@ -21,6 +21,18 @@
 // `parentId`; the local REST shape uses `name`, `size`, `webViewLink` and a
 // `parents` array. Output keys measured 2026-12-11: `list_recent_files` ->
 // `files`, `nextPageToken`; `get_file_permissions` -> `permissions`. mapResult translates so callers see one shape in both modes.
+//
+// Value-level audit 2026-12-17: `google_drive_export` matched REST's data,
+// binary flag and save bytes after stripping the UTF-8 byte-order mark Google
+// prepends to `download_file_content` text/plain exports (text/html, text/csv
+// and application/pdf matched unchanged), so it is `exact`; it stays held from
+// `auto` because upstream can ask for form elicitation on files the app cannot
+// open directly. `google_drive_list` stays `partial`: search_files with a query
+// matched item values and order once `orderBy: modifiedTime desc` is sent, but
+// list_recent_files returned a different item set from REST's Drive listing
+// (7 of the top 10 shared even with the same sort order), and the default
+// upstream page size is 10 where the local tool defaults to 25. The adapter
+// now sends pageSize 25 when omitted and the REST sort order.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -236,11 +248,34 @@ function decodeText(bytes: Buffer): string | null {
   return new TextDecoder("windows-1252").decode(body);
 }
 
-async function downloadResult(raw: unknown, args: Record<string, unknown>): Promise<unknown> {
+const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+
+/** Google prepends a UTF-8 byte-order mark to MCP text/plain exports; REST omits it. */
+function stripUtf8Bom(bytes: Buffer): Buffer {
+  return bytes.length >= 3 && bytes.subarray(0, 3).equals(UTF8_BOM) ? bytes.subarray(3) : bytes;
+}
+
+interface DownloadOptions {
+  /** Remove a leading UTF-8 byte-order mark from text payloads (exports). */
+  stripLeadingBomForText?: boolean;
+}
+
+async function downloadResult(
+  raw: unknown,
+  args: Record<string, unknown>,
+  options: DownloadOptions = {},
+): Promise<unknown> {
   // `download_file_content` base64-encodes every payload, including a text
   // export. Decode first; only the returned representation depends on the
   // MIME type, or on the bytes when a download has no MIME type.
   const payload = decodeDownload(raw);
+  if (
+    options.stripLeadingBomForText === true &&
+    typeof args.mimeType === "string" &&
+    isTextMimeType(args.mimeType)
+  ) {
+    payload.bytes = stripUtf8Bom(payload.bytes);
+  }
   if (typeof args.saveToPath === "string" && args.saveToPath.length > 0) {
     return saveTo(args.saveToPath, payload.bytes);
   }
@@ -285,8 +320,11 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     mapArgs: (args) =>
       compact({
         query: typeof args.query === "string" && args.query.length > 0 ? args.query : undefined,
-        pageSize: args.pageSize,
+        // Match the local default (25) instead of upstream's 10, and ask for
+        // the local tool's newest-first order.
+        pageSize: args.pageSize ?? 25,
         pageToken: args.pageToken,
+        orderBy: "modifiedTime desc",
       }),
     mapResult: (raw) => {
       const record = asRecord(raw) ?? {};
@@ -334,8 +372,11 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     // honored rather than dropped.
     googleTool: "download_file_content",
     readOnly: true,
-    parity: "partial",
+    parity: "exact",
+    // Upstream can ask for form elicitation on files the app cannot open
+    // directly; keep the tool on REST in auto so those files still work.
+    holdFromAuto: true,
     mapArgs: (args) => compact({ fileId: args.fileId, exportMimeType: args.mimeType }),
-    mapResult: downloadResult,
+    mapResult: (raw, args) => downloadResult(raw, args, { stripLeadingBomForText: true }),
   },
 ];

@@ -11,6 +11,13 @@
 //   update_presentation        write tool, not bridged in read-only mode
 //
 // The local page argument is `pageObjectId`; upstream calls it `pageId`.
+//
+// Value-level audit 2026-12-17: `read_presentation` and `read_slide_page`
+// matched the REST presentation and page key for key and value for value on a
+// two-slide deck with a created text box and text (REST and bridge each read
+// the same file). Both adapters are `exact`; they stay held from `auto`
+// because upstream can ask for form elicitation on files the app cannot open
+// directly.
 
 import type { BridgedToolAdapter } from "../adapter.js";
 
@@ -41,7 +48,10 @@ export const SlidesReadAdapters: BridgedToolAdapter[] = [
     domain: "slides",
     googleTool: "read_presentation",
     readOnly: true,
-    parity: "partial",
+    parity: "exact",
+    // Upstream can ask for form elicitation on files the app cannot open
+    // directly; keep the tool on REST in auto so those files still work.
+    holdFromAuto: true,
     mapArgs: (args) => compact({ presentationId: args.presentationId }),
     mapResult: (raw) => contentOf(raw),
   },
@@ -50,7 +60,8 @@ export const SlidesReadAdapters: BridgedToolAdapter[] = [
     domain: "slides",
     googleTool: "read_slide_page",
     readOnly: true,
-    parity: "partial",
+    parity: "exact",
+    holdFromAuto: true,
     mapArgs: (args) => compact({ presentationId: args.presentationId, pageId: args.pageObjectId }),
     mapResult: (raw) => contentOf(raw),
   },

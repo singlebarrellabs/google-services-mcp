@@ -1,0 +1,1519 @@
+{
+  "date": "2026-12-17",
+  "account": "personal",
+  "method": "Each read tool ran on throwaway or existing objects through the REST server and the strict google-mcp server on both variants (v1 and v1self), with masked results compared key by key and value for value. Contacts is v1 only. Test objects were deleted; cleanup results and the post-cleanup Drive query are recorded.",
+  "variants": {
+    "rest": "rest-mode server",
+    "v1": "google-mcp server --mcp-variant v1",
+    "v1self": "google-mcp server --mcp-variant v1self"
+  },
+  "v1selfMatchesV1": true,
+  "cases": {
+    "gmail_get": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 2,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "date",
+            "rest": "<str:31>",
+            "bridge": "<date:20>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "from",
+            "rest": "<str:34>",
+            "bridge": "<email>",
+            "commonPrefix": 0
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 2,
+        "diffTruncated": false
+      }
+    },
+    "gmail_threads_list": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 1,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "nextPageToken",
+            "rest": "<id:20>",
+            "bridge": "<id:20>",
+            "commonPrefix": 0
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 1,
+        "diffTruncated": false
+      }
+    },
+    "gmail_threads_list_cap": {
+      "v1": {
+        "comparison": "refused",
+        "refused": true,
+        "error": "Error: gmail bridge failed: Google's Gmail MCP returns at most 50 per page; maxResults 100 would be reduced silently. Pass 50 or less and page with pageToken."
+      },
+      "v1self": {
+        "comparison": "refused",
+        "refused": true,
+        "error": "Error: gmail bridge failed: Google's Gmail MCP returns at most 50 per page; maxResults 100 would be reduced silently. Pass 50 or less and page with pageToken."
+      }
+    },
+    "gmail_threads_get": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 2,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "messages[0].date",
+            "rest": "<str:31>",
+            "bridge": "<date:20>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "messages[0].from",
+            "rest": "<str:34>",
+            "bridge": "<email>",
+            "commonPrefix": 0
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 2,
+        "diffTruncated": false
+      }
+    },
+    "gmail_threads_get_metadata": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 4,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "messages[0].date",
+            "rest": "<str:31>",
+            "bridge": "<date:20>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "messages[0].from",
+            "rest": "<str:34>",
+            "bridge": "<email>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "messages[0].snippet",
+            "rest": "<str:197>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "messages[0].subject",
+            "rest": "<str:49>",
+            "bridge": "<absent>"
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 4,
+        "diffTruncated": false
+      }
+    },
+    "gmail_drafts_list": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "gmail_drafts_list_cap": {
+      "v1": {
+        "comparison": "refused",
+        "refused": true,
+        "error": "Error: gmail bridge failed: Google's Gmail MCP returns at most 50 per page; maxResults 100 would be reduced silently. Pass 50 or less and page with pageToken."
+      },
+      "v1self": {
+        "comparison": "refused",
+        "refused": true,
+        "error": "Error: gmail bridge failed: Google's Gmail MCP returns at most 50 per page; maxResults 100 would be reduced silently. Pass 50 or less and page with pageToken."
+      }
+    },
+    "gmail_drafts_get": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 2,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "date",
+            "rest": "<str:31>",
+            "bridge": "<date:20>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "from",
+            "rest": "<str:34>",
+            "bridge": "<email>",
+            "commonPrefix": 0
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 2,
+        "diffTruncated": false
+      }
+    },
+    "gmail_labels_list": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 50,
+        "diffTruncated": true,
+        "diff": [
+          {
+            "path": "",
+            "rest": "<array:45>",
+            "bridge": "<array:44>",
+            "note": "length"
+          },
+          {
+            "path": "[12].id",
+            "rest": "<token:11>",
+            "bridge": "<token:7>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[12].labelListVisibility",
+            "rest": "<absent>",
+            "bridge": "\"labelShow\""
+          },
+          {
+            "path": "[12].messageListVisibility",
+            "rest": "<absent>",
+            "bridge": "\"hide\""
+          },
+          {
+            "path": "[12].name",
+            "rest": "<token:11>",
+            "bridge": "<token:7>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[13].id",
+            "rest": "<token:7>",
+            "bridge": "<token:6>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[13].labelListVisibility",
+            "rest": "\"labelShow\"",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[13].messageListVisibility",
+            "rest": "\"hide\"",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[13].name",
+            "rest": "<token:7>",
+            "bridge": "<token:6>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[14].id",
+            "rest": "<token:6>",
+            "bridge": "<token:8>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[14].labelListVisibility",
+            "rest": "<absent>",
+            "bridge": "\"labelShow\""
+          },
+          {
+            "path": "[14].messageListVisibility",
+            "rest": "<absent>",
+            "bridge": "\"show\""
+          },
+          {
+            "path": "[14].name",
+            "rest": "<token:6>",
+            "bridge": "<token:6>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[14].type",
+            "rest": "\"system\"",
+            "bridge": "\"user\"",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[15].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[15].name",
+            "rest": "<token:6>",
+            "bridge": "<token:5>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[16].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[16].name",
+            "rest": "<token:5>",
+            "bridge": "<token:5>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[17].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[17].name",
+            "rest": "<token:5>",
+            "bridge": "<token:6>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[18].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[18].name",
+            "rest": "<token:6>",
+            "bridge": "<token:6>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[19].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[19].name",
+            "rest": "<token:6>",
+            "bridge": "<str:16>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[20].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[20].labelListVisibility",
+            "rest": "\"labelShow\"",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[20].messageListVisibility",
+            "rest": "\"show\"",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[20].name",
+            "rest": "<str:16>",
+            "bridge": "<token:4>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[21].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[21].name",
+            "rest": "<token:4>",
+            "bridge": "<str:8>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[22].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[22].labelListVisibility",
+            "rest": "<absent>",
+            "bridge": "\"labelShow\""
+          },
+          {
+            "path": "[22].messageListVisibility",
+            "rest": "<absent>",
+            "bridge": "\"show\""
+          },
+          {
+            "path": "[22].name",
+            "rest": "<str:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[23].id",
+            "rest": "<token:8>",
+            "bridge": "<token:7>",
+            "commonPrefix": 6
+          },
+          {
+            "path": "[23].name",
+            "rest": "<token:8>",
+            "bridge": "<token:3>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[24].id",
+            "rest": "<token:7>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[24].labelListVisibility",
+            "rest": "\"labelShow\"",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[24].messageListVisibility",
+            "rest": "\"show\"",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[24].name",
+            "rest": "<token:3>",
+            "bridge": "<token:7>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[25].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[25].name",
+            "rest": "<token:7>",
+            "bridge": "<token:6>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[26].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[26].name",
+            "rest": "<token:6>",
+            "bridge": "<str:18>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[27].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[27].name",
+            "rest": "<str:18>",
+            "bridge": "<token:3>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[28].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[28].name",
+            "rest": "<token:3>",
+            "bridge": "<token:5>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "[29].id",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 7
+          },
+          {
+            "path": "[29].name",
+            "rest": "<token:5>",
+            "bridge": "<token:6>",
+            "commonPrefix": 0
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 50,
+        "diffTruncated": true
+      }
+    },
+    "gmail_filters_list": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 10,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "[0].action.forward",
+            "rest": "<email>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[1].action.forward",
+            "rest": "<email>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[2].action.forward",
+            "rest": "<email>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[3].action.forward",
+            "rest": "<email>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[4].action.forward",
+            "rest": "<email>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[5].criteria.containWords",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "[5].criteria.query",
+            "rest": "<str:62>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[6].criteria.excludeChats",
+            "rest": "true",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "[8].criteria.containWords",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "[8].criteria.query",
+            "rest": "<id:24>",
+            "bridge": "<absent>"
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 10,
+        "diffTruncated": false
+      }
+    },
+    "calendar_list_calendars": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 4,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "items[0].accessRole",
+            "rest": "<token:5>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "items[0].isPrimary",
+            "rest": "true",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "items[1].accessRole",
+            "rest": "<token:5>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "items[1].isPrimary",
+            "rest": "false",
+            "bridge": "<absent>"
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 4,
+        "diffTruncated": false
+      }
+    },
+    "calendar_get_event_override": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "calendar_get_event_default": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 1,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "reminders",
+            "rest": "<object:useDefault>",
+            "bridge": "<absent>"
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 1,
+        "diffTruncated": false
+      }
+    },
+    "calendar_get_event_allday": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 1,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "reminders",
+            "rest": "<object:useDefault>",
+            "bridge": "<absent>"
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 1,
+        "diffTruncated": false
+      }
+    },
+    "contacts_search": {
+      "v1": {
+        "comparison": "error",
+        "restError": true,
+        "bridgeError": false,
+        "restMessage": "Error: Request had insufficient authentication scopes."
+      }
+    },
+    "tasks_list_lists": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 1,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "items[0].id",
+            "rest": "<id:32>",
+            "bridge": "<str:8>",
+            "commonPrefix": 0
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 1,
+        "diffTruncated": false
+      }
+    },
+    "tasks_list_default": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 3,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "items[2].id",
+            "rest": "<id:32>",
+            "bridge": "<token:24>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[2].warning",
+            "rest": "<absent>",
+            "bridge": "<str:132>"
+          },
+          {
+            "path": "warning",
+            "rest": "<absent>",
+            "bridge": "<str:132>"
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 3,
+        "diffTruncated": false
+      }
+    },
+    "tasks_list_named": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "docs_get_single_tab": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "docs_read_single_tab": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "docs_get_multi_tab": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "docs_read_multi_tab": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "sheets_get": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "sheets_get_range_refusal": {
+      "v1": {
+        "comparison": "refused",
+        "refused": true,
+        "error": "Error: sheets bridge failed: Google's get_spreadsheet returns sheet metadata, not cell values; a range would be ignored. Use google_sheets_read for values, or --mode rest for both in one call."
+      },
+      "v1self": {
+        "comparison": "refused",
+        "refused": true,
+        "error": "Error: sheets bridge failed: Google's get_spreadsheet returns sheet metadata, not cell values; a range would be ignored. Use google_sheets_read for values, or --mode rest for both in one call."
+      }
+    },
+    "sheets_read_rows": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "sheets_read_columns": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "slides_get": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "slides_get_page": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "drive_list_query": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 2,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "items[0].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[0].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 2,
+        "diffTruncated": false
+      }
+    },
+    "drive_list_recent": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 34,
+        "diffTruncated": false,
+        "diff": [
+          {
+            "path": "items[0].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[0].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[1].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[1].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[2].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[2].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[3].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[3].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[4].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[4].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[5].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[5].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[6].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[6].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[7].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[7].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[8].createdTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 3
+          },
+          {
+            "path": "items[8].id",
+            "rest": "<id:33>",
+            "bridge": "<id:44>",
+            "commonPrefix": 1
+          },
+          {
+            "path": "items[8].mimeType",
+            "rest": "<token:17>",
+            "bridge": "<str:36>",
+            "commonPrefix": 12
+          },
+          {
+            "path": "items[8].modifiedTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 3
+          },
+          {
+            "path": "items[8].name",
+            "rest": "<id:56>",
+            "bridge": "<str:24>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[8].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[8].size",
+            "rest": "<token:8>",
+            "bridge": "<token:4>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[8].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[8].webViewLink",
+            "rest": "<id:83>",
+            "bridge": "<id:97>",
+            "commonPrefix": 9
+          },
+          {
+            "path": "items[9].createdTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 3
+          },
+          {
+            "path": "items[9].id",
+            "rest": "<id:33>",
+            "bridge": "<id:33>",
+            "commonPrefix": 1
+          },
+          {
+            "path": "items[9].mimeType",
+            "rest": "<token:17>",
+            "bridge": "<str:34>",
+            "commonPrefix": 12
+          },
+          {
+            "path": "items[9].modifiedTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 8
+          },
+          {
+            "path": "items[9].name",
+            "rest": "<id:56>",
+            "bridge": "<str:48>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[9].size",
+            "rest": "<token:8>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "items[9].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[9].webViewLink",
+            "rest": "<id:83>",
+            "bridge": "<id:72>",
+            "commonPrefix": 25
+          },
+          {
+            "path": "nextPageToken",
+            "rest": "<id:424>",
+            "bridge": "<id:316>",
+            "commonPrefix": 11
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 34,
+        "diffTruncated": false
+      }
+    },
+    "drive_list_default": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 50,
+        "diffTruncated": true,
+        "diff": [
+          {
+            "path": "items[0].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[0].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[1].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[1].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[2].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[2].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[3].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[3].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[4].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[4].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[5].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[5].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[6].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[6].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[7].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[7].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[8].createdTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 3
+          },
+          {
+            "path": "items[8].id",
+            "rest": "<id:33>",
+            "bridge": "<id:44>",
+            "commonPrefix": 1
+          },
+          {
+            "path": "items[8].mimeType",
+            "rest": "<token:17>",
+            "bridge": "<str:36>",
+            "commonPrefix": 12
+          },
+          {
+            "path": "items[8].modifiedTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 3
+          },
+          {
+            "path": "items[8].name",
+            "rest": "<id:56>",
+            "bridge": "<str:24>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[8].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[8].size",
+            "rest": "<token:8>",
+            "bridge": "<token:4>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[8].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[8].webViewLink",
+            "rest": "<id:83>",
+            "bridge": "<id:97>",
+            "commonPrefix": 9
+          },
+          {
+            "path": "items[9].createdTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 3
+          },
+          {
+            "path": "items[9].id",
+            "rest": "<id:33>",
+            "bridge": "<id:33>",
+            "commonPrefix": 1
+          },
+          {
+            "path": "items[9].mimeType",
+            "rest": "<token:17>",
+            "bridge": "<str:34>",
+            "commonPrefix": 12
+          },
+          {
+            "path": "items[9].modifiedTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 8
+          },
+          {
+            "path": "items[9].name",
+            "rest": "<id:56>",
+            "bridge": "<str:48>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[9].size",
+            "rest": "<token:8>",
+            "bridge": "<absent>"
+          },
+          {
+            "path": "items[9].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[9].webViewLink",
+            "rest": "<id:83>",
+            "bridge": "<id:72>",
+            "commonPrefix": 25
+          },
+          {
+            "path": "items[10].createdTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 6
+          },
+          {
+            "path": "items[10].id",
+            "rest": "<id:33>",
+            "bridge": "<id:33>",
+            "commonPrefix": 1
+          },
+          {
+            "path": "items[10].mimeType",
+            "rest": "<token:17>",
+            "bridge": "<token:10>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[10].modifiedTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 6
+          },
+          {
+            "path": "items[10].name",
+            "rest": "<id:56>",
+            "bridge": "<str:32>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[10].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[10].size",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[10].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          },
+          {
+            "path": "items[10].webViewLink",
+            "rest": "<id:83>",
+            "bridge": "<id:83>",
+            "commonPrefix": 33
+          },
+          {
+            "path": "items[11].createdTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 6
+          },
+          {
+            "path": "items[11].id",
+            "rest": "<id:33>",
+            "bridge": "<id:33>",
+            "commonPrefix": 1
+          },
+          {
+            "path": "items[11].mimeType",
+            "rest": "<token:17>",
+            "bridge": "<token:10>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[11].modifiedTime",
+            "rest": "<date:24>",
+            "bridge": "<date:24>",
+            "commonPrefix": 6
+          },
+          {
+            "path": "items[11].name",
+            "rest": "<id:56>",
+            "bridge": "<token:18>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[11].parents",
+            "rest": "<absent>",
+            "bridge": "<array:1>"
+          },
+          {
+            "path": "items[11].size",
+            "rest": "<token:8>",
+            "bridge": "<token:8>",
+            "commonPrefix": 0
+          },
+          {
+            "path": "items[11].trashed",
+            "rest": "<absent>",
+            "bridge": "false"
+          }
+        ]
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": false,
+        "diffCount": 50,
+        "diffTruncated": true
+      }
+    },
+    "drive_export_text_plain": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "drive_export_text_html": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "drive_export_pdf": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "drive_export_text_csv": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    },
+    "drive_export_save": {
+      "v1": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0,
+        "diff": []
+      },
+      "v1self": {
+        "comparison": "compared",
+        "resultEqual": true,
+        "diffCount": 0
+      }
+    }
+  },
+  "refusals": [
+    {
+      "tool": "google_gmail_threads_list",
+      "args": {
+        "maxResults": 100
+      },
+      "variant": "v1",
+      "restError": false,
+      "refused": true,
+      "error": "Error: gmail bridge failed: Google's Gmail MCP returns at most 50 per page; maxResults 100 would be reduced silently. Pass 50 or less and page with pageToken."
+    },
+    {
+      "tool": "google_gmail_threads_list",
+      "args": {
+        "maxResults": 100
+      },
+      "variant": "v1self",
+      "restError": false,
+      "refused": true,
+      "error": "Error: gmail bridge failed: Google's Gmail MCP returns at most 50 per page; maxResults 100 would be reduced silently. Pass 50 or less and page with pageToken."
+    },
+    {
+      "tool": "google_gmail_drafts_list",
+      "args": {
+        "maxResults": 100
+      },
+      "variant": "v1",
+      "restError": false,
+      "refused": true,
+      "error": "Error: gmail bridge failed: Google's Gmail MCP returns at most 50 per page; maxResults 100 would be reduced silently. Pass 50 or less and page with pageToken."
+    },
+    {
+      "tool": "google_gmail_drafts_list",
+      "args": {
+        "maxResults": 100
+      },
+      "variant": "v1self",
+      "restError": false,
+      "refused": true,
+      "error": "Error: gmail bridge failed: Google's Gmail MCP returns at most 50 per page; maxResults 100 would be reduced silently. Pass 50 or less and page with pageToken."
+    },
+    {
+      "tool": "google_sheets_get",
+      "args": {
+        "spreadsheetId": "<id:44>",
+        "range": "Sheet1!A1:C3"
+      },
+      "variant": "v1",
+      "restError": false,
+      "refused": true,
+      "error": "Error: sheets bridge failed: Google's get_spreadsheet returns sheet metadata, not cell values; a range would be ignored. Use google_sheets_read for values, or --mode rest for both in one call."
+    },
+    {
+      "tool": "google_sheets_get",
+      "args": {
+        "spreadsheetId": "<id:44>",
+        "range": "Sheet1!A1:C3"
+      },
+      "variant": "v1self",
+      "restError": false,
+      "refused": true,
+      "error": "Error: sheets bridge failed: Google's get_spreadsheet returns sheet metadata, not cell values; a range would be ignored. Use google_sheets_read for values, or --mode rest for both in one call."
+    }
+  ],
+  "prompts": [],
+  "leftovers": {
+    "cleanupActions": 17,
+    "cleanupFailed": 0,
+    "cleanupFailures": [],
+    "driveTagItemsAfterCleanup": 0,
+    "gmailDraftGone": true,
+    "gmailFilterGone": true,
+    "disposableCalendarGone": true,
+    "calendarEventGoneOrCancelled": true,
+    "defaultListTaggedTasksLeft": 0,
+    "namedTaskListGone": true
+  }
+}

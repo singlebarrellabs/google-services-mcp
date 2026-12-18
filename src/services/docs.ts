@@ -73,6 +73,15 @@ function collectText(elements: docs_v1.Schema$StructuralElement[], lines: string
   }
 }
 
+/** Extract plain text from structural elements, flattening tables one row per line. */
+export function documentTextFromContent(
+  content: docs_v1.Schema$StructuralElement[] | undefined,
+): string {
+  const lines: string[] = [];
+  collectText(content ?? [], lines);
+  return lines.join("\n") + (lines.length ? "\n" : "");
+}
+
 /** Extract plain text from the body's paragraphs and tables (text runs only). */
 export async function getDocumentText(
   client: Auth.OAuth2Client,
@@ -80,9 +89,7 @@ export async function getDocumentText(
 ): Promise<string> {
   const docs = google.docs({ version: "v1", auth: client });
   const doc = await docs.documents.get({ documentId });
-  const lines: string[] = [];
-  collectText(doc.data.body?.content ?? [], lines);
-  return lines.join("\n") + (lines.length ? "\n" : "");
+  return documentTextFromContent(doc.data.body?.content);
 }
 
 export async function createDocument(

@@ -44,6 +44,7 @@
 
 import { plainTextToHtml, splitAddressList } from "../../services/gmail.js";
 import type { BridgedToolAdapter } from "../adapter.js";
+import { restLabelVisibility } from "./gmail-normalize.js";
 import { compact, recordFrom } from "./wire-shape.js";
 
 function optionalString(args: Record<string, unknown>, key: string): string | undefined {
@@ -136,20 +137,6 @@ function messageSummary(raw: unknown, args: Record<string, unknown>): Record<str
     id: message.id ?? message.messageId ?? args.id,
     labelIds: message.labelIds,
   });
-}
-
-/** Upstream label results use caps; the REST tool returns the camelCase forms. */
-function restLabelVisibility(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length === 0) return undefined;
-  const normalized = value.toUpperCase();
-  if (normalized === "SHOW") return "show";
-  if (normalized === "HIDE") return "hide";
-  if (normalized === "LABEL_SHOW") return "labelShow";
-  if (normalized === "LABEL_HIDE") return "labelHide";
-  if (normalized === "LABEL_SHOW_IF_UNREAD") return "labelShowIfUnread";
-  // Drop an unknown spelling rather than leaking the upstream casing into an
-  // exact result.
-  return undefined;
 }
 
 function labelSummary(raw: unknown): Record<string, unknown> {

@@ -83,9 +83,67 @@ describe("Docs read adapters", () => {
     expect(adapter("google_docs_get").mapResult?.(DOCUMENT, {})).toEqual(DOCUMENT);
   });
 
-  it("derives plain text from textRun nodes for docs_read", () => {
+  it("derives plain text from the body the same way the REST helper does", () => {
     expect(adapter("google_docs_read").mapResult?.({ content: DOCUMENT }, {})).toBe(
-      "Line one\nLine two\n",
+      "Line one\n\nLine two\n\n",
+    );
+  });
+
+  it("lifts the first tab's documentTab fields onto the REST document shape", () => {
+    const tabbed = {
+      documentId: "d1",
+      title: "Plan",
+      tabs: [
+        {
+          tabProperties: { tabId: "t1" },
+          documentTab: {
+            body: DOCUMENT.body,
+            documentStyle: { pageSize: { width: { magnitude: 612, unit: "PT" } } },
+            namedStyles: { styles: [] },
+          },
+        },
+        { tabProperties: { tabId: "t2" }, documentTab: { body: { content: [] } } },
+      ],
+    };
+    expect(adapter("google_docs_get").mapResult?.({ content: tabbed }, {})).toEqual({
+      documentId: "d1",
+      title: "Plan",
+      body: DOCUMENT.body,
+      documentStyle: { pageSize: { width: { magnitude: 612, unit: "PT" } } },
+      namedStyles: { styles: [] },
+    });
+    expect(adapter("google_docs_read").mapResult?.({ content: tabbed }, {})).toBe(
+      "Line one\n\nLine two\n\n",
+    );
+  });
+
+  it("flattens table rows like the REST text helper", () => {
+    const withTable = {
+      body: {
+        content: [
+          {
+            table: {
+              tableRows: [
+                {
+                  tableCells: [
+                    { content: [{ paragraph: { elements: [{ textRun: { content: "A1\n" } }] } }] },
+                    { content: [{ paragraph: { elements: [{ textRun: { content: "B1\n" } }] } }] },
+                  ],
+                },
+                {
+                  tableCells: [
+                    { content: [{ paragraph: { elements: [{ textRun: { content: "A2\n" } }] } }] },
+                    { content: [{ paragraph: { elements: [{ textRun: { content: "B2\n" } }] } }] },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    expect(adapter("google_docs_read").mapResult?.({ content: withTable }, {})).toBe(
+      "A1\tB1\nA2\tB2\n",
     );
   });
 
@@ -102,7 +160,7 @@ describe("Docs read adapters", () => {
       name: "read_doc",
       args: { documentId: "d1" },
     });
-    expect(JSON.parse(result.content[0]?.text ?? "")).toBe("Line one\nLine two\n");
+    expect(JSON.parse(result.content[0]?.text ?? "")).toBe("Line one\n\nLine two\n\n");
   });
 
   it("gets the structural document end to end", async () => {
