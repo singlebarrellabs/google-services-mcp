@@ -1,6 +1,7 @@
 # google-services-mcp
 
-_Vendor policy reviewed 2026-11-27. See
+_Vendor policy reviewed 2026-12-18; next review January 2027 before
+2027-02-01. See
 [Google Workspace API changes](#google-workspace-api-changes-20262027)._
 
 MCP (Model Context Protocol) server that gives AI agents direct access to your
@@ -61,41 +62,51 @@ project, so these changes apply to your project, not to the maintainer.
 | Date | Change |
 | --- | --- |
 | 2026-11-24 | Standard and Scaled tiers live for Gmail, Drive and Calendar |
-| 2027-02-01 | AI agents must use a Google MCP, not Workspace REST APIs |
+| 2027-02-01 | External AI agents must use MCP or Workspace CLI; REST stays on Standard quotas |
 | 2027-04-01 | Scaled tier billing starts; REST agent calls stay capped |
 
 What that means for this server:
 
 - **Tiers apply to your project.** Standard is free and enforces the published
-  quotas for each API. Google's MCP servers are capped at 5,000 requests per
-  day, per project, per product on Standard. REST calls use each API's own
-  published quotas. Over 99% of active developers sit inside these limits.
-- **Agent use over REST is not the compliant path from 2027-02-01.** An AI
-  agent obtaining Workspace data is expected to go through a Google MCP. `--mode
-  google-mcp` is that path: 22 read tools forwarded to Google's endpoints on
-  the default variant, plus the 5 local account tools. Direct REST calls are limited to Standard tier
-  regardless of the tier you choose, so Scaled does not buy headroom for
-  `--mode rest`.
+  quotas for each API. The listed generally available Google MCP servers are
+  capped at 5,000 requests per day, per project, per product on Standard;
+  `search_threads` and `list_drafts` each count as 10 requests per call. REST
+  calls use each API's own published quotas. Over 99% of active developers sit
+  inside these limits.
+- **External agent use over REST is not the compliant path from 2027-02-01.**
+  External AI agents or similar access tools must use a Google MCP or the
+  Workspace CLI to obtain Workspace data; external agents calling REST APIs
+  directly are limited to Standard Tier quotas regardless of the tier chosen.
+  Internal agentic use cases may choose REST, MCP or the CLI, and the Standard
+  Tier internal-use exception allows higher quotas without Scaled Tier.
+  `--mode google-mcp` is the Google MCP path: 66 bridged tools on the default
+  `v1self` variant plus the 5 local account tools (71 total). `--mode auto`
+  keeps all 134 tools registered and routes audited tools to Google MCP.
 - **Gmail send is covered on Google's side.** The live `gmailmcp` endpoint
   exposes `send_message`, `reply`, `forward`, `update_draft`, labels and
   filters. Gmail attachments are the exception: Google exposes no attachment
   tool.
-- **Coverage, enumerated with `tools/list` on 2026-11-27:** Gmail 30, Drive 15,
-  Calendar 9, Chat 9, Sheets 9, Tasks 9, Slides 4, People 3, Docs 2, Universal
-  Search 1 — 91 tools, 39 read-only. Sheets, Docs and Slides edits go through a
-  `batchUpdate` passthrough, so one tool covers many operations.
-- **What has no Google MCP equivalent:** Gmail attachments, send-as, vacation,
-  filter delete and update, label delete; Drive share, permission delete,
-  export, untrash and permanent delete; Calendar create, update and delete
-  calendar; Contacts create, update and delete; creating a document,
-  spreadsheet or presentation; Forms; and YouTube. Those tools cannot be
-  replaced by pointing at Google's servers instead.
+- **Coverage, enumerated with `tools/list` on 2026-12-18:** Gmail 30, Drive 18,
+  Calendar 9, Chat 14, Sheets 9, Tasks 12, Slides 4, People 3, Docs 2, Universal
+  Search 1 — 102 tools on `/mcp/v1` (39 read-only) and 80 on `/mcp/v1self`.
+  Sheets, Docs and Slides edits go through a `batchUpdate` passthrough, so one
+  tool covers many operations. The full drift record is
+  `docs/research/google-mcp-recheck-2026-12-18.md`.
+- **What stays on REST:** Gmail permanent delete, attachments, send-as,
+  vacation, filter delete and label delete; Drive restore, permission delete,
+  permanent delete and multi-parent moves; Calendar create, update and delete
+  calendar, Meet link creation and event listing/free-busy; Contacts list, get,
+  create, update and delete; creating a document, spreadsheet or presentation;
+  Forms; and YouTube. Some have a Google tool that does less or differs; see
+  [docs/TOOLS.md](docs/TOOLS.md) for every routed and REST-served tool with its
+  parity reason.
 
-Sources: [usage tiers and quotas][tiers] and the
+Sources: [usage tiers and quotas][tiers], [API and MCP pricing][pricing] and the
 [Workspace AI Tools Addendum][addendum]. This section was last reviewed on
-2026-11-27.
+2026-12-18; the next review is due in January 2027 before 2027-02-01.
 
 [tiers]: https://developers.google.com/workspace/guides/quota-usage-tiers
+[pricing]: https://developers.google.com/workspace/guides/quota-pricing
 [addendum]: https://workspace.google.com/terms/ai-tools/
 
 ## Install
@@ -232,10 +243,11 @@ In opencode, pass the flag as arguments:
 
 ### Bridge mode (Google MCP, the 2027 path)
 
-From 2027-02-01 Google requires an AI agent to reach Workspace data through a
-Google MCP, not the Workspace REST APIs. `--mode google-mcp` does that: every
-tool call is forwarded to Google's own MCP endpoint over Streamable HTTP, using
-the same OAuth client and the same stored token.
+From 2027-02-01 Google requires an external AI agent to reach Workspace data
+through a Google MCP or the Workspace CLI, not the Workspace REST APIs.
+`--mode google-mcp` does that: every tool call is forwarded to Google's own
+MCP endpoint over Streamable HTTP, using the same OAuth client and the same
+stored token.
 
 ```bash
 npx -y google-services-mcp serve --mode google-mcp
@@ -245,8 +257,8 @@ What registers in this mode:
 
 | Variant | Tools | Contents |
 | --- | --- | --- |
-| `v1self` (default) | 51 | 22 forwarded read tools + 24 write tools + 5 local `account_*` tools |
-| `v1` | 57 | adds Contacts search, Tasks and Calendar delete, and the three Gmail send tools |
+| `v1self` (default) | 71 | 22 forwarded read tools + 44 write tools + 5 local `account_*` tools |
+| `v1` | 78 | adds Contacts search, Tasks/Calendar delete, three Gmail send tools, Drive share |
 
 `--mcp-variant v1self` leaves out the tools Google serves only on `v1`. A
 bridged call can ask for confirmation; approval-gated writes did, and the

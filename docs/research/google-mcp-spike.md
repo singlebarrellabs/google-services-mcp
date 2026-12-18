@@ -36,6 +36,11 @@ curl -s https://gmailmcp.googleapis.com/mcp/v1 \
 Every tool on `/mcp/v1` carries annotations: `readOnlyHint`, `destructiveHint`,
 `idempotentHint`, `title`. No tool is missing them.
 
+> Re-checked 2026-12-18: the live surface drifted after this measurement. See
+> `google-mcp-recheck-2026-12-18.md` for current counts (102 on `/mcp/v1`, 80
+> on `/mcp/v1self`), drift details, annotation gaps and official-doc
+> cross-checks.
+
 ### What `/mcp/v1self` drops
 
 Measured 2026-12-11, exactly the approval-gated tools known at that time. A
