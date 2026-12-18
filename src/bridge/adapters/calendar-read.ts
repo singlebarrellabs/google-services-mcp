@@ -81,8 +81,9 @@ function listCalendars(raw: unknown): Args {
 
 /**
  * UTC offset for an instant in an IANA zone, e.g. `-07:00`, or `Z` for a
- * zero offset. ICU builds differ on how they spell UTC (`GMT` against
- * `GMT+00:00`), so both map to `Z`.
+ * zero offset. Observed on the Node 24 CI runner (workflow run 50229166587):
+ * UTC reports as `GMT+00:00` there while Node 24.11 locally reports `GMT`;
+ * both map to `Z`.
  */
 function zoneOffset(date: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
