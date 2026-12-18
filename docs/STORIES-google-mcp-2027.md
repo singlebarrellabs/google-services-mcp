@@ -869,7 +869,7 @@ A reads audit ran on 2026-12-17 on both variants (record:
 COLUMNS), Slides get/get-page and Drive export matched REST key for key and
 value for value and are now `exact`. They stay held from `auto` as a
 precaution for the documented form-elicitation gate (no prompt appeared in the
-audit), so the routed set is still 3 of 23 reads and 4 of 29 writes. Docs get/read lift the
+audit), so the routed set was 3 of 23 reads and 4 of 29 writes at that point. Docs get/read lift the
 first tab's body, styles and named styles from the upstream tabs envelope,
 Sheets read transposes rows locally for COLUMNS, and Drive export strips the
 UTF-8 byte-order mark Google prepends to text/plain exports. Gmail thread and
@@ -888,6 +888,26 @@ ids still differ (`~default` and a flagged legacy id), and the Contacts REST
 baseline returned an insufficient-scope error. Cleanup removed every throwaway
 file, draft, filter, calendar, and task list; 17 cleanup actions succeeded and
 no tagged Drive item remained.
+
+The remaining bridged writes landed on 2026-12-18: the 18 granular Docs, Sheets
+and Slides writers, the two Tasks list writes (`create_task_list` and
+`update_task_list`, now served on both variants) and the `v1`-only Drive share
+tool. The value-level audit on both variants recorded 20 exact or additive
+adapters and one partial (`google_drive_share`, refused arguments); 18 of the
+20 route in `auto`, while `google_sheets_delete_sheet` and
+`google_sheets_delete_rows` carry `holdFromAuto` because they prompt for
+approval on both variants. The routed set is 25 of 73 bridged tools: 3 of 23
+reads and 22 of 50 writes. The audit also measured new upstream shapes: Docs
+`update_doc` wraps replies in an `api_replies` envelope (the adapters flatten
+it back and `google_docs_batch_update` stays partial for its two missing keys),
+Sheets `update_spreadsheet` adds `status`, the Slides move reply is empty on
+both backends (both now confirm by reading the deck back, and the REST service
+was fixed), and `share_file` returns no permission id (link sharing maps to the
+fixed `anyoneWithLink` id, user and group shares read it back with
+`get_file_permissions`). The REST Drive share service now sends
+`sendNotificationEmail` only for user and group permissions. No upstream tool
+deletes a whole task list, so `google_tasks_delete_list` is rest-only. Record:
+`docs/research/write-audit-workspace-2026-12-18.md`.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
 

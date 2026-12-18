@@ -354,7 +354,7 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     // Upstream also accepts exportMimeType/revisionId; the local tool exposes
     // neither, so they are never sent.
     mapArgs: (args) => compact({ fileId: args.fileId }),
-    mapResult: downloadResult,
+    mapResult: (raw, args) => downloadResult(raw, args),
   },
   {
     localName: "google_drive_list_permissions",

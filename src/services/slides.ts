@@ -1,6 +1,20 @@
 import type { Auth, slides_v1 } from "googleapis";
 import { google } from "googleapis";
-import { requireObjectId, requireReply } from "../util/replies.js";
+import {
+  createImageObjectIdFromReplies,
+  createImageRequest,
+  createShapeObjectIdFromReplies,
+  createSlideObjectIdFromReplies,
+  createSlideRequest,
+  deleteObjectRequest,
+  duplicateObjectRequest,
+  duplicateSlideObjectIdFromReplies,
+  replaceAllTextFromReplies,
+  replaceAllTextRequest,
+  slideIndexFromPresentation,
+  textboxRequests,
+  updateSlidesPositionRequest,
+} from "../util/workspace-requests.js";
 
 export interface GetPresentationArgs {
   presentationId: string;
@@ -42,26 +56,14 @@ export async function createPresentation(
 
 export async function replaceAllText(
   client: Auth.OAuth2Client,
-  { presentationId, find, replace, matchCase = true }: ReplaceAllTextArgs,
+  { presentationId, find, replace, matchCase }: ReplaceAllTextArgs,
 ): Promise<slides_v1.Schema$ReplaceAllTextResponse> {
   const slides = google.slides({ version: "v1", auth: client });
   const res = await slides.presentations.batchUpdate({
     presentationId,
-    requestBody: {
-      requests: [
-        { replaceAllText: { containsText: { text: find, matchCase }, replaceText: replace } },
-      ],
-    },
+    requestBody: { requests: [replaceAllTextRequest({ find, replace, matchCase })] },
   });
-  const reply = requireReply(res.data.replies, "replaceAllText");
-  const result = (reply as { replaceAllText?: slides_v1.Schema$ReplaceAllTextResponse })
-    .replaceAllText;
-  if (!result) {
-    throw new Error(
-      "replaceAllText: the API returned no replacement result, so nothing is confirmed.",
-    );
-  }
-  return result;
+  return replaceAllTextFromReplies(res.data.replies);
 }
 
 export async function createSlide(
@@ -71,13 +73,9 @@ export async function createSlide(
   const slides = google.slides({ version: "v1", auth: client });
   const res = await slides.presentations.batchUpdate({
     presentationId,
-    requestBody: {
-      requests: [{ createSlide: { slideLayoutReference: { predefinedLayout: "BLANK" as const } } }],
-    },
+    requestBody: { requests: [createSlideRequest()] },
   });
-  const reply = requireReply(res.data.replies, "createSlide");
-  const created = (reply as { createSlide?: slides_v1.Schema$CreateSlideResponse }).createSlide;
-  return { objectId: requireObjectId(created?.objectId, "createSlide") };
+  return { objectId: createSlideObjectIdFromReplies(res.data.replies) };
 }
 
 export async function deleteSlide(
@@ -87,7 +85,7 @@ export async function deleteSlide(
   const slides = google.slides({ version: "v1", auth: client });
   await slides.presentations.batchUpdate({
     presentationId,
-    requestBody: { requests: [{ deleteObject: { objectId: slideObjectId } }] },
+    requestBody: { requests: [deleteObjectRequest(slideObjectId)] },
   });
   return { deleted: true };
 }
@@ -118,11 +116,9 @@ export async function duplicateSlide(
   const slides = google.slides({ version: "v1", auth: client });
   const res = await slides.presentations.batchUpdate({
     presentationId,
-    requestBody: { requests: [{ duplicateObject: { objectId: slideObjectId } }] },
+    requestBody: { requests: [duplicateObjectRequest(slideObjectId)] },
   });
-  const reply = requireReply(res.data.replies, "duplicateSlide");
-  const copy = (reply as { duplicateObject?: { objectId?: string | null } }).duplicateObject;
-  return { objectId: requireObjectId(copy?.objectId, "duplicateSlide") };
+  return { objectId: duplicateSlideObjectIdFromReplies(res.data.replies) };
 }
 
 export interface MoveSlideArgs {
@@ -136,22 +132,15 @@ export async function moveSlide(
   { presentationId, slideObjectId, insertionIndex }: MoveSlideArgs,
 ): Promise<{ slideObjectIds?: string[]; insertionIndex?: number }> {
   const slides = google.slides({ version: "v1", auth: client });
-  const res = await slides.presentations.batchUpdate({
+  await slides.presentations.batchUpdate({
     presentationId,
-    requestBody: {
-      requests: [{ updateSlidesPosition: { slideObjectIds: [slideObjectId], insertionIndex } }],
-    },
+    requestBody: { requests: [updateSlidesPositionRequest(slideObjectId, insertionIndex)] },
   });
-  const reply = requireReply(res.data.replies, "moveSlide") as {
-    updateSlidesPosition?: { slideObjectIds?: string[]; insertionIndex?: number };
-  };
-  const moved = reply.updateSlidesPosition;
-  if (!moved) {
-    throw new Error(
-      "moveSlide: the API returned no move result, so the new position is unconfirmed.",
-    );
-  }
-  return moved;
+  // Google Slides returns an empty reply for updateSlidesPosition, so read the
+  // deck back to confirm where the slide landed instead of echoing the input.
+  const presentation = await slides.presentations.get({ presentationId });
+  const index = slideIndexFromPresentation(presentation.data, slideObjectId);
+  return { slideObjectIds: [slideObjectId], insertionIndex: index };
 }
 
 export interface CreateTextboxArgs {
@@ -164,47 +153,17 @@ export interface CreateTextboxArgs {
   y?: number;
 }
 
-const EMU_PER_POINT = 12700;
-
 export async function createTextbox(
   client: Auth.OAuth2Client,
-  { presentationId, pageObjectId, text, width = 100, height = 50, x = 0, y = 0 }: CreateTextboxArgs,
+  { presentationId, pageObjectId, text, width, height, x, y }: CreateTextboxArgs,
 ): Promise<{ objectId?: string }> {
   const slides = google.slides({ version: "v1", auth: client });
-  const objectId = `tb_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  const requests: slides_v1.Schema$Request[] = [
-    {
-      createShape: {
-        objectId,
-        shapeType: "TEXT_BOX" as const,
-        elementProperties: {
-          pageObjectId,
-          size: {
-            width: { magnitude: width * EMU_PER_POINT, unit: "EMU" as const },
-            height: { magnitude: height * EMU_PER_POINT, unit: "EMU" as const },
-          },
-          transform: {
-            scaleX: 1,
-            scaleY: 1,
-            translateX: x * EMU_PER_POINT,
-            translateY: y * EMU_PER_POINT,
-            unit: "EMU" as const,
-          },
-        },
-      },
-    },
-  ];
-  if (text) {
-    requests.push({ insertText: { objectId, insertionIndex: 0, text } });
-  }
+  const { objectId, requests } = textboxRequests({ pageObjectId, text, width, height, x, y });
   const res = await slides.presentations.batchUpdate({
     presentationId,
     requestBody: { requests },
   });
-  const reply = requireReply(res.data.replies, "createTextbox") as {
-    createShape?: { objectId?: string | null };
-  };
-  return { objectId: requireObjectId(reply.createShape?.objectId ?? objectId, "createTextbox") };
+  return { objectId: createShapeObjectIdFromReplies(res.data.replies, objectId) };
 }
 
 export interface CreateImageArgs {
@@ -219,36 +178,12 @@ export interface CreateImageArgs {
 
 export async function createImage(
   client: Auth.OAuth2Client,
-  { presentationId, pageObjectId, url, width = 200, height = 150, x = 0, y = 0 }: CreateImageArgs,
+  { presentationId, pageObjectId, url, width, height, x, y }: CreateImageArgs,
 ): Promise<{ objectId?: string | null }> {
   const slides = google.slides({ version: "v1", auth: client });
   const res = await slides.presentations.batchUpdate({
     presentationId,
-    requestBody: {
-      requests: [
-        {
-          createImage: {
-            url,
-            elementProperties: {
-              pageObjectId,
-              size: {
-                width: { magnitude: width * EMU_PER_POINT, unit: "EMU" as const },
-                height: { magnitude: height * EMU_PER_POINT, unit: "EMU" as const },
-              },
-              transform: {
-                scaleX: 1,
-                scaleY: 1,
-                translateX: x * EMU_PER_POINT,
-                translateY: y * EMU_PER_POINT,
-                unit: "EMU" as const,
-              },
-            },
-          },
-        },
-      ],
-    },
+    requestBody: { requests: [createImageRequest({ pageObjectId, url, width, height, x, y })] },
   });
-  const reply = requireReply(res.data.replies, "createImage");
-  const image = (reply as { createImage?: { objectId?: string | null } }).createImage;
-  return { objectId: requireObjectId(image?.objectId, "createImage") };
+  return { objectId: createImageObjectIdFromReplies(res.data.replies) };
 }

@@ -1,23 +1,17 @@
 import type { Auth, docs_v1 } from "googleapis";
 import { google } from "googleapis";
-import { requireObjectId, requireReply } from "../util/replies.js";
+import {
+  deleteContentRangeRequest,
+  insertInlineImageObjectIdFromReplies,
+  insertInlineImageRequest,
+  insertTableRequest,
+  insertTextRequest,
+  replaceAllTextFromReplies,
+  replaceAllTextRequest,
+} from "../util/workspace-requests.js";
 
 export interface GetDocumentArgs {
   documentId: string;
-}
-
-/**
- * Google Docs indices are 1-based UTF-16 offsets: the body's first character
- * is index 1, and index 0 is not a valid insertion or deletion point. A
- * caller who assumes 0-based positions lands one character early, so refuse
- * the value instead of silently writing in the wrong place.
- */
-function assertDocIndex(index: number, field: string): void {
-  if (!Number.isInteger(index) || index < 1) {
-    throw new Error(
-      `${field} must be a 1-based index of at least 1 (Google Docs counts from 1, not 0), got ${index}.`,
-    );
-  }
 }
 
 export interface InsertTextArgs {
@@ -106,42 +100,23 @@ export async function insertText(
   { documentId, text, index }: InsertTextArgs,
 ): Promise<{ inserted: boolean }> {
   const docs = google.docs({ version: "v1", auth: client });
-  let location: Record<string, unknown>;
-  if (index !== undefined) {
-    assertDocIndex(index, "index");
-    location = { location: { index } };
-  } else {
-    location = { endOfSegmentLocation: {} };
-  }
   await docs.documents.batchUpdate({
     documentId,
-    requestBody: { requests: [{ insertText: { ...location, text } }] },
+    requestBody: { requests: [insertTextRequest({ text, index })] },
   });
   return { inserted: true };
 }
 
 export async function replaceAllText(
   client: Auth.OAuth2Client,
-  { documentId, find, replace, matchCase = true }: ReplaceAllTextArgs,
+  { documentId, find, replace, matchCase }: ReplaceAllTextArgs,
 ): Promise<docs_v1.Schema$ReplaceAllTextResponse> {
   const docs = google.docs({ version: "v1", auth: client });
   const res = await docs.documents.batchUpdate({
     documentId,
-    requestBody: {
-      requests: [
-        { replaceAllText: { containsText: { text: find, matchCase }, replaceText: replace } },
-      ],
-    },
+    requestBody: { requests: [replaceAllTextRequest({ find, replace, matchCase })] },
   });
-  const reply = requireReply(res.data.replies, "replaceAllText");
-  const result = (reply as { replaceAllText?: docs_v1.Schema$ReplaceAllTextResponse })
-    .replaceAllText;
-  if (!result) {
-    throw new Error(
-      "replaceAllText: the API returned no replacement result, so nothing is confirmed.",
-    );
-  }
-  return result;
+  return replaceAllTextFromReplies(res.data.replies);
 }
 
 export async function batchUpdateDocument(
@@ -166,13 +141,9 @@ export async function deleteRange(
   client: Auth.OAuth2Client,
   { documentId, startIndex, endIndex }: DeleteRangeArgs,
 ): Promise<{ deleted: boolean }> {
-  assertDocIndex(startIndex, "startIndex");
-  if (!Number.isInteger(endIndex) || endIndex <= startIndex) {
-    throw new Error(`endIndex must be a whole number greater than startIndex, got ${endIndex}.`);
-  }
   await batchUpdateDocument(client, {
     documentId,
-    requests: [{ deleteContentRange: { range: { startIndex, endIndex } } }],
+    requests: [deleteContentRangeRequest({ startIndex, endIndex })],
   });
   return { deleted: true };
 }
@@ -190,10 +161,9 @@ export async function insertTable(
   client: Auth.OAuth2Client,
   { documentId, rows, columns, index }: InsertTableArgs,
 ): Promise<{ inserted: boolean }> {
-  assertDocIndex(index, "index");
   await batchUpdateDocument(client, {
     documentId,
-    requests: [{ insertTable: { rows, columns, location: { index } } }],
+    requests: [insertTableRequest({ rows, columns, index })],
   });
   return { inserted: true };
 }
@@ -211,12 +181,9 @@ export async function insertInlineImage(
   client: Auth.OAuth2Client,
   { documentId, uri, index }: InsertInlineImageArgs,
 ): Promise<{ objectId?: string | null }> {
-  assertDocIndex(index, "index");
   const res = await batchUpdateDocument(client, {
     documentId,
-    requests: [{ insertInlineImage: { uri, location: { index } } }],
+    requests: [insertInlineImageRequest({ uri, index })],
   });
-  const reply = requireReply(res.replies, "insertInlineImage");
-  const image = (reply as { insertInlineImage?: { objectId?: string | null } }).insertInlineImage;
-  return { objectId: requireObjectId(image?.objectId, "insertInlineImage") };
+  return { objectId: insertInlineImageObjectIdFromReplies(res.replies) };
 }

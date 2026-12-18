@@ -528,7 +528,7 @@ describe("deleteDrivePermission", () => {
 });
 
 describe("shareDriveFile extended", () => {
-  it("shares with anyone via link (type=anyone)", async () => {
+  it("shares with anyone via link (type=anyone) without a notification flag", async () => {
     mockPermissions.create.mockResolvedValue({ data: { id: "perm-link" } });
     const result = await shareDriveFile(client, {
       fileId: "f1",
@@ -539,14 +539,14 @@ describe("shareDriveFile extended", () => {
     expect(mockPermissions.create).toHaveBeenCalledWith({
       fileId: "f1",
       requestBody: { type: "anyone", role: "reader" },
-      sendNotificationEmail: false,
       fields: "id",
       supportsAllDrives: true,
     });
+    expect(mockPermissions.create.mock.calls[0][0]).not.toHaveProperty("sendNotificationEmail");
     expect(result.id).toBe("perm-link");
   });
 
-  it("shares with a domain (type=domain with domain field)", async () => {
+  it("shares with a domain (type=domain with domain field) without a notification flag", async () => {
     mockPermissions.create.mockResolvedValue({ data: { id: "perm-dom" } });
     await shareDriveFile(client, {
       fileId: "f1",
@@ -557,10 +557,28 @@ describe("shareDriveFile extended", () => {
     expect(mockPermissions.create).toHaveBeenCalledWith({
       fileId: "f1",
       requestBody: { type: "domain", role: "writer", domain: "example.com" },
-      sendNotificationEmail: true,
       fields: "id",
       supportsAllDrives: true,
     });
+    expect(mockPermissions.create.mock.calls[0][0]).not.toHaveProperty("sendNotificationEmail");
+  });
+
+  it("sends a notification flag only for user and group shares", async () => {
+    mockPermissions.create.mockResolvedValue({ data: { id: "perm-group" } });
+    await shareDriveFile(client, {
+      fileId: "f1",
+      type: "group",
+      email: "team",
+      role: "writer",
+    });
+    expect(mockPermissions.create.mock.calls[0][0].sendNotificationEmail).toBe(true);
+    await shareDriveFile(client, {
+      fileId: "f1",
+      type: "anyone",
+      role: "writer",
+      sendNotificationEmail: true,
+    });
+    expect(mockPermissions.create.mock.calls[1][0]).not.toHaveProperty("sendNotificationEmail");
   });
 
   it("transfers ownership when transferOwnership is set", async () => {

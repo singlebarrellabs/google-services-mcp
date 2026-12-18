@@ -1,0 +1,623 @@
+{
+  "date": "2026-12-18",
+  "method": "Each tool ran twice on separate throwaway objects: once through the REST server and once through the google-mcp server with --mcp-variant v1 and v1self (drive_share is v1 only). Effects were read back over REST and result objects compared key by key. Generated ids, generated numeric sheet ids, revision ids, the run tag and addresses are masked or treated as placeholders. docs_batch_update was rechecked alongside.",
+  "variants": {
+    "rest": [
+      "google_sheets_add_sheet",
+      "google_sheets_delete_sheet",
+      "google_sheets_rename_sheet",
+      "google_sheets_insert_rows",
+      "google_sheets_delete_rows",
+      "google_sheets_set_named_range",
+      "google_docs_insert_text",
+      "google_docs_replace_text",
+      "google_docs_delete_range",
+      "google_docs_insert_table",
+      "google_docs_insert_inline_image",
+      "google_slides_replace_text",
+      "google_slides_add_slide",
+      "google_slides_delete_slide",
+      "google_slides_duplicate_slide",
+      "google_slides_move_slide",
+      "google_slides_create_textbox",
+      "google_slides_create_image",
+      "google_tasks_create_list",
+      "google_tasks_update_list",
+      "google_drive_share"
+    ],
+    "v1": [
+      "google_sheets_add_sheet",
+      "google_sheets_delete_sheet",
+      "google_sheets_rename_sheet",
+      "google_sheets_insert_rows",
+      "google_sheets_delete_rows",
+      "google_sheets_set_named_range",
+      "google_docs_insert_text",
+      "google_docs_replace_text",
+      "google_docs_delete_range",
+      "google_docs_insert_table",
+      "google_docs_insert_inline_image",
+      "google_slides_replace_text",
+      "google_slides_add_slide",
+      "google_slides_delete_slide",
+      "google_slides_duplicate_slide",
+      "google_slides_move_slide",
+      "google_slides_create_textbox",
+      "google_slides_create_image",
+      "google_tasks_create_list",
+      "google_tasks_update_list",
+      "google_drive_share"
+    ],
+    "v1self": [
+      "google_sheets_add_sheet",
+      "google_sheets_delete_sheet",
+      "google_sheets_rename_sheet",
+      "google_sheets_insert_rows",
+      "google_sheets_delete_rows",
+      "google_sheets_set_named_range",
+      "google_docs_insert_text",
+      "google_docs_replace_text",
+      "google_docs_delete_range",
+      "google_docs_insert_table",
+      "google_docs_insert_inline_image",
+      "google_slides_replace_text",
+      "google_slides_add_slide",
+      "google_slides_delete_slide",
+      "google_slides_duplicate_slide",
+      "google_slides_move_slide",
+      "google_slides_create_textbox",
+      "google_slides_create_image",
+      "google_tasks_create_list",
+      "google_tasks_update_list"
+    ]
+  },
+  "v1selfMatchesV1": true,
+  "cases": {
+    "sheets_add_sheet": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "status",
+            "bridge": "success"
+          }
+        ],
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "status",
+            "bridge": "success"
+          }
+        ],
+        "readEqual": true
+      }
+    },
+    "sheets_rename_sheet": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "status",
+            "bridge": "success"
+          }
+        ],
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "status",
+            "bridge": "success"
+          }
+        ],
+        "readEqual": true
+      }
+    },
+    "sheets_insert_rows": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "status",
+            "bridge": "success"
+          }
+        ],
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "status",
+            "bridge": "success"
+          }
+        ],
+        "readEqual": true
+      }
+    },
+    "sheets_delete_rows": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "status",
+            "bridge": "success"
+          }
+        ],
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "status",
+            "bridge": "success"
+          }
+        ],
+        "readEqual": true
+      }
+    },
+    "sheets_set_named_range": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "sheets_delete_sheet": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "docs_insert_text_end": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "docs_insert_text_index": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "docs_batch_update": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "suggestionResponses",
+            "rest": [{}]
+          },
+          {
+            "path": "commentUpdateState",
+            "rest": "NO_UPDATES_REQUESTED"
+          }
+        ],
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": false,
+        "resultEqual": false,
+        "resultDiff": [
+          {
+            "path": "suggestionResponses",
+            "rest": [{}]
+          },
+          {
+            "path": "commentUpdateState",
+            "rest": "NO_UPDATES_REQUESTED"
+          }
+        ],
+        "readEqual": true
+      }
+    },
+    "docs_replace_text": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "docs_delete_range": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "docs_insert_inline_image": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "docs_insert_table": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "slides_add_slide": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "slides_create_textbox": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "slides_replace_text": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "slides_create_image": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "slides_duplicate_slide": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "slides_move_slide": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "slides_delete_slide": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "tasks_create_list": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "tasks_update_list": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      },
+      "v1self": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    },
+    "drive_share_anyone": {
+      "v1": {
+        "comparison": "compared",
+        "restError": false,
+        "bridgeError": false,
+        "keysEqual": true,
+        "resultEqual": true,
+        "readEqual": true
+      }
+    }
+  },
+  "upstreamShapes": {
+    "docs_update_doc": "replies arrive as [{errors: [], warnings: [], api_replies: [<REST reply per request>]}] plus writeControl; the adapter flattens api_replies back into replies.",
+    "sheets_update_spreadsheet": "the response content carries commentUpdateState and status: success; REST carries commentUpdateState and no status, so the granular results that pass content through are additive, and delete_sheet overwrites status with deleted.",
+    "slides_move_slide": "update_presentation returns {replies: [{}]} for updateSlidesPosition; REST batchUpdate returns the same empty reply, so both backends confirm the new index by reading the deck.",
+    "drive_share_file": "share_file via permissionId returns {shareableLink} and no permission id; an emailAddress share returned {} for the signed-in account already on the file. REST permissions.create returns id anyoneWithLink for type anyone."
+  },
+  "refusals": [
+    {
+      "client": "v1",
+      "name": "share_domain",
+      "isError": true,
+      "namesRest": true,
+      "text": "Error: drive bridge failed: Google's share_file has no domain sharing field, so domain sharing cannot be honored. Remove domain sharing, or use --mode rest."
+    },
+    {
+      "client": "v1",
+      "name": "share_owner",
+      "isError": true,
+      "namesRest": true,
+      "text": "Error: drive bridge failed: Google's share_file cannot grant ownership or transfer ownership. Use role writer, commenter or reader, or use --mode rest."
+    },
+    {
+      "client": "v1",
+      "name": "share_no_notification",
+      "isError": true,
+      "namesRest": true,
+      "text": "Error: drive bridge failed: Google's share_file exposes no notification option, so sendNotificationEmail: false cannot be honored. Leave it unset, or use --mode rest."
+    }
+  ],
+  "prompts": [
+    {
+      "client": "v1",
+      "during": "google_sheets_delete_rows",
+      "properties": ["approval_choice"]
+    },
+    {
+      "client": "v1",
+      "during": "google_sheets_delete_sheet",
+      "properties": ["approval_choice"]
+    },
+    {
+      "client": "v1",
+      "during": "google_drive_share",
+      "properties": ["approval_choice"]
+    },
+    {
+      "client": "v1self",
+      "during": "google_sheets_delete_rows",
+      "properties": ["approval_choice"]
+    },
+    {
+      "client": "v1self",
+      "during": "google_sheets_delete_sheet",
+      "properties": ["approval_choice"]
+    }
+  ],
+  "cleanup": {
+    "driveDelete": {
+      "ok": 10,
+      "total": 11,
+      "note": "one delete returned File not found while the follow-up get also failed, so the item was already gone"
+    },
+    "taskDelete": {
+      "ok": 6,
+      "total": 6
+    },
+    "verifiedGone": {
+      "gone": 11,
+      "total": 11
+    },
+    "remainingTaggedLists": 0
+  }
+}

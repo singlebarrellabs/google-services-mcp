@@ -9,6 +9,16 @@ import type { BridgeClientPool } from "./client.js";
 import { type BridgeDomain, getEndpointUrl, type McpVariant } from "./endpoints.js";
 import { toToolError } from "./errors.js";
 
+/** Extra upstream calls a result adapter may make against the same endpoint. */
+export interface BridgeCallContext {
+  /**
+   * Call another upstream tool and return its parsed content. Used when the
+   * write reply carries no confirmation (for example a move position or a
+   * permission id) and a follow-up read can supply it.
+   */
+  callTool: (googleTool: string, args: Record<string, unknown>) => Promise<unknown>;
+}
+
 export interface BridgedToolAdapter {
   localName: string;
   domain: BridgeDomain;
@@ -48,7 +58,11 @@ export interface BridgedToolAdapter {
     args: Record<string, unknown>,
     context?: { variant: McpVariant },
   ) => Record<string, unknown>;
-  mapResult?: (raw: unknown, args: Record<string, unknown>) => unknown | Promise<unknown>;
+  mapResult?: (
+    raw: unknown,
+    args: Record<string, unknown>,
+    context?: BridgeCallContext,
+  ) => unknown | Promise<unknown>;
 }
 
 export interface BridgeToolDeps {
@@ -95,7 +109,13 @@ export async function executeBridgedTool(
     const result = await deps.pool.callTool(accountName, endpointUrl, upstreamName, mappedArgs);
     const raw = parseContent(result.content);
     if (adapter.mapResult !== undefined) {
-      return ok(await adapter.mapResult(raw, args));
+      const context: BridgeCallContext = {
+        callTool: async (googleTool, toolArgs) => {
+          const result = await deps.pool.callTool(accountName, endpointUrl, googleTool, toolArgs);
+          return parseContent(result.content);
+        },
+      };
+      return ok(await adapter.mapResult(raw, args, context));
     }
     if (typeof raw === "string") return text(raw);
     return ok(raw);

@@ -28,7 +28,7 @@
 // google_drive_update is refused on v1self, because the upstream tool it needs
 // is not served there.
 
-import type { BridgedToolAdapter } from "../adapter.js";
+import type { BridgeCallContext, BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom, stripOuid } from "./wire-shape.js";
 
 type Args = Record<string, unknown>;
@@ -58,6 +58,45 @@ function driveFile(raw: unknown): Args {
     parents: file.parents ?? (parentId !== undefined ? [parentId] : undefined),
     trashed: file.trashed,
   });
+}
+
+/**
+ * The local share tool returns `{ id }`, the created permission id.
+ * `share_file` returns only `{shareableLink}` for link sharing (whose Drive
+ * permission id is the fixed `anyoneWithLink`) and an empty object for other
+ * recipients, so a user or group share reads the permission id back from
+ * `get_file_permissions`.
+ */
+async function sharedPermissionId(
+  raw: unknown,
+  args: Args,
+  context: BridgeCallContext | undefined,
+): Promise<Args> {
+  const record = recordFrom(raw);
+  const permission = record.permission === undefined ? record : recordFrom(record.permission);
+  const direct = permission.id ?? permission.permissionId;
+  if (typeof direct === "string" && direct.length > 0) return { id: direct };
+  if (args.type === "anyone") return { id: "anyoneWithLink" };
+  const email = typeof args.email === "string" ? args.email.toLowerCase() : undefined;
+  if (context !== undefined && typeof args.fileId === "string" && email !== undefined) {
+    const listing = recordFrom(
+      await context.callTool("get_file_permissions", { fileId: args.fileId }),
+    );
+    const entries = Array.isArray(listing.permissions) ? listing.permissions : [];
+    const match = entries
+      .map((entry) => recordFrom(entry))
+      .find(
+        (entry) =>
+          typeof entry.emailAddress === "string" && entry.emailAddress.toLowerCase() === email,
+      );
+    if (match !== undefined && typeof match.id === "string" && match.id.length > 0) {
+      return { id: match.id };
+    }
+  }
+  throw new Error(
+    "Google's share_file reported success but returned no permission id and no matching " +
+      "permission was listed when read back. The share may be in effect; use --mode rest to check permissions.",
+  );
 }
 
 export const DriveWriteAdapters: BridgedToolAdapter[] = [
@@ -228,5 +267,68 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
       };
     },
     mapResult: (raw) => driveFile(raw),
+  },
+  {
+    localName: "google_drive_share",
+    domain: "drive",
+    googleTool: "share_file",
+    readOnly: false,
+    v1Only: true,
+    // Value-level audit 2026-12-18: link sharing matched REST result (`id`
+    // `anyoneWithLink`) and permission readback on v1; the call prompted for
+    // an approval_choice once. User and group shares read the permission id
+    // back from get_file_permissions. Domain sharing, ownership transfer, and
+    // sendNotificationEmail: false are refused, so it stays partial.
+    parity: "partial",
+    mapArgs: (args) => {
+      if (args.type === "domain" || args.domain !== undefined) {
+        throw new Error(
+          "Google's share_file has no domain sharing field, so domain sharing cannot be " +
+            "honored. Remove domain sharing, or use --mode rest.",
+        );
+      }
+      if (args.role === "owner" || args.transferOwnership === true) {
+        throw new Error(
+          "Google's share_file cannot grant ownership or transfer ownership. " +
+            "Use role writer, commenter or reader, or use --mode rest.",
+        );
+      }
+      if (args.sendNotificationEmail === false) {
+        throw new Error(
+          "Google's share_file exposes no notification option, so sendNotificationEmail: false " +
+            "cannot be honored. Leave it unset, or use --mode rest.",
+        );
+      }
+      const role = args.role;
+      if (typeof role !== "string" || role.length === 0) {
+        throw new Error("share_file requires a role.");
+      }
+      const mapped: Args = { fileId: args.fileId, role };
+      const type = args.type === undefined ? "user" : args.type;
+      if (type === "anyone") {
+        if (args.email !== undefined) {
+          throw new Error(
+            "Google's share_file takes exactly one recipient, so type anyone cannot also carry " +
+              "an email. Remove email, or use --mode rest.",
+          );
+        }
+        mapped.permissionId = "anyoneWithLink";
+        return mapped;
+      }
+      if (type !== "user" && type !== "group") {
+        throw new Error(
+          `Google's share_file cannot share with permission type ${String(type)}. ` +
+            "Use --mode rest.",
+        );
+      }
+      if (typeof args.email !== "string" || args.email.length === 0) {
+        throw new Error(
+          `email is required for permission type ${type}. Add email, or use --mode rest.`,
+        );
+      }
+      mapped.emailAddress = args.email;
+      return mapped;
+    },
+    mapResult: (raw, args, context) => sharedPermissionId(raw, args, context),
   },
 ];

@@ -252,18 +252,20 @@ What registers in this mode:
 bridged call can ask for confirmation; approval-gated writes did, and the
 prompt is relayed to the client as an MCP form elicitation when the client
 advertises that capability.
-`google_gmail_filters_create` and `google_drive_trash` ask on both variants;
-`google_tasks_delete` and `google_calendar_delete_event` ask on `v1`, and a
+`google_gmail_filters_create`, `google_drive_trash`, `google_sheets_delete_sheet`
+and `google_sheets_delete_rows` ask on both variants; `google_tasks_delete`,
+`google_drive_share` and `google_calendar_delete_event` ask on `v1`, and a
 `google_calendar_respond` on a secondary calendar asks on both variants.
 Contacts is v1 only:
 `people.googleapis.com` has no `v1self` endpoint. `--mode rest` remains the
 default and is unchanged.
 
-The bridged writes are the four Tasks writes, the Gmail drafts, labels,
-filters, trash and label-modification tools, the Calendar create, update,
-respond and delete tools, the Drive upload, update, copy, trash and folder
-tools, and the Sheets value writers plus the Sheets, Docs and Slides batch
-tools. They are partial: upstream finds a task by id alone,
+The bridged writes are the four Tasks task writes and two task-list writes,
+the Gmail drafts, labels, filters, trash and label-modification tools, the
+Calendar create, update, respond and delete tools, the Drive upload, update,
+copy, trash, folder and `v1`-only share tools, the Sheets value writers, the
+Sheets, Docs and Slides batch tools, and the granular Docs, Sheets and Slides
+writers. Several stay partial: upstream finds a task by id alone,
 splits the local `due` timestamp, takes inline base64 attachments rather than
 local paths or Drive file ids, and names fields differently (`allDay`,
 `notificationLevel`, `availability`, `recurrenceData`, and Drive's `title`,
@@ -272,13 +274,15 @@ thread change on a draft update is refused rather than dropped, and so are a
 Calendar attendee replacement, recurrence change, one-sided all-day update or
 `timeZone` without a time range, a Drive local path, an empty upload of a
 non-Google-native type, an empty content replacement, non-empty content on a
-Google-native type, a combined rename with new content, or `RAW` value input.
-Permanent delete stays on REST. An omitted `bodyType` is escaped and converted
-to HTML, the same as the local handler.
+Google-native type, a combined rename with new content, `RAW` value input,
+domain sharing, an ownership transfer, or `sendNotificationEmail: false` on
+Drive share. Permanent delete stays on REST. An omitted `bodyType` is escaped
+and converted to HTML, the same as the local handler.
 
 Everything else stays unregistered in this mode. That covers the remaining
-writes, Gmail permanent delete and Send-As, Drive sharing and permanent delete,
-Forms, YouTube and the admin plane, and also the reads where Google's MCP only
+writes, Gmail permanent delete and Send-As, Drive permanent delete and
+permission changes, Forms, YouTube and the admin plane, and also the reads
+where Google's MCP only
 offers a partial answer: message listing (upstream returns threads),
 recurring-event expansion, free/busy intervals, and contact lookup by resource
 name. There is no silent REST fallback: a tool that is not bridged is absent
@@ -308,11 +312,20 @@ the form-elicitation gate described below; the audit recorded no prompts, so
 whether upstream asks for confirmation on files the app cannot open directly
 is unmeasured for these reads, while a client that cannot render such a prompt
 would fail where REST succeeds (record:
-`docs/research/read-audit-2026-12-17.md`). Of the twenty-nine bridged writes,
-twenty-five are partial until a value-level audit passes, so `auto` keeps them
-on REST; the audited `google_sheets_batch_update`, Gmail label create/update and
-`google_drive_create_folder` tools route. The Drive writes were audited on
-2026-12-17: folder creation routes and the other four stay `partial` (record:
+`docs/research/read-audit-2026-12-17.md`). Of the fifty bridged writes,
+twenty-four are `exact` or `additive` and audited; twenty-two route in `auto`,
+and `google_sheets_delete_sheet` and `google_sheets_delete_rows` are held by
+`holdFromAuto` because they prompt for approval on both variants. The routable
+writes are `google_sheets_batch_update`, `google_sheets_add_sheet`,
+`google_sheets_rename_sheet`, `google_sheets_insert_rows`,
+`google_sheets_set_named_range`, the five granular Docs writers, the seven
+granular Slides writers, the two Tasks list writes
+(`google_tasks_create_list`, `google_tasks_update_list`), the two Gmail label
+writes (`google_gmail_labels_create`, `google_gmail_labels_update`) and
+`google_drive_create_folder`. The other twenty-six bridged writes stay on REST
+in `auto`; `google_docs_batch_update` and `google_drive_share` stay `partial`
+(records: `docs/research/write-audit-2026-12-13.md`,
+`docs/research/write-audit-workspace-2026-12-18.md` and
 `docs/research/write-audit-drive-2026-12-17.md`). The other twenty reads keep
 their REST handler in `auto` mode: six are the audited `exact` reads held by
 the confirmation precaution above, and fourteen are `partial`:

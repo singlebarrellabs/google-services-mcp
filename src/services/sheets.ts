@@ -1,6 +1,19 @@
 import type { Auth, sheets_v4 } from "googleapis";
 import { google } from "googleapis";
-import { requireReply } from "../util/replies.js";
+import {
+  addNamedRangeRequest,
+  addSheetRequest,
+  deleteRowsRequest,
+  deleteSheetRequest,
+  type GridRange,
+  insertRowsRequest,
+  type NamedRangeInfo,
+  namedRangeFromReplies,
+  type RowRangeArgs as RequestRowRangeArgs,
+  renameSheetRequest,
+} from "../util/workspace-requests.js";
+
+export type { GridRange, NamedRangeInfo };
 
 export interface GetSpreadsheetArgs {
   spreadsheetId: string;
@@ -142,11 +155,9 @@ export async function addSheet(
   client: Auth.OAuth2Client,
   { spreadsheetId, title, index }: AddSheetArgs,
 ): Promise<sheets_v4.Schema$BatchUpdateSpreadsheetResponse> {
-  const properties: sheets_v4.Schema$SheetProperties = { title };
-  if (index !== undefined) properties.index = index;
   return batchUpdateSheet(client, {
     spreadsheetId,
-    requests: [{ addSheet: { properties } }],
+    requests: [addSheetRequest({ title, index })],
   });
 }
 
@@ -157,7 +168,7 @@ export async function deleteSheet(
 ): Promise<sheets_v4.Schema$BatchUpdateSpreadsheetResponse> {
   return batchUpdateSheet(client, {
     spreadsheetId,
-    requests: [{ deleteSheet: { sheetId } }],
+    requests: [deleteSheetRequest(sheetId)],
   });
 }
 
@@ -168,92 +179,34 @@ export async function renameSheet(
 ): Promise<sheets_v4.Schema$BatchUpdateSpreadsheetResponse> {
   return batchUpdateSheet(client, {
     spreadsheetId,
-    requests: [
-      {
-        updateSheetProperties: {
-          properties: { sheetId, title },
-          fields: "title",
-        },
-      },
-    ],
+    requests: [renameSheetRequest(sheetId, title)],
   });
 }
 
-export interface RowRangeArgs {
+export interface RowRangeArgs extends RequestRowRangeArgs {
   spreadsheetId: string;
-  sheetId: number;
-  startIndex: number;
-  numRows?: number;
-}
-
-/** A row range must describe at least one real row at a real index. */
-function assertRowRange({ startIndex, numRows = 1 }: RowRangeArgs): void {
-  if (!Number.isInteger(startIndex) || startIndex < 0) {
-    throw new Error(`startIndex must be a non-negative integer, got ${startIndex}.`);
-  }
-  if (!Number.isInteger(numRows) || numRows < 1) {
-    throw new Error(`numRows must be at least 1, got ${numRows}.`);
-  }
 }
 
 /** Insert blank rows starting at startIndex (0-based). */
 export async function insertRows(
   client: Auth.OAuth2Client,
-  { spreadsheetId, sheetId, startIndex, numRows = 1 }: RowRangeArgs,
+  { spreadsheetId, sheetId, startIndex, numRows }: RowRangeArgs,
 ): Promise<sheets_v4.Schema$BatchUpdateSpreadsheetResponse> {
-  assertRowRange({ spreadsheetId, sheetId, startIndex, numRows });
   return batchUpdateSheet(client, {
     spreadsheetId,
-    requests: [
-      {
-        insertDimension: {
-          range: {
-            sheetId,
-            dimension: "ROWS",
-            startIndex,
-            endIndex: startIndex + numRows,
-          },
-        },
-      },
-    ],
+    requests: [insertRowsRequest({ sheetId, startIndex, numRows })],
   });
 }
 
 /** Delete rows starting at startIndex (0-based). */
 export async function deleteRows(
   client: Auth.OAuth2Client,
-  { spreadsheetId, sheetId, startIndex, numRows = 1 }: RowRangeArgs,
+  { spreadsheetId, sheetId, startIndex, numRows }: RowRangeArgs,
 ): Promise<sheets_v4.Schema$BatchUpdateSpreadsheetResponse> {
-  assertRowRange({ spreadsheetId, sheetId, startIndex, numRows });
   return batchUpdateSheet(client, {
     spreadsheetId,
-    requests: [
-      {
-        deleteDimension: {
-          range: {
-            sheetId,
-            dimension: "ROWS",
-            startIndex,
-            endIndex: startIndex + numRows,
-          },
-        },
-      },
-    ],
+    requests: [deleteRowsRequest({ sheetId, startIndex, numRows })],
   });
-}
-
-export interface GridRange {
-  sheetId: number;
-  startRowIndex?: number;
-  endRowIndex?: number;
-  startColumnIndex?: number;
-  endColumnIndex?: number;
-}
-
-export interface NamedRangeInfo {
-  namedRangeId?: string;
-  name?: string;
-  range?: GridRange;
 }
 
 /** List named ranges on a spreadsheet. */
@@ -286,18 +239,10 @@ export interface SetNamedRangeArgs {
 export async function setNamedRange(
   client: Auth.OAuth2Client,
   { spreadsheetId, name, range }: SetNamedRangeArgs,
-): Promise<{ namedRangeId?: string | null }> {
+): Promise<NamedRangeInfo> {
   const res = await batchUpdateSheet(client, {
     spreadsheetId,
-    requests: [{ addNamedRange: { namedRange: { name, range } } }],
+    requests: [addNamedRangeRequest(name, range)],
   });
-  const reply = requireReply(res.replies, "setNamedRange");
-  const namedRange = (reply as { addNamedRange?: { namedRange?: NamedRangeInfo } }).addNamedRange
-    ?.namedRange;
-  if (!namedRange?.namedRangeId) {
-    throw new Error(
-      "setNamedRange: the API returned no named range id, so the range is unconfirmed.",
-    );
-  }
-  return namedRange;
+  return namedRangeFromReplies(res.replies, "setNamedRange");
 }

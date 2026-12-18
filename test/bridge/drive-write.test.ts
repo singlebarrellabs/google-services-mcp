@@ -13,6 +13,7 @@ const update = byLocalName("google_drive_update");
 const trash = byLocalName("google_drive_trash");
 const copy = byLocalName("google_drive_copy");
 const createFolder = byLocalName("google_drive_create_folder");
+const share = byLocalName("google_drive_share");
 
 function toolName(adapter: BridgedToolAdapter, args: Record<string, unknown>): string {
   return typeof adapter.googleTool === "function" ? adapter.googleTool(args) : adapter.googleTool;
@@ -26,6 +27,7 @@ describe("Drive write adapters", () => {
       ["google_drive_trash", "trash_file"],
       ["google_drive_copy", "copy_file"],
       ["google_drive_create_folder", "create_file"],
+      ["google_drive_share", "share_file"],
     ]);
     expect(DriveWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
     expect(
@@ -35,8 +37,13 @@ describe("Drive write adapters", () => {
       "google_drive_update",
       "google_drive_trash",
       "google_drive_copy",
+      "google_drive_share",
     ]);
     expect(createFolder.parity).toBe("exact");
+    expect(share.v1Only).toBe(true);
+    expect(
+      DriveWriteAdapters.filter((entry) => entry.v1Only === true).map((e) => e.localName),
+    ).toEqual(["google_drive_share"]);
   });
 
   it("uploads text content as a blob without conversion", () => {
@@ -255,6 +262,107 @@ describe("Drive write adapters", () => {
       parents: ["folder-1"],
       trashed: false,
     });
+  });
+
+  it("maps sharing to share_file and refuses arguments it cannot honor", () => {
+    expect(share.mapArgs({ fileId: "f1", role: "reader", email: "recipient" })).toEqual({
+      fileId: "f1",
+      role: "reader",
+      emailAddress: "recipient",
+    });
+    expect(
+      share.mapArgs({
+        fileId: "f1",
+        role: "writer",
+        type: "group",
+        email: "team",
+      }),
+    ).toEqual({ fileId: "f1", role: "writer", emailAddress: "team" });
+    expect(share.mapArgs({ fileId: "f1", role: "reader", type: "anyone" })).toEqual({
+      fileId: "f1",
+      role: "reader",
+      permissionId: "anyoneWithLink",
+    });
+    expect(() => share.mapArgs({ fileId: "f1", role: "reader", type: "user" })).toThrow(
+      /email is required/,
+    );
+    expect(() =>
+      share.mapArgs({ fileId: "f1", role: "reader", type: "domain", domain: "x.com" }),
+    ).toThrow(/domain sharing/);
+    expect(() => share.mapArgs({ fileId: "f1", role: "reader", domain: "x.com" })).toThrow(
+      /domain sharing/,
+    );
+    expect(() => share.mapArgs({ fileId: "f1", role: "owner", email: "recipient" })).toThrow(
+      /ownership/,
+    );
+    expect(() =>
+      share.mapArgs({
+        fileId: "f1",
+        role: "writer",
+        email: "recipient",
+        transferOwnership: true,
+      }),
+    ).toThrow(/ownership/);
+    expect(() =>
+      share.mapArgs({
+        fileId: "f1",
+        role: "reader",
+        email: "recipient",
+        sendNotificationEmail: false,
+      }),
+    ).toThrow(/notification/);
+    expect(() =>
+      share.mapArgs({
+        fileId: "f1",
+        role: "reader",
+        type: "anyone",
+        email: "recipient",
+      }),
+    ).toThrow(/email/);
+  });
+
+  it("returns only the permission id from the share result", async () => {
+    expect(await share.mapResult?.({ id: "perm1" }, {})).toEqual({ id: "perm1" });
+    expect(await share.mapResult?.({ permission: { permissionId: "perm2" } }, {})).toEqual({
+      id: "perm2",
+    });
+    expect(
+      await share.mapResult?.(
+        { shareableLink: "https://drive.google.com/drive/folders/f1" },
+        { type: "anyone" },
+      ),
+    ).toEqual({ id: "anyoneWithLink" });
+  });
+
+  it("reads a user or group share's permission id back from the file", async () => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const result = await share.mapResult?.(
+      {},
+      { fileId: "f1", email: "recipient" },
+      {
+        callTool: async (tool, args) => {
+          calls.push([tool, args]);
+          return {
+            permissions: [
+              { id: "owner1", role: "owner", emailAddress: "owner" },
+              { id: "perm3", role: "reader", emailAddress: "Recipient" },
+            ],
+          };
+        },
+      },
+    );
+    expect(result).toEqual({ id: "perm3" });
+    expect(calls).toEqual([["get_file_permissions", { fileId: "f1" }]]);
+    await expect(share.mapResult?.({}, { fileId: "f1", email: "recipient" })).rejects.toThrow(
+      /reported success/,
+    );
+    await expect(
+      share.mapResult?.(
+        {},
+        { fileId: "f1", email: "recipient" },
+        { callTool: async () => ({ permissions: [] }) },
+      ),
+    ).rejects.toThrow(/reported success/);
   });
 
   it("drops the account id Google appends to native-file view URLs", () => {

@@ -14,6 +14,8 @@ const createTask = byLocalName("google_tasks_create");
 const updateTask = byLocalName("google_tasks_update");
 const completeTask = byLocalName("google_tasks_complete");
 const deleteTask = byLocalName("google_tasks_delete");
+const createList = byLocalName("google_tasks_create_list");
+const updateList = byLocalName("google_tasks_update_list");
 
 // The MCP endpoint returns raw ids; the local tools use unpadded base64url.
 const MCP_TASK_ID = "ShipTaskRaw00001";
@@ -38,16 +40,19 @@ const TASK = {
 };
 
 describe("Tasks write adapters", () => {
-  it("exports four partial write adapters and marks delete v1-only", () => {
+  it("exports six write adapters, marks delete v1-only and routes the list writes", () => {
     expect(TasksWriteAdapters.map((entry) => [entry.localName, entry.googleTool])).toEqual([
       ["google_tasks_create", "create_task"],
       ["google_tasks_update", "update_task"],
       ["google_tasks_complete", "complete_task"],
       ["google_tasks_delete", "delete_task"],
+      ["google_tasks_create_list", "create_task_list"],
+      ["google_tasks_update_list", "update_task_list"],
     ]);
-    expect(TasksWriteAdapters.every((entry) => !entry.readOnly && entry.parity === "partial")).toBe(
-      true,
-    );
+    expect(TasksWriteAdapters.every((entry) => !entry.readOnly)).toBe(true);
+    expect(TasksWriteAdapters.filter((entry) => entry.parity === "partial")).toHaveLength(4);
+    expect(createList.parity).toBe("exact");
+    expect(updateList.parity).toBe("exact");
     expect(deleteTask.v1Only).toBe(true);
     expect(TasksWriteAdapters.filter((entry) => entry.v1Only === true)).toHaveLength(1);
   });
@@ -120,6 +125,26 @@ describe("Tasks write adapters", () => {
     );
   });
 
+  it("maps the task list writes and converts list ids", () => {
+    expect(createList.mapArgs({ title: "Groceries" })).toEqual({ title: "Groceries" });
+    expect(updateList.mapArgs({ tasklistId: REST_LIST_ID, title: "Renamed" })).toEqual({
+      taskListId: MCP_LIST_ID,
+      title: "Renamed",
+    });
+    expect(updateList.mapArgs({ tasklistId: "@default", title: "Renamed" })).toEqual({
+      taskListId: "~default",
+      title: "Renamed",
+    });
+    expect(updateList.mapArgs({ tasklistId: "~default", title: "Renamed" })).toEqual({
+      taskListId: "~default",
+      title: "Renamed",
+    });
+    expect(() => updateList.mapArgs({ tasklistId: "", title: "Renamed" })).toThrow(/tasklistId/);
+    expect(() => updateList.mapArgs({ tasklistId: "not-a-rest-id!", title: "x" })).toThrow(
+      /REST id/,
+    );
+  });
+
   it("returns an unrecognized upstream id unchanged with a warning", () => {
     expect(createTask.mapResult?.({ ...TASK, id: "unknown-shape" }, {})).toEqual({
       id: "unknown-shape",
@@ -155,6 +180,24 @@ describe("Tasks write adapters", () => {
     expect(deleteTask.mapResult?.({}, { taskId: REST_TASK_ID })).toEqual({
       status: "deleted",
       taskId: REST_TASK_ID,
+    });
+    expect(createList.mapResult?.({ id: MCP_LIST_ID, title: "Groceries" }, {})).toEqual({
+      id: REST_LIST_ID,
+      title: "Groceries",
+    });
+    expect(updateList.mapResult?.({ taskList: { id: MCP_LIST_ID, title: "Renamed" } }, {})).toEqual(
+      {
+        id: REST_LIST_ID,
+        title: "Renamed",
+      },
+    );
+  });
+
+  it("flags an unrecognized task list id instead of failing the write", () => {
+    expect(createList.mapResult?.({ id: "unknown-shape", title: "Groceries" }, {})).toEqual({
+      id: "unknown-shape",
+      title: "Groceries",
+      warning: UNRECOGNIZED_WARNING,
     });
   });
 });
