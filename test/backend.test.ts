@@ -80,6 +80,23 @@ describe("backendFor", () => {
     ]);
   });
 
+  it("keeps audited exact reads held from auto when upstream can ask for elicitation", () => {
+    for (const name of [
+      "google_docs_get",
+      "google_docs_read",
+      "google_drive_export",
+      "google_sheets_read",
+      "google_slides_get",
+      "google_slides_get_page",
+    ]) {
+      const adapter = getBridgedAdapter(name);
+      expect(adapter?.parity, name).toBe("exact");
+      expect(adapter?.holdFromAuto, name).toBe(true);
+      expect(backendFor(name, "auto", "v1self"), name).toBe("rest");
+      expect(backendFor(name, "google-mcp", "v1self"), name).toBe("google-mcp");
+    }
+  });
+
   it("holds a shape-additive adapter from auto when the audit hold is set", () => {
     registerBridgeAdapter({
       localName: "google_drive_held_probe",

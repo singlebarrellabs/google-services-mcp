@@ -49,9 +49,11 @@ the write). `auto` routes only audited `exact` and `additive` adapters.
 52 bridged (23 read, 29 write), 19 planned-write, 58 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
-`google_drive_export` can ask for confirmation through MCP form elicitation
-for files the app cannot open directly. The bridge relays the prompt to the
-connected client and returns its answer. A client that does not advertise form
+`google_drive_export` may ask for confirmation through MCP form elicitation
+for files the app cannot open directly. That file-prompt gate is a precaution
+whose source is not recorded, and it was not observed in the 2026-12-17 read
+audit (no prompts were recorded). The bridge relays any prompt to the connected
+client and returns its answer. A client that does not advertise form
 elicitation gets an error naming `--mode rest` instead of waiting for a prompt
 it cannot show.
 
@@ -59,13 +61,21 @@ In `auto` mode every tool stays registered and the status below also names the
 backend, with one rule on top: a `bridged-read` tool moves to Google MCP only
 when its bridged result matches the REST one (Google-native `size` excluded, as
 defined above), or adds keys without dropping them, and the call needs no
-confirmation the client cannot render. Three of the 23 meet that bar:
-`google_drive_get`, `google_drive_download` and
-`google_drive_list_permissions`. The other twenty keep their REST handler
-there, because the upstream tool omits a key or an item, renames one, uses a
-different id, or asks for form elicitation. Of the twenty-nine bridged writes,
-twenty-five are partial and stay on REST in `auto` until a value-level audit
-passes; `google_sheets_batch_update`, the two Gmail label writes
+confirmation the client cannot render. Three of the 23 meet that bar without a
+hold: `google_drive_get`, `google_drive_download` and
+`google_drive_list_permissions`. Six more matched REST key for key and value
+for value in the 2026-12-17 value-level audit and are `exact`:
+`google_docs_get`, `google_docs_read`, `google_sheets_read`,
+`google_slides_get`, `google_slides_get_page` and `google_drive_export`. They
+stay held from `auto` as a precaution for the form-elicitation gate described
+above: the audit recorded no prompts, so the gate is unmeasured for these
+reads, while a client without form elicitation would fail where REST succeeds
+if upstream asks for confirmation on a file the app cannot open directly. The
+other fourteen reads are `partial` and keep their REST handler there, because
+the upstream tool omits a key or an item, renames one, uses a different id, or
+refuses a supported argument. Of the twenty-nine bridged writes, twenty-five
+are partial and stay on REST in `auto` until a value-level audit passes;
+`google_sheets_batch_update`, the two Gmail label writes
 (`google_gmail_labels_create`, `google_gmail_labels_update`) and
 `google_drive_create_folder` passed their audits and route. `planned-write` and
 `rest-only` tools also stay on REST, and
@@ -362,6 +372,40 @@ their attachment and header refusals. Send, reply, and draft send omit REST's
 under `--mode google-mcp` the bridge refuses those arguments; use
 `--mode rest` (in `auto` this tool stays on REST). The record is
 `docs/research/write-audit-gmail-2026-12-15.md`.
+
+The bridged reads were audited against REST on 2026-12-17 (record:
+`docs/research/read-audit-2026-12-17.md`). Docs get/read, Sheets read (ROWS and
+COLUMNS), Slides get/get-page and Drive export matched REST key for key and
+value for value on both `v1` and `v1self` and are `exact`; they stay held from
+`auto` as a precaution for the form-elicitation gate above (the audit recorded
+no prompts). Docs get/read lift the first tab's `body`, `documentStyle` and
+`namedStyles` from upstream's tabs envelope, Sheets read transposes rows
+locally for COLUMNS (preserving leading empty cells and trimming trailing
+ones), and Drive export strips the UTF-8 byte-order mark Google prepends to
+`text/plain` exports. Gmail thread and draft
+list items, thread and draft detail `historyId`, thread list items and label
+casing now project to the REST shape; those reads stay `partial` because the
+audited inbox message's body differed (REST 796 characters against upstream
+777), sender, recipient and date strings lose header formatting, upstream's
+metadata format omits subject and snippet, labels omit
+the legacy `YELLOW_STAR` system label, filters omit `action.forward` and
+`criteria.excludeChats` and use `criteria.containWords` for `query`, and the
+50-per-page upstream cap refuses a 51-100 `maxResults` instead of reducing it.
+Calendar `get_event` matched an override-reminder event on both variants after
+converting UTC times to the stored zone offset, rewriting the link host and
+rebuilding reminders; it stays `partial` because upstream omits reminders for
+calendar-default events (REST reports `{useDefault: true}`), attendee items
+carry upstream-only fields, and an event with no time zone cannot be converted.
+`list_calendars` omits `isPrimary` and `accessRole`. Sheets get matches REST
+metadata without a range and refuses `range` because upstream returns metadata
+only. Drive list sends the REST sort order and default page size 25; a query
+matches items, order and values apart from the extra `parents` and `trashed`
+fields, while the no-query recent listing returns a different item set from
+REST's Drive listing. Tasks list keeps the `~default` id and flagged
+unrecognized task ids against REST's opaque ids, refuses `dueBefore`/`dueAfter`,
+and keeps the `complete_task` hidden difference. Contacts search has no REST
+baseline on the audited account (the REST call returned an insufficient
+authentication scopes error); upstream returns only a name and one email.
 
 ## Paginated lists
 

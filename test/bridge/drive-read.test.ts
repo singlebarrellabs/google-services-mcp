@@ -133,8 +133,14 @@ describe("Drive read adapters", () => {
       query: "q",
       pageSize: 5,
       pageToken: "t",
+      orderBy: "modifiedTime desc",
     });
-    expect(list.mapArgs({ pageSize: 5 })).toEqual({ pageSize: 5 });
+    expect(list.mapArgs({ pageSize: 5 })).toEqual({
+      pageSize: 5,
+      orderBy: "modifiedTime desc",
+    });
+    // The local default is 25; upstream would otherwise default to 10.
+    expect(list.mapArgs({})).toEqual({ pageSize: 25, orderBy: "modifiedTime desc" });
   });
 
   it("maps upstream files into the local list shape", () => {
@@ -385,6 +391,22 @@ describe("Drive read adapters", () => {
     ).toEqual({ data: "aGVsbG8=", binary: true });
   });
 
+  it("strips the UTF-8 byte-order mark Google adds to text exports", async () => {
+    const encoded = Buffer.from(`\uFEFFhello`, "utf8").toString("base64");
+    expect(
+      await adapter("google_drive_export").mapResult?.(encoded, {
+        mimeType: "text/plain",
+      }),
+    ).toEqual({ data: "hello", binary: false });
+    const target = join(tmpRoot, "export", "bom.txt");
+    const saved = await adapter("google_drive_export").mapResult?.(encoded, {
+      mimeType: "text/plain",
+      saveToPath: target,
+    });
+    expect(saved).toEqual({ savedTo: target });
+    expect(await readFile(target, "utf8")).toBe("hello");
+  });
+
   it("calls search_files end to end with the local list arguments", async () => {
     const result = await call("google_drive_list", {
       query: "name contains 'Report'",
@@ -393,7 +415,11 @@ describe("Drive read adapters", () => {
 
     expect(mock.calls.at(-1)).toMatchObject({
       name: "search_files",
-      args: { query: "name contains 'Report'", pageSize: 5 },
+      args: {
+        query: "name contains 'Report'",
+        pageSize: 5,
+        orderBy: "modifiedTime desc",
+      },
     });
     expect(JSON.parse(result.content[0]?.text ?? "")).toMatchObject({
       items: [{ id: "f1", name: "Report" }],
@@ -406,7 +432,7 @@ describe("Drive read adapters", () => {
 
     expect(mock.calls.at(-1)).toMatchObject({
       name: "list_recent_files",
-      args: { pageSize: 3 },
+      args: { pageSize: 3, orderBy: "modifiedTime desc" },
     });
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       items: [{ id: "r1", name: "Recent" }],

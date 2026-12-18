@@ -33,8 +33,10 @@ export interface BridgedToolAdapter {
   parity: "exact" | "additive" | "partial";
   /**
    * Keep this adapter on REST in `auto` even when its shape is exact or
-   * additive: the write has not passed a value-level audit, and routing it
-   * would change which backend applies the mutation.
+   * additive: the tool has not passed its value-level audit, or, as a
+   * precaution, its upstream tool may ask for a confirmation the connected
+   * client cannot render (so a client without form elicitation would fail
+   * where REST succeeds).
    */
   holdFromAuto?: boolean;
   /**
