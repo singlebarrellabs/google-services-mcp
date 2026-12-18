@@ -169,8 +169,10 @@ export const GmailReadAdapters: BridgedToolAdapter[] = [
     googleTool: "get_thread",
     readOnly: true,
     // Value-level audit 2026-12-17: historyId is taken from the last message
-    // and matches REST; sender/date formatting and upstream's METADATA_ONLY
-    // message shape still differ, so this stays partial.
+    // and matches REST; the sampled message differed in body (REST 796
+    // characters against upstream 777), sender, recipient and date formatting,
+    // and upstream's METADATA_ONLY shape omits subject and snippet, so this
+    // stays partial.
     parity: "partial",
     mapArgs: (args) => ({ threadId: args.id, messageFormat: threadFormat(args.format) }),
     mapResult: normalizeGmailThread,
