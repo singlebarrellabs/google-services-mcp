@@ -248,9 +248,10 @@ What registers in this mode:
 | `v1self` (default) | 51 | 22 forwarded read tools + 24 write tools + 5 local `account_*` tools |
 | `v1` | 57 | adds Contacts search, Tasks and Calendar delete, and the three Gmail send tools |
 
-`--mcp-variant v1self` leaves out the tools Google serves only on `v1`. Any
-bridged call can ask for confirmation, and the prompt is relayed to the client
-as an MCP form elicitation when the client advertises that capability.
+`--mcp-variant v1self` leaves out the tools Google serves only on `v1`. A
+bridged call can ask for confirmation; approval-gated writes did, and the
+prompt is relayed to the client as an MCP form elicitation when the client
+advertises that capability.
 `google_gmail_filters_create` and `google_drive_trash` ask on both variants;
 `google_tasks_delete` and `google_calendar_delete_event` ask on `v1`, and a
 `google_calendar_respond` on a secondary calendar asks on both variants.
@@ -318,8 +319,8 @@ the confirmation precaution above, and fourteen are `partial`:
 
 - Gmail message, draft and thread detail reads (`google_gmail_get`,
   `google_gmail_drafts_get`, `google_gmail_threads_get`): `FULL_CONTENT`
-  matches REST for HTML-only messages, but multipart text bodies differ in line
-  endings, sender and date lose header formatting, and upstream's metadata
+  returns the HTML body for HTML-only messages, but multipart bodies differ,
+  `from`, `to` and `date` lose header formatting, and upstream's metadata
   format omits subject and snippet.
 - `google_gmail_threads_list`, `google_gmail_drafts_list`: items now project to
   the REST summaries and matched on the audited account, but upstream caps a

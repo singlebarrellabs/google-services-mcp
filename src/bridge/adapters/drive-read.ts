@@ -31,9 +31,10 @@
 // `google_drive_list` stays `partial`: search_files with a query
 // matched item values and order once `orderBy: modifiedTime desc` is sent, but
 // list_recent_files returned a different item set from REST's Drive listing
-// (7 of the top 10 shared even with the same sort order), and the default
-// upstream page size is 10 where the local tool defaults to 25. The adapter
-// now sends pageSize 25 when omitted and the REST sort order.
+// (8 of the top 10 matched core fields with the same sort order, with items 8
+// and 9 differing), and the default upstream page size is 10 where the local
+// tool defaults to 25. The adapter now sends pageSize 25 when omitted and the
+// REST sort order.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";

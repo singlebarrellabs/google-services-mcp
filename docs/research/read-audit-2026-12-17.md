@@ -14,8 +14,10 @@ two-slide deck with a created text box, one text file, one export document and
 one CSV spreadsheet. All 17 cleanup actions succeeded; a post-cleanup Drive
 query for the run's tag returned 0 items, and the draft, filter, calendar,
 task list, events and tagged tasks were confirmed gone (the deleted calendar
-event reads back absent or cancelled). No prompts were recorded. The summary
-is `docs/research/read-audit-2026-12-17.json`.
+event reads back absent or cancelled). Gmail message and thread cases sampled
+the newest inbox message at run time, so a later inbox arrival changes which
+message is sampled on a rerun. No prompts were recorded. The summary is
+`docs/research/read-audit-2026-12-17.json`.
 
 ## Results
 
@@ -51,19 +53,20 @@ is `docs/research/read-audit-2026-12-17.json`.
   UTF-8 byte-order mark to the MCP `text/plain` payload; the adapter strips a
   leading byte-order mark for text exports before decoding or saving. `exact`,
   held from `auto` as a precaution for the form-elicitation gate.
-- `google_gmail_get`, `google_gmail_drafts_get`: `FULL_CONTENT` now makes an
-  HTML-only message and the audited HTML-only draft match REST's `body`; the
-  remaining differences are the `date` string (RFC 2822 header against an ISO
-  timestamp) and `from` (the upstream sender is the bare address, without the
-  display name). A separate 10-message probe with `FULL_CONTENT` matched REST's
-  body for the HTML-only messages and differed on the seven multipart messages
-  (REST returns the raw text/plain part with CRLF; upstream normalizes line
-  endings and trims). Stays `partial`.
+- `google_gmail_get`, `google_gmail_drafts_get`: on the audited inbox message
+  `google_gmail_get` differed in `body` (REST 796 characters against upstream
+  777, common prefix 54), `date` (RFC 2822 header against an ISO timestamp),
+  `from` (REST display-name header against the bare address) and `to` (REST
+  formatted recipient header against the bare addresses). The HTML-only draft
+  matched REST's `body` with `FULL_CONTENT`; its differences were `date` and
+  `from`. Multipart bodies come back in REST's stored form against upstream's
+  normalized plain text. Stays `partial`.
 - `google_gmail_threads_get`: the adapter now takes `historyId` from the last
   message (matching REST) and no longer adds a top-level `snippet` REST does
-  not return. `FULL_CONTENT` leaves the `date` and `from` differences above;
-  `format: "metadata"` additionally misses the message `subject` and `snippet`
-  because upstream's `METADATA_ONLY` response omits them. Stays `partial`.
+  not return. `FULL_CONTENT` left the same `body`, `date`, `from` and `to`
+  differences on the sampled message; `format: "metadata"` omitted the message
+  `snippet` and `subject` because upstream's `METADATA_ONLY` response omits
+  them, and also differed in `date`, `from` and `to`. Stays `partial`.
 - `google_gmail_threads_list`: items now project to REST's
   `{id, snippet, historyId}` using the last message (snippet and historyId
   matched REST on all 10 sampled threads), and values matched; `nextPageToken`

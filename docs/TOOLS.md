@@ -49,9 +49,11 @@ the write). `auto` routes only audited `exact` and `additive` adapters.
 52 bridged (23 read, 29 write), 19 planned-write, 58 rest-only, 5 local.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
-`google_drive_export` can ask for confirmation through MCP form elicitation
-for files the app cannot open directly. The bridge relays the prompt to the
-connected client and returns its answer. A client that does not advertise form
+`google_drive_export` may ask for confirmation through MCP form elicitation
+for files the app cannot open directly. That file-prompt gate is a precaution
+from earlier bridge planning and was not observed in the 2026-12-17 read audit
+(no prompts were recorded). The bridge relays any prompt to the connected
+client and returns its answer. A client that does not advertise form
 elicitation gets an error naming `--mode rest` instead of waiting for a prompt
 it cannot show.
 
@@ -383,7 +385,7 @@ ones), and Drive export strips the UTF-8 byte-order mark Google prepends to
 `text/plain` exports. Gmail thread and draft
 list items, thread and draft detail `historyId`, thread list items and label
 casing now project to the REST shape; those reads stay `partial` because
-multipart text bodies differ in line endings, sender/date strings lose header
+multipart bodies differ, sender, recipient and date strings lose header
 formatting, upstream's metadata format omits subject and snippet, labels omit
 the legacy `YELLOW_STAR` system label, filters omit `action.forward` and
 `criteria.excludeChats` and use `criteria.containWords` for `query`, and the
