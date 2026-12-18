@@ -79,7 +79,11 @@ function listCalendars(raw: unknown): Args {
   return page;
 }
 
-/** UTC offset for an instant in an IANA zone, e.g. `-07:00` (or `Z` for GMT). */
+/**
+ * UTC offset for an instant in an IANA zone, e.g. `-07:00`, or `Z` for a
+ * zero offset. ICU builds differ on how they spell UTC (`GMT` against
+ * `GMT+00:00`), so both map to `Z`.
+ */
 function zoneOffset(date: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -88,7 +92,10 @@ function zoneOffset(date: Date, timeZone: string): string {
   const name = parts.find((part) => part.type === "timeZoneName")?.value ?? "GMT";
   const match = /^GMT([+-])(\d{1,2})(?::(\d{2}))?$/.exec(name);
   if (match === null) return "Z";
-  return `${match[1]}${match[2]?.padStart(2, "0")}:${match[3] ?? "00"}`;
+  const hours = Number(match[2]);
+  const minutes = Number(match[3] ?? "00");
+  if (hours === 0 && minutes === 0) return "Z";
+  return `${match[1]}${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
 /**
