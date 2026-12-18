@@ -68,27 +68,30 @@ project, so these changes apply to your project, not to the maintainer.
 What that means for this server:
 
 - **Tiers apply to your project.** Standard is free and enforces the published
-  quotas for each API. The listed generally available Google MCP servers are
-  capped at 5,000 requests per day, per project, per product on Standard;
+  quotas for each API. Google's pricing page caps the generally available Google
+  MCP servers it names (Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat and
+  Tasks) at 5,000 requests per day, per project, per product on Standard;
   `search_threads` and `list_drafts` each count as 10 requests per call. REST
   calls use each API's own published quotas. Over 99% of active developers sit
   inside these limits.
 - **External agent use over REST is not the compliant path from 2027-02-01.**
   External AI agents or similar access tools must use a Google MCP or the
   Workspace CLI to obtain Workspace data; external agents calling REST APIs
-  directly are limited to Standard Tier quotas regardless of the tier chosen.
-  Internal agentic use cases may choose REST, MCP or the CLI, and the Standard
-  Tier internal-use exception allows higher quotas without Scaled Tier.
-  `--mode google-mcp` is the Google MCP path: 66 bridged tools on the default
-  `v1self` variant plus the 5 local account tools (71 total). `--mode auto`
-  keeps all 134 tools registered and routes audited tools to Google MCP.
+  directly are limited to Standard Tier quotas regardless of the tier chosen,
+  so Scaled does not buy headroom for `--mode rest`. Internal agentic use
+  cases may choose REST, MCP or the CLI, and the Standard Tier internal-use
+  exception can raise quotas without Scaled Tier. `--mode google-mcp` is the
+  Google MCP path: 66 bridged tools on the default `v1self` variant plus the 5
+  local account tools (71 total). `--mode auto` keeps all 134 tools
+  (`docs/TOOLS.md`: 73 bridged, 56 rest-only, 5 local) registered and routes
+  audited tools to Google MCP.
 - **Gmail send is covered on Google's side.** The live `gmailmcp` endpoint
   exposes `send_message`, `reply`, `forward`, `update_draft`, labels and
   filters. Gmail attachments are the exception: Google exposes no attachment
   tool.
 - **Coverage, enumerated with `tools/list` on 2026-12-18:** Gmail 30, Drive 18,
   Calendar 9, Chat 14, Sheets 9, Tasks 12, Slides 4, People 3, Docs 2, Universal
-  Search 1 — 102 tools on `/mcp/v1` (39 read-only) and 80 on `/mcp/v1self`.
+  Search 1: 102 tools on `/mcp/v1` (39 read-only) and 80 on `/mcp/v1self`.
   Sheets, Docs and Slides edits go through a `batchUpdate` passthrough, so one
   tool covers many operations. The full drift record is
   `docs/research/google-mcp-recheck-2026-12-18.md`.
@@ -98,8 +101,8 @@ What that means for this server:
   calendar, Meet link creation and event listing/free-busy; Contacts list, get,
   create, update and delete; creating a document, spreadsheet or presentation;
   Forms; and YouTube. Some have a Google tool that does less or differs; see
-  [docs/TOOLS.md](docs/TOOLS.md) for every routed and REST-served tool with its
-  parity reason.
+  [docs/TOOLS.md](docs/TOOLS.md) for every tool's bridge status and parity
+  notes.
 
 Sources: [usage tiers and quotas][tiers], [API and MCP pricing][pricing] and the
 [Workspace AI Tools Addendum][addendum]. This section was last reviewed on
