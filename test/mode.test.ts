@@ -169,9 +169,9 @@ describe("serve defaults", () => {
     }
   }
 
-  it("registers all 134 tools when no flags are given", async () => {
+  it("registers all 136 tools when no flags are given", async () => {
     const defaults = await toolNames(parseServeArgs([]));
-    expect(defaults).toHaveLength(134);
+    expect(defaults).toHaveLength(136);
   });
 
   it("registers the same tools for an omitted mode as for an explicit rest mode", async () => {

@@ -93,6 +93,11 @@ function redact(text: string): string {
   return out;
 }
 
+/** Redact token-shaped substrings from untrusted text. */
+export function redactText(text: string): string {
+  return redact(text);
+}
+
 function serviceName(domain: BridgeDomain): string {
   return domain === "contacts" ? "people.googleapis.com" : `${domain}mcp.googleapis.com`;
 }

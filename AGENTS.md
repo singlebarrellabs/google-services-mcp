@@ -39,6 +39,12 @@ src/
     google-only-tools.ts  # generated manifest of 48 Google-only MCP tools
     endpoints.ts          # Google MCP hosts, variants, URL overrides
     registry.ts           # local tool name -> adapter map
+  rest/
+    catalog.ts            # discovery-backed REST catalog, caching, method search
+    call.ts               # validate params, build URL, uploads, invoke method
+    services.ts           # 12 supported REST services and discovery URLs
+    types.ts              # discovery method/catalog types
+    discovery-snapshot.ts # generated offline fallback catalog
   tools/
     index.ts              # registerTools(server): REST + Google MCP tool surface
   util/
@@ -54,8 +60,11 @@ When an adapter serves the tool (`--mode auto` or `--mode google-mcp`),
 endpoint instead; `backendFor` decides between REST, Google MCP, and absent.
 `auto` exposes the union of REST-backed tools and Google-only MCP proxies and
 routes every tool with an adapter to Google MCP; `google-mcp` exposes only
-adapter-backed tools plus local `google_account_*`; `rest` is the unchanged
-134-tool REST default. Default MCP variant is `v1`.
+adapter-backed tools plus local `google_account_*`; `rest` is the 134 named
+REST tools plus the 2 discovery-backed generic tools (`google_rest_methods`,
+`google_rest_call`, 136 total). The generic tools also register in `auto` but
+not strict `google-mcp`, and `--services rest` selects them alone. Default MCP
+variant is `v1`.
 
 ## Conventions
 

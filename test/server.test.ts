@@ -220,7 +220,9 @@ describe("server tool registration", () => {
     expect(names).toContain("google_forms_rename");
     expect(names).toContain("google_forms_delete");
     expect(names).toContain("google_forms_export_responses");
-    expect(names.length).toBe(134);
+    expect(names).toContain("google_rest_methods");
+    expect(names).toContain("google_rest_call");
+    expect(names.length).toBe(136);
   });
 });
 

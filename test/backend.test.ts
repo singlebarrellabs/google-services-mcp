@@ -140,16 +140,18 @@ describe("backendFor", () => {
 });
 
 describe("registration", () => {
-  it("registers the 182-tool union in auto mode by default", () => {
+  it("registers the 184-tool union in auto mode by default", () => {
     const auto = new RecordingServer();
     registerTools(auto as unknown as McpServer, { mode: "auto" });
-    expect(auto.names).toHaveLength(182);
+    expect(auto.names).toHaveLength(184);
+    expect(auto.names).toContain("google_rest_methods");
+    expect(auto.names).toContain("google_rest_call");
   });
 
-  it("registers 167 tools in auto v1self and 105 in strict v1self", () => {
+  it("registers 169 tools in auto v1self and 105 in strict v1self", () => {
     const autoSelf = new RecordingServer();
     registerTools(autoSelf as unknown as McpServer, { mode: "auto", mcpVariant: "v1self" });
-    expect(autoSelf.names).toHaveLength(167);
+    expect(autoSelf.names).toHaveLength(169);
 
     const strictSelf = new RecordingServer();
     registerTools(strictSelf as unknown as McpServer, {

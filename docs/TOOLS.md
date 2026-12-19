@@ -14,19 +14,60 @@ works in tool calls.
 Every tool definition is sent to the client on connect. Pass
 `serve --services <list>` to register only some domains, where each name below
 is the `google_<domain>_` prefix: `account`, `calendar`, `chat`, `contacts`,
-`docs`, `drive`, `forms`, `gmail`, `sheets`, `slides`, `tasks`, `workspace`,
-`youtube`.
+`docs`, `drive`, `forms`, `gmail`, `rest`, `sheets`, `slides`, `tasks`,
+`workspace`, `youtube`.
 
 With no flag every tool registers, which is the default.
+
+## Dynamic REST layer
+
+Two discovery-backed tools cover every method of the 12 supported Google REST
+APIs — Gmail, Calendar, Drive, People, Tasks, Sheets, Docs, Slides, Chat,
+YouTube, Forms and Meet (425 methods at the bundled snapshot): `google_rest_methods`
+and `google_rest_call`. They register in `rest` and `auto` mode, are absent
+from strict `google-mcp`, and are selected alone by `--services rest`. Prefer
+a named `google_*` tool when one covers the operation.
+
+`google_rest_methods` inspects Google's public discovery catalogs without
+calling them. Omit all arguments to list the 12 services; pass `method` (for
+example `youtube.captions.download`) to describe one method's parameters,
+request and response schemas, scopes and media-upload support; pass `service`
+and/or `query` to search method ids, paths and descriptions with `limit`
+(default 50, max 200) and `offset` pagination; pass `refresh: true` to force a
+live discovery fetch. Catalogs are cached per service for 24 hours under the
+data directory (`GOOGLE_MCP_DISCOVERY_TTL_MS` overrides the TTL) with a
+bundled snapshot fallback when offline. Regenerate the snapshot with
+`node scripts/generate-rest-discovery-snapshot.mjs`.
+
+`google_rest_call` invokes a method by its discovery id:
+
+- `method` (string, required) — fully qualified discovery method id, e.g.
+  `chat.spaces.list`.
+- `params` (object, optional) — path and query parameters keyed by discovery
+  name. Repeated query parameters take an array. Standard query parameters
+  `alt`, `fields` and `prettyPrint` are accepted too.
+- `body` (object, optional) — JSON request body for methods that accept one.
+- `upload` (object, optional) — `path` or `contentBase64`, plus `mimeType`, for
+  methods with `supportsMediaUpload`; sent as `multipart/related` with `body`
+  as the JSON metadata part.
+- `saveToPath` (string, optional) — write the raw response bytes to a path
+  inside the save root instead of returning them inline.
+- `account` (string, optional) — account nickname to use.
+
+Responses come back as parsed JSON, text, or a base64 binary object
+`{ binary, contentType, size, data }`. Failures return one redacted error
+line naming the HTTP status and the likely fix (re-authorize on 401, enable
+the API or grant the method scope on 403, wait on 429).
 
 ## Bridge status
 
 The server exposes the union of REST-backed tools and Google's Model Context
-Protocol (MCP) tools. `--mode rest` registers the original REST surface (134
-tools). `--mode auto` registers every REST-backed tool plus every Google MCP
-tool (182 tools on the default `v1` surface; 167 on `v1self`).
-`--mode google-mcp` registers only Google MCP-backed tools plus local account
-management (127 on `v1`; 105 on `v1self`).
+Protocol (MCP) tools. `--mode rest` registers the original REST surface plus
+the two dynamic REST tools (136 tools). `--mode auto` registers every
+REST-backed tool plus every Google MCP tool (184 tools on the default `v1`
+surface; 169 on `v1self`). `--mode google-mcp` registers only Google
+MCP-backed tools plus local account management (127 on `v1`; 105 on
+`v1self`).
 
 Each tool has one status:
 
@@ -53,10 +94,11 @@ tools on throwaway objects and compares result keys, values and readback (the
 record read back over REST after the write).
 
 Counts against the 2026-12-18 Google surface: 74 bridged (24 read, 50 write),
-48 google-only, 55 rest-only and 5 local = 182 tools. In `auto`, every bridged
-and google-only tool routes to Google MCP; `rest-only` tools use REST and
-`local` tools run in-process. Google's `/mcp/v1` has 102 tools and
-`/mcp/v1self` has 80; every one is covered by an adapter or raw proxy.
+48 google-only, 57 rest-only (55 named tools plus the 2 dynamic REST tools)
+and 5 local = 184 tools. In `auto`, every bridged and google-only tool routes
+to Google MCP; `rest-only` tools use REST and `local` tools run in-process.
+Google's `/mcp/v1` has 102 tools and `/mcp/v1self` has 80; every one is
+covered by an adapter or raw proxy.
 
 Default `--mcp-variant` is `v1`. On explicit `v1self`, 15 google-only proxies
 whose upstream exists only on `v1` are absent, and 7 bridged local tools whose

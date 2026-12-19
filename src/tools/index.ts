@@ -10,6 +10,9 @@ import { BridgeElicitationUnsupportedError } from "../bridge/errors.js";
 import { GOOGLE_ONLY_TOOLS, googleOnlyInputSchema } from "../bridge/google-only.js";
 import { getBridgedAdapter } from "../bridge/registry.js";
 import { DEFAULT_MCP_VARIANT, DEFAULT_MODE, type McpVariant, type ServerMode } from "../mode.js";
+import { executeRestCall, formatRestError, type RestCallInput } from "../rest/call.js";
+import { findRestMethod, loadRestCatalog, lookupRestMethods } from "../rest/catalog.js";
+import { REST_SERVICE_NAMES, serviceFromMethodId } from "../rest/services.js";
 import {
   createCalendar,
   createEvent,
@@ -3375,6 +3378,134 @@ export function registerTools(
       withClient(account, (client) =>
         exportFormResponsesToSheet(client, { formId, spreadsheetId, sheetName }),
       ),
+  );
+
+  // ---- Dynamic REST layer ------------------------------------------------
+  // Discovery-backed lookup and generic invocation cover every REST method of
+  // the supported Google APIs, including methods no named tool wraps. They are
+  // absent from strict `google-mcp` mode (no adapter exists for them) and can
+  // be selected alone with `--services rest`. Named tools remain the preferred
+  // route wherever one covers the operation.
+  tool(
+    "google_rest_methods",
+    {
+      title: "Search Google REST API methods",
+      description:
+        "Inspect Google's REST API discovery catalogs without calling them. Omit all arguments to list the 12 supported services (gmail, calendar, drive, people, tasks, sheets, docs, slides, chat, youtube, forms, meet). Pass method (a fully qualified id such as youtube.captions.download) to describe one method's parameters, request/response schemas, scopes and media-upload support. Pass service and/or query to search method ids, paths and descriptions; results are paginated. Covers every REST method, including ones no named google_* tool exposes. Metadata is fetched live from Google and cached, with a bundled snapshot fallback; pass refresh=true to force a live reload.",
+      inputSchema: {
+        service: z
+          .string()
+          .optional()
+          .describe(
+            "REST service name (gmail, calendar, drive, people, tasks, sheets, docs, slides, chat, youtube, forms, meet).",
+          ),
+        method: z
+          .string()
+          .optional()
+          .describe("Fully qualified method id to describe, e.g. youtube.captions.download."),
+        query: z
+          .string()
+          .optional()
+          .describe("Words to match against method id, path and description."),
+        refresh: z
+          .boolean()
+          .optional()
+          .describe("Force a live discovery fetch instead of using the cached catalog."),
+        limit: z
+          .number()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe("Max results to return (default 50, max 200)."),
+        offset: z
+          .number()
+          .min(0)
+          .optional()
+          .describe("Offset into the result list for pagination (default 0)."),
+      },
+    },
+    async (args) => {
+      try {
+        return ok(await lookupRestMethods(args));
+      } catch (error) {
+        return err(error);
+      }
+    },
+  );
+
+  tool(
+    "google_rest_call",
+    {
+      title: "Call a Google REST API method",
+      description:
+        "Call any method in the 12 supported Google REST APIs (gmail, calendar, drive, people, tasks, sheets, docs, slides, chat, youtube, forms, meet) by its discovery method id, e.g. youtube.captions.download or chat.spaces.list. Use google_rest_methods first to see the method's parameters, request schema, scopes and upload support. Path and query parameters go in params; JSON request bodies go in body; uploads (path or contentBase64 plus mimeType) use Google's simple multipart upload; pass alt=\"media\" in params for media downloads, and saveToPath to write the raw response to a file inside the save root instead of returning it inline. For operations already covered by a named google_* tool, prefer that named tool; this generic layer exists for methods the named tools do not cover. Returns parsed JSON, text, or a base64 binary object { binary, contentType, size, data }.",
+      inputSchema: {
+        method: z
+          .string()
+          .describe("Fully qualified discovery method id, e.g. youtube.captions.download."),
+        params: z
+          .record(
+            z.string(),
+            z.union([
+              z.string(),
+              z.number(),
+              z.boolean(),
+              z.array(z.union([z.string(), z.number(), z.boolean()])),
+            ]),
+          )
+          .optional()
+          .describe(
+            "Path and query parameters keyed by discovery parameter name. Repeated query parameters take an array.",
+          ),
+        body: z.unknown().optional().describe("JSON request body for methods that accept one."),
+        upload: z
+          .object({
+            path: z.string().optional(),
+            contentBase64: z.string().optional(),
+            mimeType: z.string(),
+          })
+          .optional()
+          .describe(
+            "Media upload for methods with supportsMediaUpload: exactly one of path or contentBase64 plus mimeType. Sent as multipart/related with body as the JSON metadata part.",
+          ),
+        saveToPath: z
+          .string()
+          .optional()
+          .describe(
+            "Write the raw response bytes to this path (inside the save root) instead of returning them inline.",
+          ),
+        account: z.string().optional().describe("Account nickname to use."),
+      },
+    },
+    async ({ method, params, body, upload, saveToPath, account }) => {
+      try {
+        const methodId = method.trim();
+        const service = serviceFromMethodId(methodId);
+        if (service === undefined) {
+          throw new Error(
+            `Cannot infer REST service from method "${method}". Use a fully qualified method id such as youtube.captions.download (services: ${REST_SERVICE_NAMES.join(", ")}).`,
+          );
+        }
+        const loaded = await loadRestCatalog(service);
+        const definition = findRestMethod(loaded.catalog, methodId);
+        const input: RestCallInput = {
+          ...(params !== undefined ? { params } : {}),
+          ...(body !== undefined ? { body } : {}),
+          ...(upload !== undefined ? { upload } : {}),
+          ...(saveToPath !== undefined ? { saveToPath } : {}),
+        };
+        return ok(
+          await executeRestCall(
+            () => authManager.getClient(account),
+            loaded.catalog,
+            definition,
+            input,
+          ),
+        );
+      } catch (error) {
+        return err(formatRestError(error));
+      }
+    },
   );
 
   // ---- Google-only MCP tools --------------------------------------------
