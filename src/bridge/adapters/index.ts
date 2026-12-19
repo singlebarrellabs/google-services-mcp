@@ -1,6 +1,7 @@
 // Registers every adapter the bridge ships. Kept separate from `registry.ts` so
 // the registry stays dependency-free and tests can install their own adapters.
 
+import { googleOnlyAdapters } from "../google-only.js";
 import { getBridgedAdapter, registerBridgeAdapter } from "../registry.js";
 import { CalendarReadAdapters } from "./calendar-read.js";
 import { CalendarWriteAdapters } from "./calendar-write.js";
@@ -30,6 +31,7 @@ const ALL = [
   ...WorkspaceWriteAdapters,
   ...TasksReadAdapters,
   ...TasksWriteAdapters,
+  ...googleOnlyAdapters(),
 ];
 
 /** Idempotent: a test that resets the registry can register everything again. */

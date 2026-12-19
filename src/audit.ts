@@ -1,9 +1,9 @@
 // Audit Google's live tool surface against the compiled adapters.
 //
 // `tools/list` is open without credentials, so this needs no account. A new
-// tool is a candidate for D9: add an adapter, run the live parity audit, then
-// route it. A missing tool means an adapter points at a name Google no longer
-// serves.
+// tool is a candidate for D9: add an adapter or a Google-only proxy, run the
+// parity audit, and refresh the live surface. A missing tool means an adapter
+// or proxy points at a name Google no longer serves.
 
 import { registerAllBridgeAdapters } from "./bridge/adapters/index.js";
 import {
@@ -47,17 +47,19 @@ export function mappedToolNames(domain: BridgeDomain, variant: McpVariant = "v1"
   for (const localName of listBridgedToolNames()) {
     const adapter = getBridgedAdapter(localName);
     if (adapter === undefined || adapter.domain !== domain) continue;
-    // `/mcp/v1self` omits some tools; their adapters are absent by design,
-    // not because Google dropped the name.
-    if (variant === "v1self" && adapter.v1Only === true) continue;
+    // `/mcp/v1self` omits some tools, and People has no v1self endpoint; the
+    // adapters are absent by design, not because Google dropped the name.
+    if (variant === "v1self" && (adapter.v1Only === true || adapter.domain === "contacts")) {
+      continue;
+    }
     if (typeof adapter.googleTool === "string") {
       names.add(adapter.googleTool);
       continue;
     }
-    // A tool chosen from the arguments: probe both branches.
-    for (const probe of [{}, { query: "x" }]) {
+    // A tool chosen from the arguments: probe each branch.
+    for (const probe of [{}, { query: "x" }, { content: "x" }]) {
       try {
-        names.add(adapter.googleTool(probe));
+        names.add(adapter.googleTool(probe, { variant }));
       } catch {
         // A probe that needs more arguments adds nothing; the static set still
         // covers the other adapters.
@@ -169,10 +171,12 @@ export function formatAudit(report: AuditReport): string {
     `${addedReads} new read(s), ${addedWrites} new write(s), ${missing} missing tool(s).`,
   );
   if (missing > 0) {
-    lines.push("A missing tool means an adapter points at a name Google no longer serves.");
+    lines.push(
+      "A missing tool means an adapter or proxy points at a name Google no longer serves.",
+    );
   } else if (addedReads > 0) {
     lines.push(
-      "New reads are candidates: add an adapter, run the parity audit, then route it (D9).",
+      "New reads are candidates: add an adapter or a Google-only proxy, then run the parity audit (D9).",
     );
   }
   return `${lines.join("\n")}\n`;

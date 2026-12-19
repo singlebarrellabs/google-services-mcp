@@ -97,11 +97,6 @@ describe("Workspace write adapters", () => {
     ]) {
       expect(byLocalName(name).parity, name).toBe("exact");
     }
-    // The two Sheets deletes prompt for an approval_choice on both variants.
-    expect(byLocalName("google_sheets_delete_sheet").holdFromAuto).toBe(true);
-    expect(byLocalName("google_sheets_delete_rows").holdFromAuto).toBe(true);
-    expect(byLocalName("google_sheets_batch_update").holdFromAuto).toBeUndefined();
-    expect(byLocalName("google_sheets_add_sheet").holdFromAuto).toBeUndefined();
   });
 
   it("maps the value writers and refuses RAW", () => {

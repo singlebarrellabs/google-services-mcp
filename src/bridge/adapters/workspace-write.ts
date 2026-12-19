@@ -240,9 +240,8 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     // wrapper (src/tools/index.ts google_sheets_delete_sheet) adds
     // `status: "deleted"` and `sheetId` to the service result, and this
     // adapter mirrors that tool result. The call prompted for an
-    // approval_choice on both variants, so auto keeps it on REST.
+    // approval_choice on both variants; the bridge relays the prompt.
     parity: "exact",
-    holdFromAuto: true,
     mapArgs: (args) => ({
       spreadsheetId: args.spreadsheetId,
       requests: [deleteSheetRequest(requiredNumber(args, "sheetId"))],
@@ -296,10 +295,9 @@ export const WorkspaceWriteAdapters: BridgedToolAdapter[] = [
     readOnly: false,
     // Value-level audit 2026-12-18: the row-count readback matched REST on v1
     // and v1self, and the result is the REST keys plus `status`. The call
-    // prompted for an approval_choice on both variants, so auto keeps it on
-    // REST.
+    // prompted for an approval_choice on both variants; the bridge relays the
+    // prompt.
     parity: "additive",
-    holdFromAuto: true,
     mapArgs: (args) => ({
       spreadsheetId: args.spreadsheetId,
       requests: [

@@ -1,5 +1,6 @@
-// The bridge's tool registry. Domain modules register adapters at import time;
-// `google-mcp` mode consults this map and registers nothing else.
+// The bridge's tool registry. Domain modules and the generated Google-only
+// manifest register adapters at import time; `google-mcp` and `auto` consult
+// this map to pick the backend for each tool.
 
 import type { BridgedToolAdapter } from "./adapter.js";
 

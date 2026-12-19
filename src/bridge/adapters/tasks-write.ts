@@ -1,9 +1,8 @@
 // Tasks write adapters. All four are partial: the Google MCP tools find a task
 // by id alone, while the local tools take a task list id, and the create and
 // update schemas split the local RFC3339 `due` into scheduled/deadline dates.
-// None of them is routed in `auto` until a value-level audit passes; the strict
-// surface uses them and the adapters fail closed on an argument they cannot
-// honor.
+// `auto` routes every bridged adapter to Google MCP; the adapters fail closed
+// on an argument they cannot honor.
 //
 // Measured 2026-12-12 with an unauthenticated `tools/list` POST to
 // https://tasksmcp.googleapis.com/mcp/v1:

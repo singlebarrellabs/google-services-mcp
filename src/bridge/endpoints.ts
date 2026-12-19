@@ -8,33 +8,39 @@ export type BridgeDomain =
   | "gmail"
   | "drive"
   | "calendar"
+  | "chat"
   | "sheets"
   | "slides"
   | "docs"
   | "tasks"
-  | "contacts";
+  | "contacts"
+  | "workspace";
 
 export const BRIDGE_DOMAINS = [
   "gmail",
   "drive",
   "calendar",
+  "chat",
   "sheets",
   "slides",
   "docs",
   "tasks",
   "contacts",
+  "workspace",
 ] as const satisfies readonly BridgeDomain[];
 
 const HOSTS: Record<BridgeDomain, string> = {
   gmail: "gmailmcp.googleapis.com",
   drive: "drivemcp.googleapis.com",
   calendar: "calendarmcp.googleapis.com",
+  chat: "chatmcp.googleapis.com",
   sheets: "sheetsmcp.googleapis.com",
   slides: "slidesmcp.googleapis.com",
   docs: "docsmcp.googleapis.com",
   tasks: "tasksmcp.googleapis.com",
   // People exposes its MCP endpoint on the API's own host and has no v1self.
   contacts: "people.googleapis.com",
+  workspace: "workspacemcp.googleapis.com",
 };
 
 /** JSON object mapping a BridgeDomain to a full endpoint URL. */

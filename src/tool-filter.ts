@@ -9,6 +9,7 @@
 export const VALID_SERVICES = [
   "account",
   "calendar",
+  "chat",
   "contacts",
   "docs",
   "drive",
@@ -17,6 +18,7 @@ export const VALID_SERVICES = [
   "sheets",
   "slides",
   "tasks",
+  "workspace",
   "youtube",
 ] as const;
 

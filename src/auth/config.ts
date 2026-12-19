@@ -44,6 +44,25 @@ export const DEFAULT_SCOPES: string[] = [
   "https://www.googleapis.com/auth/youtube.force-ssl",
   // Forms: read/write forms and responses
   "https://www.googleapis.com/auth/forms",
+  // Chat MCP: read spaces/messages/members, send and react, manage read state
+  // and notification settings, and create conversations. Write tools also
+  // need the Chat app configured in the Cloud project.
+  "https://www.googleapis.com/auth/chat.spaces.readonly",
+  "https://www.googleapis.com/auth/chat.memberships.readonly",
+  "https://www.googleapis.com/auth/chat.messages.readonly",
+  "https://www.googleapis.com/auth/chat.messages.create",
+  "https://www.googleapis.com/auth/chat.users.readstate",
+  "https://www.googleapis.com/auth/chat.users.spacesettings",
+  "https://www.googleapis.com/auth/chat.memberships",
+  "https://www.googleapis.com/auth/chat.messages.reactions.create",
+  "https://www.googleapis.com/auth/chat.spaces.create",
+  // Universal Search MCP reads across Gmail, Drive, Calendar and Chat.
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/drive.readonly",
+  "https://www.googleapis.com/auth/calendar.readonly",
+  // People API MCP: directory search and the signed-in user's profile.
+  "https://www.googleapis.com/auth/directory.readonly",
+  "https://www.googleapis.com/auth/userinfo.profile",
   // Identity: lets fetchUserInfo return the signed-in email for account display
   "https://www.googleapis.com/auth/userinfo.email",
 ];

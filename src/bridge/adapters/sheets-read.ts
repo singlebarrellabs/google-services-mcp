@@ -16,9 +16,9 @@
 // trailing empty cells from each column) matched REST's COLUMNS result for
 // ragged rows with an interior empty cell, a trailing empty cell and leading
 // missing cells; a live probe confirmed REST keeps leading empty cells.
-// `google_sheets_read` now honors both dimensions and is `exact`; it stays
-// held from `auto` as a precaution for the strict surface's form-elicitation
-// gate (docs/TOOLS.md), which did not prompt in the 2026-12-17 audit.
+// `google_sheets_read` now honors both dimensions and is `exact`. `auto`
+// relays any form-elicitation prompt from upstream; the 2026-12-17 audit
+// recorded none (docs/TOOLS.md).
 // `google_sheets_get` without a range matched REST's metadata document; it
 // stays `partial` because the local `range` argument also returns cell values
 // and upstream `get_spreadsheet` returns metadata only, so the adapter refuses
@@ -99,10 +99,6 @@ export const SheetsReadAdapters: BridgedToolAdapter[] = [
     googleTool: "get_values",
     readOnly: true,
     parity: "exact",
-    // Precautionary hold: upstream may ask for form elicitation on files the
-    // app cannot open directly (not triggered in the 2026-12-17 audit); keep
-    // the tool on REST in auto so those files still work.
-    holdFromAuto: true,
     // get_values has no majorDimension and always returns rows; COLUMNS is
     // produced by transposing them locally.
     mapArgs: (args) => compact({ spreadsheetId: args.spreadsheetId, range: args.range }),

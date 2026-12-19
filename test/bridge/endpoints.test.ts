@@ -10,11 +10,13 @@ const HOSTS: Record<BridgeDomain, string> = {
   gmail: "gmailmcp.googleapis.com",
   drive: "drivemcp.googleapis.com",
   calendar: "calendarmcp.googleapis.com",
+  chat: "chatmcp.googleapis.com",
   sheets: "sheetsmcp.googleapis.com",
   slides: "slidesmcp.googleapis.com",
   docs: "docsmcp.googleapis.com",
   tasks: "tasksmcp.googleapis.com",
   contacts: "people.googleapis.com",
+  workspace: "workspacemcp.googleapis.com",
 };
 
 describe("getEndpointUrl", () => {

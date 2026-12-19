@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditEndpoints, formatAudit, mappedToolNames } from "../src/audit.js";
-import { getEndpointUrl } from "../src/bridge/endpoints.js";
+import { type BridgeDomain, getEndpointUrl } from "../src/bridge/endpoints.js";
 import { dispatchCommand } from "../src/cli.js";
 
 const GMAIL_V1 = getEndpointUrl("gmail", "v1");
@@ -52,11 +52,46 @@ describe("mappedToolNames", () => {
     const names = mappedToolNames("drive");
     expect(names).toContain("search_files");
     expect(names).toContain("list_recent_files");
+    expect(names).toContain("upload_file_revision");
   });
 
   it("leaves a v1-only tool out of the v1self mapping", () => {
     expect(mappedToolNames("tasks", "v1")).toContain("delete_task");
     expect(mappedToolNames("tasks", "v1self")).not.toContain("delete_task");
+  });
+
+  it("maps the live 2026-12-18 per-domain counts on both variants", () => {
+    const expected: Record<BridgeDomain, readonly [v1: number, v1self: number]> = {
+      gmail: [30, 25],
+      drive: [18, 12],
+      calendar: [9, 8],
+      chat: [14, 8],
+      sheets: [9, 9],
+      slides: [4, 4],
+      docs: [2, 2],
+      tasks: [12, 11],
+      contacts: [3, 0],
+      workspace: [1, 1],
+    };
+    let v1Total = 0;
+    let selfTotal = 0;
+    for (const [domain, [v1, self]] of Object.entries(expected) as Array<
+      [BridgeDomain, readonly [number, number]]
+    >) {
+      const v1Names = mappedToolNames(domain, "v1");
+      const selfNames = mappedToolNames(domain, "v1self");
+      expect(v1Names.size, `${domain} v1`).toBe(v1);
+      expect(selfNames.size, `${domain} v1self`).toBe(self);
+      v1Total += v1Names.size;
+      selfTotal += selfNames.size;
+    }
+    expect(v1Total).toBe(102);
+    expect(selfTotal).toBe(80);
+  });
+
+  it("keeps the v1-only content replacement branch off the drive v1self mapping", () => {
+    expect(mappedToolNames("drive", "v1")).toContain("upload_file_revision");
+    expect(mappedToolNames("drive", "v1self")).not.toContain("upload_file_revision");
   });
 
   it("keeps a gated tool that v1self serves, against a fixed oracle", () => {
@@ -78,40 +113,63 @@ describe("auditEndpoints", () => {
     // agree with a broken mapping.
     const v1Upstream = [
       "create_draft",
-      "get_draft",
-      "list_drafts",
-      "send_message",
       "update_draft",
-      "create_filter",
-      "list_filters",
-      "get_message",
-      "create_label",
-      "list_labels",
-      "update_label",
-      "update_message_labels",
+      "send_message",
       "reply",
+      "forward",
+      "list_drafts",
+      "get_draft",
       "get_thread",
+      "get_message",
       "search_threads",
+      "label_thread",
+      "unlabel_thread",
+      "apply_sensitive_thread_label",
+      "trash_thread",
+      "untrash_thread",
+      "mark_thread_spam",
+      "unmark_thread_spam",
+      "list_labels",
+      "label_message",
+      "update_message_labels",
+      "unlabel_message",
+      "apply_sensitive_message_label",
       "trash_message",
       "untrash_message",
+      "mark_message_spam",
+      "unmark_message_spam",
+      "create_label",
+      "create_filter",
+      "update_label",
+      "list_filters",
       "list_labels_v2",
     ];
     const selfUpstream = [
       "create_draft",
-      "get_draft",
-      "list_drafts",
       "update_draft",
-      "create_filter",
-      "list_filters",
-      "get_message",
-      "create_label",
-      "list_labels",
-      "update_label",
-      "update_message_labels",
+      "list_drafts",
+      "get_draft",
       "get_thread",
+      "get_message",
       "search_threads",
+      "label_thread",
+      "unlabel_thread",
+      "trash_thread",
+      "untrash_thread",
+      "mark_thread_spam",
+      "unmark_thread_spam",
+      "list_labels",
+      "label_message",
+      "update_message_labels",
+      "unlabel_message",
       "trash_message",
       "untrash_message",
+      "mark_message_spam",
+      "unmark_message_spam",
+      "create_label",
+      "create_filter",
+      "update_label",
+      "list_filters",
       "list_labels_v2",
       "extra",
     ];

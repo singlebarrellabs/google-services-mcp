@@ -19,21 +19,20 @@ export type ServerMode = (typeof VALID_MODES)[number];
 
 /**
  * Pre-bridge behavior; keeping it the default is a compatibility guarantee.
- * `auto` routes each tool by adapter parity and stays opt-in until a live run
- * covers the routed set on a real account.
+ * `auto` registers the union of REST-backed tools and Google MCP tools and
+ * routes every overlap to Google MCP.
  */
 export const DEFAULT_MODE: ServerMode = "rest";
 
 export const VALID_MCP_VARIANTS = ["v1", "v1self"] as const satisfies readonly McpVariant[];
 
 /**
- * `/mcp/v1self` omits the tools Google serves only on `v1` and was accepted as
- * the bridge default by the decision gate (docs/research/google-mcp-spike.md).
- * Approval is per call and does not decide variant: filter creation prompts on
- * both surfaces. Never silently downgrade a variant: it changes which tools a
- * host can see.
+ * `/mcp/v1` carries the full Google MCP tool surface, including the
+ * approval-gated tools absent from `/mcp/v1self`, so it is the default for
+ * `auto` and `google-mcp`. Pass `--mcp-variant v1self` for the self-mode
+ * subset, which drops those tools (and People, which has no v1self endpoint).
  */
-export const DEFAULT_MCP_VARIANT: McpVariant = "v1self";
+export const DEFAULT_MCP_VARIANT: McpVariant = "v1";
 
 export interface ServeArgs {
   services?: ReadonlySet<ServiceName>;

@@ -179,8 +179,8 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     localName: "google_drive_update",
     domain: "drive",
     // Replacing content is a different upstream tool from renaming.
-    googleTool: (args) =>
-      args.content !== undefined || args.path !== undefined
+    googleTool: (args, context) =>
+      context?.variant !== "v1self" && (args.content !== undefined || args.path !== undefined)
         ? "upload_file_revision"
         : "update_file",
     readOnly: false,

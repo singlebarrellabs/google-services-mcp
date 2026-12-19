@@ -127,17 +127,21 @@ describe("google-mcp dispatch", () => {
     await v1.client.close();
   });
 
-  it("registers 73 bridged tools plus 5 account tools on v1", async () => {
+  it("registers 122 bridged tools plus 5 account tools on v1", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1" });
     await client.close();
-    expect(names).toHaveLength(78);
-    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(73);
+    expect(names).toHaveLength(127);
+    expect(names.filter((name) => !name.startsWith("google_account_"))).toHaveLength(122);
+    expect(names).toContain("google_calendar_list_events");
+    expect(names).toContain("google_chat_list_messages");
+    expect(names).toContain("google_workspace_search_corpus");
+    expect(names).toContain("google_contacts_search_directory_people");
   });
 
-  it("drops Contacts and the v1-only tools on v1self, leaving 71", async () => {
+  it("drops Contacts and the v1-only tools on v1self, leaving 105", async () => {
     const { client, names } = await listRegistered({ mode: "google-mcp", mcpVariant: "v1self" });
     await client.close();
-    expect(names).toHaveLength(71);
+    expect(names).toHaveLength(105);
     expect(names.some((name) => name.startsWith("google_contacts_"))).toBe(false);
     expect(names).not.toContain("google_tasks_delete");
     expect(names).not.toContain("google_gmail_send");
@@ -145,10 +149,15 @@ describe("google-mcp dispatch", () => {
     expect(names).not.toContain("google_gmail_drafts_send");
     expect(names).not.toContain("google_calendar_delete_event");
     expect(names).not.toContain("google_drive_share");
+    expect(names).not.toContain("google_gmail_forward");
+    expect(names).not.toContain("google_chat_send_message");
     // Filter creation is gated but exists on v1self, and the list writes are not gated.
     expect(names).toContain("google_gmail_filters_create");
     expect(names).toContain("google_tasks_create_list");
     expect(names).toContain("google_tasks_update_list");
+    expect(names).toContain("google_chat_list_messages");
+    expect(names).toContain("google_calendar_search_events");
+    expect(names).toContain("google_workspace_search_corpus");
   });
 
   it("leaves rest mode untouched", async () => {
@@ -158,7 +167,7 @@ describe("google-mcp dispatch", () => {
     expect(names).toContain("google_gmail_send");
   });
 
-  it("auto mode registers 134 tools and sends adapted calls to Google", async () => {
+  it("auto mode registers the REST and Google MCP union and sends adapted calls to Google", async () => {
     mock = await startMockGoogleMcp({
       expectedToken: "token",
       tools: [
@@ -182,8 +191,10 @@ describe("google-mcp dispatch", () => {
     mocks.getClient.mockReset();
     const { client, names } = await listRegistered({ mode: "auto", mcpVariant: "v1self" });
     try {
-      expect(names).toHaveLength(134);
+      expect(names).toHaveLength(167);
       expect(names).toContain("google_gmail_send");
+      expect(names).toContain("google_chat_list_messages");
+      expect(names).not.toContain("google_chat_send_message");
 
       await client.callTool({ name: "google_gmail_labels_list", arguments: {} });
       expect(mock.calls).toHaveLength(1);
@@ -244,8 +255,8 @@ describe("google-mcp dispatch", () => {
     const { client } = await listRegistered({ mode: "auto", mcpVariant: "v1self" });
     try {
       const result = await client.callTool({
-        name: "google_calendar_list_events",
-        arguments: {},
+        name: "google_gmail_delete",
+        arguments: { id: "m1" },
       });
       const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
       expect(text).toContain("rest path reached");

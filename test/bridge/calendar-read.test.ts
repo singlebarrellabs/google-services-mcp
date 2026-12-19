@@ -51,8 +51,9 @@ async function bridge(
 }
 
 describe("calendar read adapters", () => {
-  it("exposes the two compatible story tools", () => {
+  it("exposes the Calendar read tools including list_events", () => {
     expect(CalendarReadAdapters.map((entry) => entry.localName)).toEqual([
+      "google_calendar_list_events",
       "google_calendar_list_calendars",
       "google_calendar_get_event",
     ]);
@@ -60,6 +61,56 @@ describe("calendar read adapters", () => {
       new Set(["calendar"]),
     );
     expect(CalendarReadAdapters.every((entry) => entry.readOnly)).toBe(true);
+  });
+
+  it("maps list_events arguments and reshapes events to the local page", () => {
+    const { mapArgs, mapResult } = adapterFor("google_calendar_list_events");
+    expect(
+      mapArgs({
+        calendarId: "primary",
+        timeMin: "2026-12-19T00:00:00Z",
+        timeMax: "2026-12-20T00:00:00Z",
+        maxResults: 10,
+        q: "standup",
+        pageToken: "p1",
+        account: "work",
+      }),
+    ).toEqual({
+      calendarId: "primary",
+      startTime: "2026-12-19T00:00:00Z",
+      endTime: "2026-12-20T00:00:00Z",
+      pageSize: 10,
+      fullText: "standup",
+      pageToken: "p1",
+      orderBy: "startTime",
+    });
+    expect(mapArgs({})).toEqual({ pageSize: 25, orderBy: "startTime" });
+    expect(
+      mapResult?.(
+        {
+          events: [
+            {
+              id: "e1",
+              summary: "Standup",
+              start: { dateTime: "2026-12-19T17:00:00Z", timeZone: "America/Denver" },
+              end: { dateTime: "2026-12-19T18:00:00Z", timeZone: "America/Denver" },
+            },
+          ],
+          nextPageToken: "n1",
+        },
+        {},
+      ),
+    ).toEqual({
+      items: [
+        {
+          id: "e1",
+          summary: "Standup",
+          start: { dateTime: "2026-12-19T10:00:00-07:00", timeZone: "America/Denver" },
+          end: { dateTime: "2026-12-19T11:00:00-07:00", timeZone: "America/Denver" },
+        },
+      ],
+      nextPageToken: "n1",
+    });
   });
 
   it("maps list_calendars pageToken and reshapes to the local page", () => {
