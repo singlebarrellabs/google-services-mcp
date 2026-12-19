@@ -44,8 +44,9 @@ Google MCP.
   notification settings through Google Chat MCP
 - **YouTube** — search videos, manage uploads/playlists/subscriptions
 - **Forms** — create forms, add questions, read responses
-- **Universal Search** — cross-product search through Google's Universal Search
-  MCP (`search_corpus`; Developer Preview membership required)
+- **Universal Search** — cross-product search through
+  [Google's Universal Search MCP][universal-search] (`search_corpus`; Developer
+  Preview membership required)
 - **Google MCP proxy** — `auto` exposes the REST + Google MCP union and routes
   every overlap to Google MCP, covering all 102 live Google MCP tools
 - **Multi-account** — connect several Google accounts, set a default, or pass
@@ -122,13 +123,16 @@ What that means for this server:
   notes.
 
 Sources: [usage tiers and quotas][tiers], [API and MCP pricing][pricing],
-[MCP server tools reference][tools-ref] and the
+[MCP server tools reference][tools-ref], [configure the MCP servers][configure-mcp],
+[Universal Search MCP][universal-search] and the
 [Workspace AI Tools Addendum][addendum]. This section was last reviewed on
 2026-12-18; the next review is due in January 2027 before 2027-02-01.
 
 [tiers]: https://developers.google.com/workspace/guides/quota-usage-tiers
 [pricing]: https://developers.google.com/workspace/guides/quota-pricing
 [tools-ref]: https://developers.google.com/workspace/guides/mcp-server-tools
+[configure-mcp]: https://developers.google.com/workspace/guides/configure-mcp-servers
+[universal-search]: https://developers.google.com/workspace/guides/universal-search-mcp
 [addendum]: https://workspace.google.com/terms/ai-tools/
 
 ## Install
@@ -292,12 +296,12 @@ Together they cover all 102 Google MCP tools on `/mcp/v1` (80 on
 `/mcp/v1self`); several local adapters call the same upstream tool.
 
 A call can ask for confirmation; gated writes relay the prompt to the client
-as MCP form elicitation when the client advertises that capability. A client
-that does not advertise form elicitation gets an error naming `--mode rest`
-instead of waiting for a prompt it cannot show. Partial adapters refuse an
-argument they cannot honor instead of dropping it. There is no silent REST
-fallback: a tool that cannot run on the current variant is absent from
-`tools/list`.
+as MCP form elicitation (a prompt the server sends to the client for the user's
+answer) when the client advertises that capability. A client that does not
+advertise form elicitation gets an error naming `--mode rest` instead of
+waiting for a prompt it cannot show. Partial adapters refuse an argument they
+cannot honor instead of dropping it. There is no silent REST fallback: a tool
+that cannot run on the current variant is absent from `tools/list`.
 
 Fifty-five local tools have no Google MCP counterpart and stay absent from
 this mode: Gmail permanent delete, attachments, send-as, vacation, filter and
@@ -312,7 +316,8 @@ Requirements:
 - Enable each product's MCP API in your Cloud project (`gmailmcp`,
   `calendarmcp`, `drivemcp`, `sheetsmcp`, `docsmcp`, `slidesmcp`, `tasksmcp`,
   `chatmcp`, `workspacemcp`; People uses `people.googleapis.com`, and Universal
-  Search `workspacemcp` requires Developer Preview membership).
+  Search `workspacemcp` requires
+  [Developer Preview membership][universal-search]).
 - Tick **Use this client for an AI-powered agent** on the OAuth client. Without
   it the endpoints reject the token with HTTP 401.
 - Chat write tools also need a Chat app configured in the Cloud project.
@@ -414,11 +419,11 @@ Open the [Google Cloud Console](https://console.cloud.google.com/), choose
 `Sheets MCP API` · `Slides MCP API` · `Tasks MCP API` · `Chat MCP API`
 (`gmailmcp.googleapis.com` and so on; People uses the existing People API).
 Universal Search (`workspacemcp.googleapis.com`) requires membership in the
-Google Workspace Developer Preview Program. Chat write operations also require
-a Chat app configured at **Google Cloud Console → Google Chat API →
-Configuration** (interactive features off; see Google's MCP setup guide). Then
-tick **Use this client for an AI-powered agent** on the OAuth client at
-**Credentials → your client → Edit**.
+Google Workspace Developer Preview Program ([Universal Search MCP][universal-search]).
+Chat write operations also require a Chat app configured at **Google Cloud
+Console → Google Chat API → Configuration** (interactive features off; see
+[Google's MCP setup guide][configure-mcp]). Then tick **Use this client for an
+AI-powered agent** on the OAuth client at **Credentials → your client → Edit**.
 
 > **Automated:** with the `gcloud` CLI installed and authenticated
 > (`gcloud auth login`), enable all 11 REST APIs at once — idempotent, safe to

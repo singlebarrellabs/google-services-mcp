@@ -34,7 +34,8 @@ Each tool has one status:
   tool. The adapter shapes arguments and results to the local contract.
 - **bridged-write** — a local REST-backed write served by Google's MCP tool. A
   `v1`-only write is absent from `v1self`. Confirmation-gated writes relay
-  Google's MCP form elicitation.
+  Google's MCP form elicitation (a prompt the server sends to the client for
+  the user's answer).
 - **google-only** — a raw proxy of a Google MCP tool with no local REST
   counterpart. Registered in `auto` and `google-mcp`; absent in `rest`.
 - **rest-only** — no Google MCP equivalent, or only one that cannot honor the
