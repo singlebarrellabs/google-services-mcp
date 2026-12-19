@@ -2,7 +2,9 @@
 
 Status: active plan. Phases 0–4 done; Phase 3 gate = **GO** (2026-12-10).
 Owner: maintainer. Covers: `google-services-mcp`, `google-workspace-admin-mcp`.
-Created: 2026-11-27. Review against Google policy again before 2027-01-15.
+Created: 2026-11-27. Reviewed 2026-12-18
+(`docs/research/google-mcp-recheck-2026-12-18.md`); next review due in January
+2027 before 2027-01-15.
 Execution stories: `docs/STORIES-google-mcp-2027.md`.
 
 ## Why this exists
