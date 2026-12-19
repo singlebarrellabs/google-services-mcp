@@ -37,6 +37,8 @@ describe("cli dispatch", () => {
     const result = await dispatchCommand(["--help"]);
     expect(result.output).toContain("--mode rest|auto|google-mcp");
     expect(result.output).toContain("--mcp-variant v1|v1self");
+    expect(result.output).toContain("(default: v1)");
+    expect(result.output).toContain("routes every overlap to Google MCP");
   });
 
   it("prints help for -h and bare unknown", async () => {

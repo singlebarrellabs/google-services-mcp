@@ -2,12 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { backendFor, type ToolBackend } from "../src/backend.js";
 import { registerAllBridgeAdapters } from "../src/bridge/adapters/index.js";
-import {
-  getBridgedAdapter,
-  listBridgedToolNames,
-  registerBridgeAdapter,
-  resetBridgeRegistry,
-} from "../src/bridge/registry.js";
+import { getBridgedAdapter, resetBridgeRegistry } from "../src/bridge/registry.js";
 import { registerTools } from "../src/tools/index.js";
 
 /** Records registrations without running a handler or opening a transport. */
@@ -36,178 +31,137 @@ beforeAll(() => {
 describe("backendFor", () => {
   const names = restToolNames();
 
-  it("keeps every tool on REST in rest mode", () => {
+  it("keeps every REST tool on REST in rest mode", () => {
     for (const name of names) {
       expect(backendFor(name, "rest", "v1self"), name).toBe("rest");
     }
+    expect(backendFor("google_chat_list_messages", "rest", "v1")).toBe("absent");
   });
 
-  it("routes unheld exact and additive adapters to Google MCP in auto mode", () => {
-    const adapted = new Set(listBridgedToolNames());
+  it("routes every REST-overlap adapter to Google MCP in auto mode on v1", () => {
     for (const name of names) {
       const adapter = getBridgedAdapter(name);
-      const expected: ToolBackend =
-        adapted.has(name) &&
-        adapter?.parity !== "partial" &&
-        adapter?.holdFromAuto !== true &&
-        !name.startsWith("google_contacts_")
-          ? "google-mcp"
-          : "rest";
-      expect(backendFor(name, "auto", "v1self"), name).toBe(expected);
+      const expected: ToolBackend = adapter === undefined ? "rest" : "google-mcp";
+      expect(backendFor(name, "auto", "v1"), name).toBe(expected);
     }
+    expect(backendFor("google_gmail_get", "auto", "v1")).toBe("google-mcp");
+    expect(backendFor("google_docs_batch_update", "auto", "v1")).toBe("google-mcp");
+    expect(backendFor("google_sheets_delete_sheet", "auto", "v1")).toBe("google-mcp");
+    expect(backendFor("google_contacts_search", "auto", "v1")).toBe("google-mcp");
+    expect(backendFor("google_calendar_list_events", "auto", "v1")).toBe("google-mcp");
   });
 
-  it("routes an audited shape-additive write in auto and holds an unaudited one", () => {
+  it("keeps parity labels on the existing adapters", () => {
     const sheets = getBridgedAdapter("google_sheets_batch_update");
     expect(sheets?.parity).toBe("additive");
-    expect(sheets?.holdFromAuto).toBeUndefined();
-    expect(backendFor("google_sheets_batch_update", "auto", "v1")).toBe("google-mcp");
-    // Docs batch omits keys REST returns; it stays on REST in auto.
-    expect(backendFor("google_docs_batch_update", "auto", "v1")).toBe("rest");
-    expect(backendFor("google_docs_batch_update", "google-mcp", "v1")).toBe("google-mcp");
+    expect(getBridgedAdapter("google_docs_batch_update")?.parity).toBe("partial");
+    expect(getBridgedAdapter("google_sheets_delete_sheet")?.parity).toBe("exact");
+    expect(getBridgedAdapter("google_calendar_list_events")?.parity).toBe("partial");
   });
 
-  it("routes exactly the adapters that pass their audit today", () => {
-    const routed = names.filter((name) => backendFor(name, "auto", "v1self") === "google-mcp");
-    expect(routed.sort()).toEqual([
-      "google_docs_delete_range",
-      "google_docs_insert_inline_image",
-      "google_docs_insert_table",
-      "google_docs_insert_text",
-      "google_docs_replace_text",
-      "google_drive_create_folder",
-      "google_drive_download",
-      "google_drive_get",
-      "google_drive_list_permissions",
-      "google_gmail_labels_create",
-      "google_gmail_labels_update",
-      "google_sheets_add_sheet",
-      "google_sheets_batch_update",
-      "google_sheets_insert_rows",
-      "google_sheets_rename_sheet",
-      "google_sheets_set_named_range",
-      "google_slides_add_slide",
-      "google_slides_create_image",
-      "google_slides_create_textbox",
-      "google_slides_delete_slide",
-      "google_slides_duplicate_slide",
-      "google_slides_move_slide",
-      "google_slides_replace_text",
-      "google_tasks_create_list",
-      "google_tasks_update_list",
-    ]);
-  });
-
-  it("keeps audited Sheets deletes on REST in auto because they ask for approval", () => {
-    for (const [name, parity] of [
-      ["google_sheets_delete_sheet", "exact"],
-      ["google_sheets_delete_rows", "additive"],
-    ] as const) {
-      const adapter = getBridgedAdapter(name);
-      expect(adapter?.parity, name).toBe(parity);
-      expect(adapter?.holdFromAuto, name).toBe(true);
-      expect(backendFor(name, "auto", "v1self"), name).toBe("rest");
-      expect(backendFor(name, "google-mcp", "v1self"), name).toBe("google-mcp");
-    }
-  });
-
-  it("keeps audited exact reads held from auto when upstream can ask for elicitation", () => {
+  it("routes previously held adapters to Google MCP in auto mode", () => {
     for (const name of [
       "google_docs_get",
       "google_docs_read",
-      "google_drive_export",
       "google_sheets_read",
       "google_slides_get",
       "google_slides_get_page",
+      "google_drive_export",
+      "google_sheets_delete_sheet",
+      "google_sheets_delete_rows",
     ]) {
-      const adapter = getBridgedAdapter(name);
-      expect(adapter?.parity, name).toBe("exact");
-      expect(adapter?.holdFromAuto, name).toBe(true);
-      expect(backendFor(name, "auto", "v1self"), name).toBe("rest");
-      expect(backendFor(name, "google-mcp", "v1self"), name).toBe("google-mcp");
+      expect(backendFor(name, "auto", "v1"), name).toBe("google-mcp");
     }
   });
 
-  it("holds a shape-additive adapter from auto when the audit hold is set", () => {
-    registerBridgeAdapter({
-      localName: "google_drive_held_probe",
-      domain: "drive",
-      googleTool: "audit_probe",
-      readOnly: false,
-      parity: "additive",
-      holdFromAuto: true,
-      mapArgs: () => ({}),
-    });
-    try {
-      expect(backendFor("google_drive_held_probe", "auto", "v1")).toBe("rest");
-      expect(backendFor("google_drive_held_probe", "google-mcp", "v1")).toBe("google-mcp");
-    } finally {
-      resetBridgeRegistry();
-      registerAllBridgeAdapters();
+  it("routes Google-only proxies to Google MCP in auto and strict modes", () => {
+    for (const name of [
+      "google_chat_list_messages",
+      "google_gmail_forward",
+      "google_drive_add_comment_reply",
+      "google_calendar_search_events",
+      "google_sheets_insert_dimension",
+      "google_tasks_move_task",
+      "google_slides_read_slide_page_thumbnail",
+      "google_contacts_search_directory_people",
+      "google_workspace_search_corpus",
+    ]) {
+      expect(backendFor(name, "auto", "v1"), name).toBe("google-mcp");
+      expect(backendFor(name, "google-mcp", "v1"), name).toBe("google-mcp");
+      expect(backendFor(name, "rest", "v1"), name).toBe("absent");
     }
   });
 
-  it("keeps a partial adapter on REST in auto mode but bridges it in google-mcp mode", () => {
-    expect(backendFor("google_contacts_search", "auto", "v1")).toBe("rest");
-    expect(backendFor("google_contacts_search", "google-mcp", "v1")).toBe("google-mcp");
-    expect(backendFor("google_gmail_get", "auto", "v1self")).toBe("rest");
-    expect(backendFor("google_gmail_get", "google-mcp", "v1self")).toBe("google-mcp");
+  it("serves Google-only proxies on v1 but drops v1-only ones on v1self", () => {
+    expect(backendFor("google_chat_list_messages", "google-mcp", "v1self")).toBe("google-mcp");
+    expect(backendFor("google_chat_send_message", "google-mcp", "v1self")).toBe("absent");
+    expect(backendFor("google_gmail_forward", "auto", "v1self")).toBe("absent");
+    expect(backendFor("google_chat_send_message", "auto", "v1self")).toBe("absent");
+    expect(backendFor("google_contacts_search_directory_people", "auto", "v1self")).toBe("absent");
   });
 
-  it("omits a v1-only adapter from v1self but bridges it on v1", () => {
-    expect(backendFor("google_tasks_delete", "google-mcp", "v1")).toBe("google-mcp");
-    expect(backendFor("google_tasks_delete", "google-mcp", "v1self")).toBe("absent");
+  it("falls back to REST on v1self for REST-backed tools whose upstream is v1-only", () => {
     expect(backendFor("google_tasks_delete", "auto", "v1self")).toBe("rest");
+    expect(backendFor("google_gmail_send", "auto", "v1self")).toBe("rest");
+    expect(backendFor("google_contacts_search", "auto", "v1self")).toBe("rest");
+    expect(backendFor("google_tasks_delete", "google-mcp", "v1self")).toBe("absent");
     expect(backendFor("google_gmail_send", "google-mcp", "v1self")).toBe("absent");
-    expect(backendFor("google_gmail_send", "google-mcp", "v1")).toBe("google-mcp");
-    // Gated but present on both variants.
+    expect(backendFor("google_contacts_search", "google-mcp", "v1self")).toBe("absent");
     expect(backendFor("google_gmail_filters_create", "google-mcp", "v1self")).toBe("google-mcp");
   });
 
-  it("keeps the Calendar writes on REST in auto mode", () => {
+  it("keeps adapterless tools on REST in auto mode", () => {
     for (const name of [
-      "google_calendar_create_event",
-      "google_calendar_update_event",
-      "google_calendar_delete_event",
-      "google_calendar_respond",
+      "google_gmail_list",
+      "google_gmail_delete",
+      "google_calendar_free_busy",
+      "google_contacts_get",
+      "google_contacts_list",
+      "google_forms_get",
+      "google_youtube_search",
     ]) {
+      expect(getBridgedAdapter(name), name).toBeUndefined();
       expect(backendFor(name, "auto", "v1"), name).toBe("rest");
-      expect(backendFor(name, "auto", "v1self"), name).toBe("rest");
-    }
-    expect(backendFor("google_calendar_delete_event", "google-mcp", "v1")).toBe("google-mcp");
-    expect(backendFor("google_calendar_delete_event", "google-mcp", "v1self")).toBe("absent");
-  });
-
-  it("leaves nothing absent in auto mode", () => {
-    for (const name of names) {
-      expect(backendFor(name, "auto", "v1self"), name).not.toBe("absent");
     }
   });
 
   it("keeps the strict surface absent without an adapter", () => {
     expect(backendFor("google_gmail_send", "google-mcp", "v1self")).toBe("absent");
-    expect(backendFor("google_calendar_list_events", "google-mcp", "v1self")).toBe("absent");
+    expect(backendFor("google_gmail_delete", "google-mcp", "v1")).toBe("absent");
     expect(backendFor("google_gmail_labels_list", "google-mcp", "v1self")).toBe("google-mcp");
     expect(backendFor("google_account_status", "google-mcp", "v1self")).toBe("rest");
   });
 
-  it("marks the reads Google answers differently as REST in auto mode", () => {
-    for (const name of [
-      "google_gmail_list",
-      "google_calendar_list_events",
-      "google_calendar_free_busy",
-      "google_contacts_get",
-      "google_contacts_list",
-    ]) {
-      expect(backendFor(name, "auto", "v1self"), name).toBe("rest");
+  it("keeps all REST tools present in auto on v1self", () => {
+    for (const name of names) {
+      expect(backendFor(name, "auto", "v1self"), name).not.toBe("absent");
     }
   });
 });
 
 describe("registration", () => {
-  it("registers all 134 tools in auto mode", () => {
+  it("registers the 182-tool union in auto mode by default", () => {
     const auto = new RecordingServer();
     registerTools(auto as unknown as McpServer, { mode: "auto" });
-    expect(auto.names).toHaveLength(134);
+    expect(auto.names).toHaveLength(182);
+  });
+
+  it("registers 167 tools in auto v1self and 105 in strict v1self", () => {
+    const autoSelf = new RecordingServer();
+    registerTools(autoSelf as unknown as McpServer, { mode: "auto", mcpVariant: "v1self" });
+    expect(autoSelf.names).toHaveLength(167);
+
+    const strictSelf = new RecordingServer();
+    registerTools(strictSelf as unknown as McpServer, {
+      mode: "google-mcp",
+      mcpVariant: "v1self",
+    });
+    expect(strictSelf.names).toHaveLength(105);
+  });
+
+  it("registers 127 tools in strict v1 (122 adapters plus account tools)", () => {
+    const strict = new RecordingServer();
+    registerTools(strict as unknown as McpServer, { mode: "google-mcp", mcpVariant: "v1" });
+    expect(strict.names).toHaveLength(127);
   });
 });

@@ -18,8 +18,8 @@ describe("mode constants", () => {
     expect([...VALID_MODES]).toEqual(["rest", "auto", "google-mcp"]);
   });
 
-  it("defaults google-mcp to the decision-gate variant", () => {
-    expect(DEFAULT_MCP_VARIANT).toBe("v1self");
+  it("defaults Google MCP modes to the full v1 surface", () => {
+    expect(DEFAULT_MCP_VARIANT).toBe("v1");
     expect([...VALID_MCP_VARIANTS]).toEqual(["v1", "v1self"]);
   });
 });
@@ -74,16 +74,16 @@ describe("parseServeArgs", () => {
     expect(options.mode).toBe("rest");
   });
 
-  it("applies the v1self default when google-mcp omits --mcp-variant", () => {
+  it("applies the v1 default when google-mcp omits --mcp-variant", () => {
     const options = parseServeArgs(["--mode", "google-mcp"]);
     expect(options.mode).toBe("google-mcp");
-    expect(options.mcpVariant).toBe("v1self");
+    expect(options.mcpVariant).toBe("v1");
   });
 
-  it("applies the v1self default in auto mode", () => {
+  it("applies the v1 default in auto mode", () => {
     const options = parseServeArgs(["--mode", "auto"]);
     expect(options.mode).toBe("auto");
-    expect(options.mcpVariant).toBe("v1self");
+    expect(options.mcpVariant).toBe("v1");
   });
 
   it("parses --mode and --services in any order", () => {
@@ -94,7 +94,7 @@ describe("parseServeArgs", () => {
       const options = parseServeArgs(args);
       expect(options.mode).toBe("google-mcp");
       expect([...(options.services ?? [])]).toEqual(["gmail", "calendar"]);
-      expect(options.mcpVariant).toBe("v1self");
+      expect(options.mcpVariant).toBe("v1");
     }
   });
 

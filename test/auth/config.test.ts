@@ -94,6 +94,18 @@ describe("DEFAULT_SCOPES", () => {
     // gmail.settings.basic; without it the write tools fail with 403.
     expect(DEFAULT_SCOPES).toContain("https://www.googleapis.com/auth/gmail.settings.basic");
   });
+
+  it("covers Chat, People directory and Universal Search scopes", () => {
+    const all = DEFAULT_SCOPES.join(" ");
+    expect(all).toContain("/auth/chat.messages");
+    expect(all).toContain("/auth/chat.memberships");
+    expect(all).toContain("/auth/chat.spaces.readonly");
+    expect(all).toContain("/auth/directory.readonly");
+    expect(all).toContain("/auth/userinfo.profile");
+    expect(all).toContain("/auth/gmail.readonly");
+    expect(all).toContain("/auth/drive.readonly");
+    expect(all).toContain("/auth/calendar.readonly");
+  });
 });
 
 describe("loadConfig / saveConfig", () => {

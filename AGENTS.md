@@ -4,11 +4,11 @@ Guide for AI agents working in this repository.
 
 ## Project
 
-TypeScript MCP server connecting to Google consumer services (Gmail, Calendar,
-Meet, Drive, Contacts, Tasks, Sheets, Docs, Slides, YouTube, Forms) with
-multi-account OAuth. Package name `google-services-mcp`, executable
-`google-services-mcp`. ESM (`"type": "module"`), Node16 module resolution,
-target ES2022.
+TypeScript MCP server connecting to Google services (Gmail, Calendar, Meet,
+Drive, Contacts, Tasks, Sheets, Docs, Slides, Chat, YouTube, Forms, and
+Universal Search) with multi-account OAuth. Package name `google-services-mcp`,
+executable `google-services-mcp`. ESM (`"type": "module"`), Node16 module
+resolution, target ES2022.
 
 ## Architecture
 
@@ -32,8 +32,15 @@ src/
     slides.ts             # presentations: get/create/replace/add/delete/batch
     youtube.ts            # search/videos/playlists/playlistItems/subscriptions
     forms.ts              # forms: get/responses/create/add-question/batch
+  bridge/
+    adapter.ts            # bridged tool adapter contract + execution
+    adapters/             # REST-overlap adapters (one module per domain)
+    google-only.ts        # raw proxy factory + JSON-schema to Zod converter
+    google-only-tools.ts  # generated manifest of 48 Google-only MCP tools
+    endpoints.ts          # Google MCP hosts, variants, URL overrides
+    registry.ts           # local tool name -> adapter map
   tools/
-    index.ts              # registerTools(server): 134 tools, google_ prefix
+    index.ts              # registerTools(server): REST + Google MCP tool surface
   util/
     result.ts             # ok/text/err/noAccountsHint
 test/                     # vitest suites, mirrored layout
@@ -42,6 +49,13 @@ test/                     # vitest suites, mirrored layout
 Data flow: MCP tool → `withClient(account, fn)` resolves a client via
 `authManager.getClient()` → service module calls googleapis → `ok`/`err` result
 → tool returns `{ content: [{ type: "text", text: JSON.stringify(result) }] }`.
+When an adapter serves the tool (`--mode auto` or `--mode google-mcp`),
+`executeBridgedTool` resolves the account token and calls the Google MCP
+endpoint instead; `backendFor` decides between REST, Google MCP, and absent.
+`auto` exposes the union of REST-backed tools and Google-only MCP proxies and
+routes every tool with an adapter to Google MCP; `google-mcp` exposes only
+adapter-backed tools plus local `google_account_*`; `rest` is the unchanged
+134-tool REST default. Default MCP variant is `v1`.
 
 ## Conventions
 

@@ -6,7 +6,8 @@ _Vendor policy reviewed 2026-12-18; next review January 2027 before
 
 MCP (Model Context Protocol) server that gives AI agents direct access to your
 Google services — **Gmail, Calendar, Google Meet, Drive, Contacts, Tasks,
-Sheets, Docs, Slides, YouTube, and Forms** — with multi-account OAuth support.
+Sheets, Docs, Slides, Chat, YouTube, Forms, and Universal Search** — with
+multi-account OAuth support.
 
 Add one account, wire the server into any MCP-compatible AI client, and your
 agent can read and send email, manage your calendar, find files in Drive,
@@ -19,10 +20,13 @@ npm install -g google-services-mcp     # or run without installing: npx -y googl
 ## Google Workspace MCP
 
 One MCP server for your Google Workspace apps — Gmail, Calendar, Google Meet,
-Drive, Contacts, Tasks, Sheets, Docs, Slides, YouTube, and Forms — with
-multi-account OAuth. Every tool is prefixed `google_` (e.g. `google_gmail_list`,
-`google_calendar_list_events`), so agents can combine services freely: read
-email, then create a Calendar event from it, or attach a Drive file to a draft.
+Drive, Contacts, Tasks, Sheets, Docs, Slides, Chat, YouTube, Forms, and
+Universal Search — with multi-account OAuth. Every tool is prefixed `google_`
+(e.g. `google_gmail_list`, `google_calendar_list_events`), so agents can
+combine services freely: read email, then create a Calendar event from it, or
+attach a Drive file to a draft. In `auto` mode the tool list is the union of
+the REST-backed tools and Google's MCP tools, with every overlap routed to
+Google MCP.
 
 ## Features
 
@@ -36,15 +40,23 @@ email, then create a Calendar event from it, or attach a Drive file to a draft.
 - **Sheets** — create spreadsheets, read/write/append cell ranges, batch update
 - **Docs** — create documents, read text, insert/replace text, batch update
 - **Slides** — create presentations, add/delete slides, find-and-replace text
+- **Chat** — messages, conversations, memberships, reactions, read state and
+  notification settings through Google Chat MCP
 - **YouTube** — search videos, manage uploads/playlists/subscriptions
 - **Forms** — create forms, add questions, read responses
+- **Universal Search** — cross-product search through
+  [Google's Universal Search MCP][universal-search] (`search_corpus`; Developer
+  Preview membership required)
+- **Google MCP proxy** — `auto` exposes the REST + Google MCP union and routes
+  every overlap to Google MCP, covering all 102 live Google MCP tools
 - **Multi-account** — connect several Google accounts, set a default, or pass
   an `account` argument to any tool. Most MCP clients can also register the
   same server twice with separate logins; `account` saves you that, and is the
   only way to switch accounts inside a single request.
 - **OAuth 2.0** — one-time browser authorization; tokens are stored locally and refreshed automatically
 
-> **134 tools** across 11 services, all prefixed `google_`. Full reference:
+> **182 tools** across 13 services in `--mode auto` (134 REST tools across 11
+> in the default `rest` mode), all prefixed `google_`. Full reference:
 > [docs/TOOLS.md](docs/TOOLS.md).
 
 ## Requirements
@@ -84,37 +96,43 @@ What that means for this server:
   cases may choose REST, MCP or the CLI. The Standard Tier internal-use
   exception, which requires a Cloud project used exclusively by internal
   organizational users and not shared externally, can raise quotas without
-  Scaled Tier. `--mode google-mcp` is the Google MCP path: 66 bridged tools on
-  the default `v1self` variant plus the 5 local account tools (71 total).
-  `--mode auto` keeps all 134 tools (`docs/TOOLS.md`: 73 bridged, 56 rest-only,
-  5 local) registered and routes audited tools to Google MCP.
+  Scaled Tier. `--mode google-mcp` is the Google MCP path: 122 tools covering
+  all 102 Google MCP tools plus the 5 local account tools on the default `v1`
+  variant (127 total; 105 on `v1self`). `--mode auto` registers all 182 tools
+  in the union (122 Google MCP-backed, 55 REST-only and 5 local) and routes
+  every Google MCP-backed tool to Google MCP.
 - **Gmail send is covered on Google's side.** The live `gmailmcp` endpoint
   exposes `send_message`, `reply`, `forward`, `update_draft`, labels and
   filters. Gmail attachments are the exception: Google exposes no attachment
   tool.
 - **Coverage, enumerated with `tools/list` on 2026-12-18:** Gmail 30, Drive 18,
   Calendar 9, Chat 14, Sheets 9, Tasks 12, Slides 4, People 3, Docs 2, Universal
-  Search 1: 102 tools on `/mcp/v1` (39 read-only) and 80 on `/mcp/v1self`.
-  Sheets, Docs and Slides edits go through a `batchUpdate` passthrough, so one
-  tool covers many operations. The full drift record is
+  Search 1: 102 tools on `/mcp/v1` (39 read-only) and 80 on `/mcp/v1self`. All
+  102 are backed by `auto` and `google-mcp` tools: the 74 REST-overlap adapters
+  and 48 Google-only proxies cover every live Google MCP tool. Sheets, Docs and
+  Slides edits go through a `batchUpdate` passthrough, so one tool covers many
+  operations. The full drift record is
   `docs/research/google-mcp-recheck-2026-12-18.md`.
 - **What stays on REST:** Gmail permanent delete, attachments, send-as,
   vacation, filter delete and label delete; Drive restore, permission delete,
   permanent delete and multi-parent moves; Calendar create, update and delete
-  calendar, Meet link creation and event listing/free-busy; Contacts list, get,
-  create, update and delete; creating a document, spreadsheet or presentation;
-  Forms; and YouTube. Some have a Google tool that does less or differs; see
+  calendar, Meet link creation and free/busy; Contacts list, get, create,
+  update and delete; creating a document, spreadsheet or presentation; Forms;
+  and YouTube. Some have a Google tool that does less or differs; see
   [docs/TOOLS.md](docs/TOOLS.md) for every tool's bridge status and parity
   notes.
 
 Sources: [usage tiers and quotas][tiers], [API and MCP pricing][pricing],
-[MCP server tools reference][tools-ref] and the
+[MCP server tools reference][tools-ref], [configure the MCP servers][configure-mcp],
+[Universal Search MCP][universal-search] and the
 [Workspace AI Tools Addendum][addendum]. This section was last reviewed on
 2026-12-18; the next review is due in January 2027 before 2027-02-01.
 
 [tiers]: https://developers.google.com/workspace/guides/quota-usage-tiers
 [pricing]: https://developers.google.com/workspace/guides/quota-pricing
 [tools-ref]: https://developers.google.com/workspace/guides/mcp-server-tools
+[configure-mcp]: https://developers.google.com/workspace/guides/configure-mcp-servers
+[universal-search]: https://developers.google.com/workspace/guides/universal-search-mcp
 [addendum]: https://workspace.google.com/terms/ai-tools/
 
 ## Install
@@ -225,10 +243,11 @@ families you use:
 npx -y google-services-mcp serve --services gmail,calendar
 ```
 
-That registers 41 tools instead of 134. Names are the `google_<domain>_`
-prefixes: `account`, `calendar`, `contacts`, `docs`, `drive`, `forms`, `gmail`,
-`sheets`, `slides`, `tasks`, `youtube`. An unknown name is an error, not a
-silent no-op. Omit the flag and nothing changes.
+That registers 41 tools instead of 134 in the default `rest` mode. Names are
+the `google_<domain>_` prefixes: `account`, `calendar`, `chat`, `contacts`,
+`docs`, `drive`, `forms`, `gmail`, `sheets`, `slides`, `tasks`, `workspace`,
+`youtube`. An unknown name is an error, not a silent no-op. Omit the flag and
+nothing changes.
 
 In opencode, pass the flag as arguments:
 
@@ -253,9 +272,10 @@ In opencode, pass the flag as arguments:
 
 From 2027-02-01 Google requires an external AI agent to reach Workspace data
 through a Google MCP or the Workspace CLI, not the Workspace REST APIs.
-`--mode google-mcp` does that: every tool call is forwarded to Google's own
+`--mode google-mcp` does that: every registered service tool calls Google's own
 MCP endpoint over Streamable HTTP, using the same OAuth client and the same
-stored token.
+stored token. The default variant is `v1`, which exposes all 102 Google MCP
+tools.
 
 ```bash
 npx -y google-services-mcp serve --mode google-mcp
@@ -265,148 +285,83 @@ What registers in this mode:
 
 | Variant | Tools | Contents |
 | --- | --- | --- |
-| `v1self` (default) | 71 | 22 forwarded read tools + 44 write tools + 5 local `account_*` tools |
-| `v1` | 78 | adds Contacts search, Tasks/Calendar delete, three Gmail send tools, Drive share |
+| `v1` (default) | 127 | 122 Google MCP-backed (74 adapters + 48 proxies) + 5 local `account_*` |
+| `v1self` | 105 | 100 Google MCP-backed (80-tool surface) + 5 local; omits 22 `v1`-only/People |
 
-`--mcp-variant v1self` leaves out the tools Google serves only on `v1`. A
-bridged call can ask for confirmation; approval-gated writes did, and the
-prompt is relayed to the client as an MCP form elicitation when the client
-advertises that capability.
-`google_gmail_filters_create`, `google_drive_trash`, `google_sheets_delete_sheet`
-and `google_sheets_delete_rows` ask on both variants; `google_tasks_delete`,
-`google_drive_share` and `google_calendar_delete_event` ask on `v1`, and a
-`google_calendar_respond` on a secondary calendar asks on both variants.
-Contacts is v1 only:
-`people.googleapis.com` has no `v1self` endpoint. `--mode rest` remains the
-default and is unchanged.
+The 74 REST-overlap adapters keep the existing local tool names and shapes.
+The 48 Google-only proxies forward directly to the Google MCP tools that have
+no local REST-backed counterpart (`google_chat_*`, `google_gmail_forward`,
+`google_drive_add_comment_reply`, and so on; see [docs/TOOLS.md](docs/TOOLS.md)).
+Together they cover all 102 Google MCP tools on `/mcp/v1` (80 on
+`/mcp/v1self`); several local adapters call the same upstream tool.
 
-The bridged writes are the four Tasks task writes and two task-list writes,
-the Gmail drafts, labels, filters, trash and label-modification tools, the
-Calendar create, update, respond and delete tools, the Drive upload, update,
-copy, trash, folder and `v1`-only share tools, the Sheets value writers, the
-Sheets, Docs and Slides batch tools, and the granular Docs, Sheets and Slides
-writers. Several stay partial: upstream finds a task by id alone,
-splits the local `due` timestamp, takes inline base64 attachments rather than
-local paths or Drive file ids, and names fields differently (`allDay`,
-`notificationLevel`, `availability`, `recurrenceData`, and Drive's `title`,
-`fileSize`, `parentId`, `viewUrl`). A local attachment, `from`, `replyTo`, or
-thread change on a draft update is refused rather than dropped, and so are a
-Calendar attendee replacement, recurrence change, one-sided all-day update or
-`timeZone` without a time range, a Drive local path, an empty upload of a
-non-Google-native type, an empty content replacement, non-empty content on a
-Google-native type, a combined rename with new content, `RAW` value input,
-domain sharing, an ownership transfer, or `sendNotificationEmail: false` on
-Drive share. Permanent delete stays on REST. An omitted `bodyType` is escaped
-and converted to HTML, the same as the local handler.
+A call can ask for confirmation; gated writes relay the prompt to the client
+as MCP form elicitation (a prompt the server sends to the client for the user's
+answer) when the client advertises that capability. A client that does not
+advertise form elicitation gets an error naming `--mode rest` instead of
+waiting for a prompt it cannot show. Partial adapters refuse an argument they
+cannot honor instead of dropping it. There is no silent REST fallback: a tool
+that cannot run on the current variant is absent from `tools/list`.
 
-Everything else stays unregistered in this mode. That covers the remaining
-writes, Gmail permanent delete and Send-As, Drive permanent delete and
-permission changes, Forms, YouTube and the admin plane, and also the reads
-where Google's MCP only
-offers a partial answer: message listing (upstream returns threads),
-recurring-event expansion, free/busy intervals, and contact lookup by resource
-name. There is no silent REST fallback: a tool that is not bridged is absent
-from `tools/list`, and a bridged tool refuses an argument it cannot honor
-instead of dropping it.
-
-### Routed mode (Google MCP where it fits, REST for the rest)
-
-`--mode auto` is the shape the server is moving to. Every tool stays
-registered, and each call goes to the backend that can serve it.
-
-```bash
-npx -y google-services-mcp serve --mode auto
-```
-
-A call goes to Google MCP only when that cannot change the answer: the bridged
-result matches the REST one (same keys, or same keys plus extras; Google-native
-`size` is excluded because Google varies it across reads) and the call does not
-need a confirmation the client cannot render. An upstream failure still comes
-back as an error and is never retried on REST.
-
-Three of the 23 bridged reads meet that bar today and route: Drive get,
-download and permission listing. Six more reads passed the 2026-12-17
-value-level audit and are `exact`: Docs get and read, Sheets read, Slides get
-and get-page, and Drive export. They stay held from `auto` as a precaution for
-the form-elicitation gate described below; the audit recorded no prompts, so
-whether upstream asks for confirmation on files the app cannot open directly
-is unmeasured for these reads, while a client that cannot render such a prompt
-would fail where REST succeeds (record:
-`docs/research/read-audit-2026-12-17.md`). Of the fifty bridged writes,
-twenty-four are `exact` or `additive` and audited; twenty-two route in `auto`,
-and `google_sheets_delete_sheet` and `google_sheets_delete_rows` are held by
-`holdFromAuto` because they prompt for approval on both variants. The routable
-writes are `google_sheets_batch_update`, `google_sheets_add_sheet`,
-`google_sheets_rename_sheet`, `google_sheets_insert_rows`,
-`google_sheets_set_named_range`, the five granular Docs writers, the seven
-granular Slides writers, the two Tasks list writes
-(`google_tasks_create_list`, `google_tasks_update_list`), the two Gmail label
-writes (`google_gmail_labels_create`, `google_gmail_labels_update`) and
-`google_drive_create_folder`. The other twenty-six bridged writes stay on REST
-in `auto`; `google_docs_batch_update` and `google_drive_share` stay `partial`
-(records: `docs/research/write-audit-2026-12-13.md`,
-`docs/research/write-audit-workspace-2026-12-18.md` and
-`docs/research/write-audit-drive-2026-12-17.md`). The other twenty reads keep
-their REST handler in `auto` mode: six are the audited `exact` reads held by
-the confirmation precaution above, and fourteen are `partial`:
-
-- Gmail message, draft and thread detail reads (`google_gmail_get`,
-  `google_gmail_drafts_get`, `google_gmail_threads_get`): `FULL_CONTENT`
-  returned the REST body for the audited draft, but the audited inbox message's
-  `body` differed, `from`, `to` and `date` lose header formatting, and
-  upstream's metadata format omits subject and snippet.
-- `google_gmail_threads_list`, `google_gmail_drafts_list`: items now project to
-  the REST summaries and matched on the audited account, but upstream caps a
-  page at 50 while the local tools accept up to 100, so a larger `maxResults`
-  is refused.
-- `google_gmail_labels_list`: upstream omits the legacy `YELLOW_STAR` system
-  label (44 against REST's 45).
-- `google_gmail_filters_list`: upstream omits `action.forward` and
-  `criteria.excludeChats`, reports `containWords` instead of `query`, and a
-  truncated page cannot be continued because the local tool has no page token.
-- `google_calendar_list_calendars`: upstream omits `isPrimary` and
-  `accessRole`.
-- `google_calendar_get_event`: matches an override-reminder event on both
-  variants, but upstream omits reminders for calendar-default events (REST
-  reports `{useDefault: true}`), attendee items carry upstream-only fields, and
-  an event with no time zone cannot be converted to its stored offset.
-- `google_contacts_search`: no `resourceName` or phones; the REST baseline also
-  returned an insufficient-scope error on the audited account, so the audit
-  records the upstream shape only.
-- `google_tasks_list`, `google_tasks_list_lists`: Google's list ids and
-  unrecognized task ids differ from REST (`~default` against an opaque id, with
-  a warning for a legacy task id), and `dueBefore`/`dueAfter` are refused
-  because `timeFilter` is a different window.
-- `google_sheets_get`: metadata matches REST without a range, but the local
-  `range` argument also returns cell values and upstream returns metadata only,
-  so a range is refused.
-- `google_drive_list`: the default page size is now 25 and the REST sort order
-  is requested; a query matches REST items, order and values apart from the
-  extra `parents` and `trashed` fields, but the no-query recent listing returns
-  a different item set from REST's Drive listing.
-
-On the strict `google-mcp` surface the bridge relays a confirmation request to
-the connected client and returns its answer. A client that does not advertise
-form elicitation gets an error naming `--mode rest` instead of waiting for a
-prompt it cannot show.
-
-When Google publishes an MCP tool that covers one of the REST-served reads, it
-becomes the preferred backend: the tool keeps its name, the backend moves, and
-the same audit decides when that happens.
-
-`rest` stays the default for now, so an upgrade without a flag behaves exactly
-as before. `--mode google-mcp` remains the strict surface, where avoiding REST
-matters more than matching the REST payload.
+Fifty-five local tools have no Google MCP counterpart and stay absent from
+this mode: Gmail permanent delete, attachments, send-as, vacation, filter and
+label deletes; Drive permanent delete, permission changes, restore and
+multi-parent moves; calendar management, Meet link creation and free/busy;
+Contacts list/get/create/update/delete; creating a document, spreadsheet or
+presentation; Forms; and YouTube. `--mode rest` remains the default and
+unchanged.
 
 Requirements:
 
 - Enable each product's MCP API in your Cloud project (`gmailmcp`,
   `calendarmcp`, `drivemcp`, `sheetsmcp`, `docsmcp`, `slidesmcp`, `tasksmcp`,
-  `chatmcp`; People uses the existing `people.googleapis.com`).
+  `chatmcp`, `workspacemcp`; People uses `people.googleapis.com`, and Universal
+  Search `workspacemcp` requires
+  [Developer Preview membership][universal-search]).
 - Tick **Use this client for an AI-powered agent** on the OAuth client. Without
   it the endpoints reject the token with HTTP 401.
+- Chat write tools also need a Chat app configured in the Cloud project.
 - Calls count against your project's per-product quota — 5,000 requests per day,
   per project, per product on the Standard tier.
+- Re-authorize existing accounts with `npx -y google-services-mcp add <name>`
+  to grant the new Chat, People directory/profile and Universal Search scopes.
+
+### Auto mode (REST + Google MCP union)
+
+`--mode auto` registers the union of the REST-backed tools and Google's MCP
+tools: 182 tools on the default `v1` surface (134 REST-backed tools plus 48
+Google-only proxies), or 167 on `v1self`. Every tool with a Google MCP
+counterpart uses Google MCP:
+
+- 74 bridged adapters (24 reads and 50 writes) keep the existing local tool
+  names and route to Google MCP, including adapters whose parity is `partial`
+  or that ask for confirmation.
+- 48 Google-only proxies route to Google MCP and expose the remaining Google
+  MCP tools.
+- 55 rest-only tools stay on REST because Google has no compatible tool.
+- 5 `google_account_*` tools run locally.
+
+Parity labels (`exact`, `additive`, `partial`) and the audits behind them still
+document how faithfully an adapter matches REST; they no longer keep a tool off
+Google MCP in `auto`. Expected differences and refusals are in
+[docs/TOOLS.md](docs/TOOLS.md) and the audit records under `docs/research/`. A
+Google MCP failure returns that error and is never retried on REST. A
+confirmation prompt is relayed through MCP form elicitation; a client without
+that capability gets an error naming `--mode rest`.
+
+```bash
+npx -y google-services-mcp serve --mode auto
+```
+
+On explicit `--mcp-variant v1self`, the 15 Google-only proxies and the 7
+bridged local tools whose upstream Google serves only on `v1` (including
+People) are absent from Google MCP. The 7 bridged local tools still have local
+handlers, so they fall back to REST in `auto`; strict `google-mcp` omits all
+22. The default `v1` variant has no such gap.
+
+`--mode rest` remains the default, so an upgrade without a flag still exposes
+the original 134 REST tools. `--mode google-mcp` is the strict surface where
+only Google MCP-backed tools plus local account tools register.
 
 ### Claude Desktop / Cursor / other MCP clients
 
@@ -456,17 +411,22 @@ Open the [Google Cloud Console](https://console.cloud.google.com/), choose
 
 `Gmail API` · `Google Calendar API` · `Google Drive API` · `People API` ·
 `Google Tasks API` · `Google Sheets API` · `Google Docs API` ·
-`Google Slides API` · `YouTube Data API v3` · `Google Forms API`
+`Google Slides API` · `Google Chat API` · `YouTube Data API v3` ·
+`Google Forms API`
 
-`--mode google-mcp` uses separate services, enabled the same way:
+`--mode auto` and `--mode google-mcp` also use the product MCP services:
 `Gmail MCP API` · `Calendar MCP API` · `Drive MCP API` · `Docs MCP API` ·
 `Sheets MCP API` · `Slides MCP API` · `Tasks MCP API` · `Chat MCP API`
-(`gmailmcp.googleapis.com` and so on; People needs no extra service). Then tick
-**Use this client for an AI-powered agent** on the OAuth client at
-**Credentials → your client → Edit**.
+(`gmailmcp.googleapis.com` and so on; People uses the existing People API).
+Universal Search (`workspacemcp.googleapis.com`) requires membership in the
+Google Workspace Developer Preview Program ([Universal Search MCP][universal-search]).
+Chat write operations also require a Chat app configured at **Google Cloud
+Console → Google Chat API → Configuration** (interactive features off; see
+[Google's MCP setup guide][configure-mcp]). Then tick **Use this client for an
+AI-powered agent** on the OAuth client at **Credentials → your client → Edit**.
 
 > **Automated:** with the `gcloud` CLI installed and authenticated
-> (`gcloud auth login`), enable all 10 APIs at once — idempotent, safe to
+> (`gcloud auth login`), enable all 11 REST APIs at once — idempotent, safe to
 > re-run:
 >
 > ```bash
@@ -518,6 +478,9 @@ the consent screen grants only what the new build asks for, and the stored token
 keeps its old scopes until you re-authorize. For example, accounts authorized
 before the Gmail settings scope was added must be re-added before
 `google_gmail_filters_create` or `google_gmail_filters_delete` will work.
+Accounts authorized before Chat, People directory/profile and Universal Search
+support must be re-added before the Chat tools, the directory/profile tools or
+`google_workspace_search_corpus` will work.
 
 ## CLI reference
 
@@ -547,9 +510,11 @@ npx -y google-services-mcp --help              # show help
 - OAuth tokens are stored in `~/.google-services-mcp/accounts/<account-name>.json`
   with restrictive file permissions. Keep them private — never commit them.
 - The server never logs tokens or credentials.
-- Scopes requested: Gmail modify and settings, Calendar, Drive, Contacts, Tasks,
-  Sheets, Docs, Slides, YouTube, Forms, plus `userinfo.email` for account
-  display.
+- Scopes requested: Gmail modify, settings and readonly, Calendar and
+  calendar.readonly, Drive and drive.readonly, Contacts, directory readonly,
+  userinfo profile, Tasks, Sheets, Docs, Slides, Chat scopes, YouTube and its
+  comments scope, Forms, and the readonly scopes Universal Search needs for
+  Gmail, Drive, Calendar and Chat.
 - If a client secret is ever exposed, rotate it as soon as that is known. See
   [Rotating the OAuth client secret](#rotating-the-oauth-client-secret) below.
 

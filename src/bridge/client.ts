@@ -400,6 +400,14 @@ export class GoogleMcpClient {
       // it wrongly.
       let started = false;
       const dispatch = () => {
+        // The timer can fire after the call ahead finishes but before its own
+        // callback runs; check the deadline before sending anything.
+        if (deadline.hasExpired()) {
+          throw new BridgeTimeoutError(
+            "Google MCP did not answer before the timeout while queued",
+            true,
+          );
+        }
         started = true;
         return this.callToolInner(name, args, deadline);
       };

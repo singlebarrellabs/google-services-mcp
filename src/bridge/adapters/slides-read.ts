@@ -15,9 +15,8 @@
 // Value-level audit 2026-12-17: `read_presentation` and `read_slide_page`
 // matched the REST presentation and page key for key and value for value on a
 // two-slide deck with a created text box and text (REST and bridge each read
-// the same file). Both adapters are `exact`; they stay held from `auto` as a
-// precaution for the strict surface's form-elicitation gate (docs/TOOLS.md),
-// which did not prompt in the 2026-12-17 audit.
+// the same file). Both adapters are `exact`. `auto` relays any form-elicitation
+// prompt from upstream; the 2026-12-17 audit recorded none (docs/TOOLS.md).
 
 import type { BridgedToolAdapter } from "../adapter.js";
 
@@ -49,10 +48,6 @@ export const SlidesReadAdapters: BridgedToolAdapter[] = [
     googleTool: "read_presentation",
     readOnly: true,
     parity: "exact",
-    // Precautionary hold: upstream may ask for form elicitation on files the
-    // app cannot open directly (not triggered in the 2026-12-17 audit); keep
-    // the tool on REST in auto so those files still work.
-    holdFromAuto: true,
     mapArgs: (args) => compact({ presentationId: args.presentationId }),
     mapResult: (raw) => contentOf(raw),
   },
@@ -62,7 +57,6 @@ export const SlidesReadAdapters: BridgedToolAdapter[] = [
     googleTool: "read_slide_page",
     readOnly: true,
     parity: "exact",
-    holdFromAuto: true,
     mapArgs: (args) => compact({ presentationId: args.presentationId, pageId: args.pageObjectId }),
     mapResult: (raw) => contentOf(raw),
   },

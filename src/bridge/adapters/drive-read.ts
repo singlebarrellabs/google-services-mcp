@@ -375,10 +375,6 @@ export const DriveReadAdapters: BridgedToolAdapter[] = [
     googleTool: "download_file_content",
     readOnly: true,
     parity: "exact",
-    // Precautionary hold: upstream may ask for form elicitation on files the
-    // app cannot open directly (not triggered in the 2026-12-17 audit); keep
-    // the tool on REST in auto so those files still work.
-    holdFromAuto: true,
     mapArgs: (args) => compact({ fileId: args.fileId, exportMimeType: args.mimeType }),
     mapResult: (raw, args) => downloadResult(raw, args, { stripLeadingBomForText: true }),
   },

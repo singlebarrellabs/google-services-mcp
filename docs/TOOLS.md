@@ -13,40 +13,55 @@ works in tool calls.
 
 Every tool definition is sent to the client on connect. Pass
 `serve --services <list>` to register only some domains, where each name below
-is the `google_<domain>_` prefix: `account`, `calendar`, `contacts`, `docs`,
-`drive`, `forms`, `gmail`, `sheets`, `slides`, `tasks`, `youtube`.
+is the `google_<domain>_` prefix: `account`, `calendar`, `chat`, `contacts`,
+`docs`, `drive`, `forms`, `gmail`, `sheets`, `slides`, `tasks`, `workspace`,
+`youtube`.
 
 With no flag every tool registers, which is the default.
 
 ## Bridge status
 
-`serve --mode google-mcp` registers only what Google's endpoints for the Model
-Context Protocol (MCP) can serve equivalently. Each tool has one status:
+The server exposes the union of REST-backed tools and Google's Model Context
+Protocol (MCP) tools. `--mode rest` registers the original REST surface (134
+tools). `--mode auto` registers every REST-backed tool plus every Google MCP
+tool (182 tools on the default `v1` surface; 167 on `v1self`).
+`--mode google-mcp` registers only Google MCP-backed tools plus local account
+management (127 on `v1`; 105 on `v1self`).
 
-- **bridged-read** — registered in `google-mcp` mode; the call goes to Google's
-  MCP endpoint instead of the REST API.
-- **bridged-write** — a write served by Google's MCP tool. A `v1`-only write is
-  absent from `v1self`, where Google does not expose it. Some gated writes,
-  such as filter creation, exist on both variants and ask for confirmation
-  either way.
-- **planned-write** — a write not bridged yet, so it is absent from
-  `tools/list` in `google-mcp` mode. None remain.
-- **rest-only** — no equivalent Google MCP tool, or only one that cannot honor
-  the local tool's contract (message listing, recurring events, free/busy,
-  contact lookup by name, attachments, permanent delete, permission changes,
-  Forms, YouTube). Absent in `google-mcp` mode.
-- **local** — account management. Runs in-process in both modes.
+Each tool has one status:
 
-`exact`, `additive` and `partial` are the parity levels for bridged tools.
-`exact` returns the same keys and values as REST after a value-level audit;
-`additive` returns the same keys plus extras; `partial` omits or renames a key,
-changes a value, or cannot honor an argument. Google-native `size` is excluded from value
-comparison because Google reports it as `1` or `1024` across reads. A
-value-level audit runs the bridged and REST tools on throwaway objects and
-compares result keys, values and readback (the record read back over REST after
-the write). `auto` routes only audited `exact` and `additive` adapters.
+- **bridged-read** — a local REST-backed read whose backend is Google's MCP
+  tool. The adapter shapes arguments and results to the local contract.
+- **bridged-write** — a local REST-backed write served by Google's MCP tool. A
+  `v1`-only write is absent from `v1self`. Confirmation-gated writes relay
+  Google's MCP form elicitation (a prompt the server sends to the client for
+  the user's answer).
+- **google-only** — a raw proxy of a Google MCP tool with no local REST
+  counterpart. Registered in `auto` and `google-mcp`; absent in `rest`.
+- **rest-only** — no Google MCP equivalent, or only one that cannot honor the
+  local tool's contract. Served by REST in `rest` and `auto`; absent in
+  `google-mcp`.
+- **local** — account management. Runs in-process in every mode.
 
-73 bridged (23 read, 50 write), 0 planned-write, 56 rest-only, 5 local.
+`exact`, `additive` and `partial` describe how faithfully a bridged adapter
+matches the REST tool. `exact` returns the same keys and values after a
+value-level audit; `additive` adds keys; `partial` omits or renames a key,
+changes a value, caps a page, refuses an argument, or prompts for confirmation.
+Google-native `size` is excluded from value comparison because Google reports
+it as `1` or `1024` across reads. A value-level audit runs the bridged and REST
+tools on throwaway objects and compares result keys, values and readback (the
+record read back over REST after the write).
+
+Counts against the 2026-12-18 Google surface: 74 bridged (24 read, 50 write),
+48 google-only, 55 rest-only and 5 local = 182 tools. In `auto`, every bridged
+and google-only tool routes to Google MCP; `rest-only` tools use REST and
+`local` tools run in-process. Google's `/mcp/v1` has 102 tools and
+`/mcp/v1self` has 80; every one is covered by an adapter or raw proxy.
+
+Default `--mcp-variant` is `v1`. On explicit `v1self`, 15 google-only proxies
+whose upstream exists only on `v1` are absent, and 7 bridged local tools whose
+upstream exists only on `v1` (or People, which has no `v1self` endpoint) fall
+back to REST in `auto` or are absent in `google-mcp`.
 
 On the strict `google-mcp` surface, the Docs, Sheets and Slides reads and
 `google_drive_export` may ask for confirmation through MCP form elicitation
@@ -55,44 +70,13 @@ whose source is not recorded, and it was not observed in the 2026-12-17 read
 audit (no prompts were recorded). The bridge relays any prompt to the connected
 client and returns its answer. A client that does not advertise form
 elicitation gets an error naming `--mode rest` instead of waiting for a prompt
-it cannot show.
+it cannot show. `auto` relays the same prompts; when a client cannot render one
+the tool fails closed with an error naming `--mode rest` and never falls back
+to REST silently.
 
-In `auto` mode every tool stays registered and the status below also names the
-backend, with one rule on top: a `bridged-read` tool moves to Google MCP only
-when its bridged result matches the REST one (Google-native `size` excluded, as
-defined above), or adds keys without dropping them, and the call needs no
-confirmation the client cannot render. Three of the 23 meet that bar without a
-hold: `google_drive_get`, `google_drive_download` and
-`google_drive_list_permissions`. Six more matched REST key for key and value
-for value in the 2026-12-17 value-level audit and are `exact`:
-`google_docs_get`, `google_docs_read`, `google_sheets_read`,
-`google_slides_get`, `google_slides_get_page` and `google_drive_export`. They
-stay held from `auto` as a precaution for the form-elicitation gate described
-above: the audit recorded no prompts, so the gate is unmeasured for these
-reads, while a client without form elicitation would fail where REST succeeds
-if upstream asks for confirmation on a file the app cannot open directly. The
-other fourteen reads are `partial` and keep their REST handler there, because
-the upstream tool omits a key or an item, renames one, uses a different id, or
-refuses a supported argument. Of the fifty bridged writes, twenty-four are
-`exact` or `additive` and audited; twenty-two of those route in `auto` and two
-are held by `holdFromAuto` because they ask for confirmation on both variants
-(`google_sheets_delete_sheet` and `google_sheets_delete_rows`). The routable
-writes are `google_sheets_batch_update`, `google_sheets_add_sheet`,
-`google_sheets_rename_sheet`, `google_sheets_insert_rows`,
-`google_sheets_set_named_range`, the five Docs granular writers
-(`google_docs_insert_text`, `google_docs_replace_text`,
-`google_docs_delete_range`, `google_docs_insert_table`,
-`google_docs_insert_inline_image`), the seven Slides granular writers
-(`google_slides_replace_text`, `google_slides_add_slide`,
-`google_slides_delete_slide`, `google_slides_duplicate_slide`,
-`google_slides_move_slide`, `google_slides_create_textbox`,
-`google_slides_create_image`), the two Tasks list writes
-(`google_tasks_create_list`, `google_tasks_update_list`), the two Gmail label
-writes (`google_gmail_labels_create`, `google_gmail_labels_update`) and
-`google_drive_create_folder`. The other twenty-six bridged writes are
-`partial` and stay on REST in `auto` until a value-level audit passes;
-`google_drive_share` stays `partial` for its refusals. `rest-only` tools also
-stay on REST, and `local` tools run in-process.
+`google_calendar_list_events` routes to Google MCP `list_events` in `auto` and
+is `partial`: upstream has no `singleEvents` switch, so a recurring series is
+not expanded into occurrences the way the REST handler does.
 
 | Tool | Status |
 | --- | --- |
@@ -183,7 +167,7 @@ stay on REST, and `local` tools run in-process.
 | `google_gmail_vacation_update` | rest-only |
 | `google_gmail_sendas_list` | rest-only |
 | `google_gmail_filters_delete` | rest-only |
-| `google_calendar_list_events` | rest-only |
+| `google_calendar_list_events` | bridged-read |
 | `google_calendar_create` | rest-only |
 | `google_calendar_update` | rest-only |
 | `google_calendar_delete` | rest-only |
@@ -225,6 +209,54 @@ stay on REST, and `local` tools run in-process.
 | `google_forms_rename` | rest-only |
 | `google_forms_delete` | rest-only |
 | `google_forms_export_responses` | rest-only |
+| `google_gmail_apply_sensitive_message_label` | google-only |
+| `google_gmail_apply_sensitive_thread_label` | google-only |
+| `google_gmail_forward` | google-only |
+| `google_gmail_label_message` | google-only |
+| `google_gmail_label_thread` | google-only |
+| `google_gmail_mark_message_spam` | google-only |
+| `google_gmail_mark_thread_spam` | google-only |
+| `google_gmail_trash_thread` | google-only |
+| `google_gmail_unlabel_message` | google-only |
+| `google_gmail_unlabel_thread` | google-only |
+| `google_gmail_unmark_message_spam` | google-only |
+| `google_gmail_unmark_thread_spam` | google-only |
+| `google_gmail_untrash_thread` | google-only |
+| `google_drive_add_comment_reply` | google-only |
+| `google_drive_get_shared_drive_metadata` | google-only |
+| `google_drive_list_file_revisions` | google-only |
+| `google_drive_list_shared_drives` | google-only |
+| `google_drive_read_file_content` | google-only |
+| `google_drive_request_access` | google-only |
+| `google_drive_resolve_comment_thread` | google-only |
+| `google_calendar_search_events` | google-only |
+| `google_calendar_suggest_time` | google-only |
+| `google_chat_list_messages` | google-only |
+| `google_chat_search_messages` | google-only |
+| `google_chat_search_conversations` | google-only |
+| `google_chat_send_message` | google-only |
+| `google_chat_create_conversation` | google-only |
+| `google_chat_add_reaction` | google-only |
+| `google_chat_list_memberships` | google-only |
+| `google_chat_add_membership` | google-only |
+| `google_chat_update_membership` | google-only |
+| `google_chat_remove_membership` | google-only |
+| `google_chat_mark_as_read` | google-only |
+| `google_chat_mark_as_unread` | google-only |
+| `google_chat_update_notification_settings` | google-only |
+| `google_chat_get_notification_settings` | google-only |
+| `google_sheets_batch_clear_values` | google-only |
+| `google_sheets_copy_sheet_to_another_spreadsheet` | google-only |
+| `google_sheets_insert_dimension` | google-only |
+| `google_sheets_update_formulas` | google-only |
+| `google_tasks_get_task` | google-only |
+| `google_tasks_move_task` | google-only |
+| `google_tasks_uncomplete_task` | google-only |
+| `google_tasks_undelete_task` | google-only |
+| `google_slides_read_slide_page_thumbnail` | google-only |
+| `google_contacts_get_user_profile` | google-only |
+| `google_contacts_search_directory_people` | google-only |
+| `google_workspace_search_corpus` | google-only |
 | `google_account_add` | local |
 | `google_account_list` | local |
 | `google_account_remove` | local |
@@ -232,9 +264,10 @@ stay on REST, and `local` tools run in-process.
 | `google_account_status` | local |
 
 `google_tasks_delete`, `google_calendar_delete_event`, `google_gmail_send`,
-`google_gmail_reply` and `google_gmail_drafts_send` exist only on `v1`;
-`v1self` omits them. `google_gmail_filters_create` and `google_drive_trash`
-exist on both variants and ask for confirmation either way.
+`google_gmail_reply`, `google_gmail_drafts_send` and `google_drive_share`
+exist only on `v1`; `v1self` omits them. `google_gmail_filters_create` and
+`google_drive_trash` exist on both variants and ask for confirmation either
+way.
 `google_calendar_delete_event` asks for confirmation on `v1`, and a
 `google_calendar_respond` on a secondary calendar asks on both variants; a
 primary-calendar response and create and update did not prompt in the audit.
@@ -304,7 +337,7 @@ matched the REST link with no `ouid`.
 
 The Drive writes were audited against REST on 2026-12-17. Nested, root and
 empty-parent folder creation matched REST result, readback and link on `v1` and
-`v1self`, so `google_drive_create_folder` is `exact` and routes in `auto`.
+`v1self`, so `google_drive_create_folder` is `exact`.
 Uploads of text, JSON, nested files and blank native Docs matched REST result
 keys and values on `v1`; text also matched on `v1self`, the blank Sheet matched
 on `v1self`, and uploads with an empty `parentFolderId` matched root placement
@@ -317,8 +350,7 @@ Named and native copies matched result keys and values on `v1`; an unnamed copy
 is named `Copy of <name>` on `v1self`, as noted above. Google reports `size` as
 `1` or `1024` for Google-native files across reads and writes, so native `size`
 is excluded from the parity comparison. The other four writes stay `partial`
-and on REST in `auto` (audit:
-`docs/research/write-audit-drive-2026-12-17.md`).
+(audit: `docs/research/write-audit-drive-2026-12-17.md`).
 
 `google_drive_move` stays on REST:
 `update_file` with `parentId` was measured to make the destination the only
@@ -346,11 +378,11 @@ stored as `2`, consistent with `USER_ENTERED`, the local default.
 
 The five workspace writers were audited against REST on 2026-12-13: the
 persisted values, tabs, text and slide counts matched. `google_sheets_batch_update`
-returns the REST keys plus `status`, so `auto` routes it. The Docs batch result
-omits `commentUpdateState` and `suggestionResponses`; the Slides batch result
-omits `commentUpdateState` and `writeControl`. Both stay `partial` and on REST
-in `auto`. `google_sheets_create`, `google_docs_create` and
-`google_slides_create` stay on REST: no upstream tool creates them.
+returns the REST keys plus `status`. The Docs batch result omits
+`commentUpdateState` and `suggestionResponses`; the Slides batch result omits
+`commentUpdateState` and `writeControl`. Both stay `partial`.
+`google_sheets_create`, `google_docs_create` and `google_slides_create` stay
+on REST: no upstream tool creates them.
 
 The granular Docs, Sheets and Slides writers were bridged and audited against
 REST on 2026-12-18 (record:
@@ -358,17 +390,16 @@ REST on 2026-12-18 (record:
 `google_sheets_add_sheet`, `google_sheets_rename_sheet`,
 `google_sheets_insert_rows` and `google_sheets_delete_rows` return the REST
 keys plus `status`, so they are `additive`; the Sheets deletes ask for an
-`approval_choice` on both variants, so `google_sheets_delete_sheet` and
-`google_sheets_delete_rows` carry `holdFromAuto` and stay on REST in `auto`.
-`google_sheets_set_named_range` is `exact` and routes. The five Docs writers
+`approval_choice` on both variants, and the bridge relays the prompt.
+`google_sheets_set_named_range` is `exact`. The five Docs writers
 (`google_docs_insert_text`, `google_docs_replace_text`,
 `google_docs_delete_range`, `google_docs_insert_table`,
 `google_docs_insert_inline_image`) and the seven Slides writers
 (`google_slides_replace_text`, `google_slides_add_slide`,
 `google_slides_delete_slide`, `google_slides_duplicate_slide`,
 `google_slides_move_slide`, `google_slides_create_textbox`,
-`google_slides_create_image`) matched REST result and readback and are `exact`,
-routing in `auto`. Docs `update_doc` wraps each batch reply in an
+`google_slides_create_image`) matched REST result and readback and are `exact`.
+Docs `update_doc` wraps each batch reply in an
 `api_replies` envelope; the adapters flatten it back to the REST `replies`
 array, and the rechecked `google_docs_batch_update` stays `partial` for the two
 missing keys. A non-empty `errors` entry inside the envelope fails the call
@@ -397,14 +428,14 @@ bridged Tasks write; use `--mode rest` for it. `google_tasks_create` forwards
 a named task list. Update, complete and delete find the task by id alone, so a
 named task list is rejected rather than silently ignored. Google's
 `complete_task` marks the task hidden, so `google_tasks_list` omits it where a
-REST-completed task stays listed. All four Tasks writes stay `partial` and on
-REST in `auto` (audit: `docs/research/write-audit-tasks-2026-12-14.md`).
+REST-completed task stays listed. All four Tasks writes stay `partial` (audit:
+`docs/research/write-audit-tasks-2026-12-14.md`).
 A live `tools/list` on 2026-12-18 shows the Tasks endpoint now also serves
 `create_task_list` and `update_task_list` on both variants, along with
 `get_task`, `move_task`, `uncomplete_task` and `undelete_task`. The two list
 writes are bridged, matched REST result and list readback in the 2026-12-18
-audit, are `exact` and route in `auto`. No upstream tool deletes a whole task
-list, so `google_tasks_delete_list` stays on REST.
+audit, and are `exact`. No upstream tool deletes a whole task list, so
+`google_tasks_delete_list` stays on REST.
 
 The Gmail writes refuse local attachments, Drive file ids, `from`, `replyTo`,
 and a `threadId` on a draft update (upstream has no field for them). They also
@@ -417,24 +448,23 @@ the reply has no thread field to carry it.
 
 The Gmail writes were audited against REST on 2026-12-15. The label create and
 update tools matched effect and result values after upstream visibility
-spellings were mapped back to the REST casing, so both are `exact` and route
-in `auto`; an unrecognized upstream visibility spelling is omitted from the
-result. Draft create and update matched for supported arguments but keep
-their attachment and header refusals. Send, reply, and draft send omit REST's
-`labelIds`; trash and untrash omit `threadId` and `labelIds`; modify omits
-`threadId`. Filter creation stays `partial` because the upstream tool stores
+spellings were mapped back to the REST casing, so both are `exact`; an
+unrecognized upstream visibility spelling is omitted from the result. Draft
+create and update matched for supported arguments but keep their attachment
+and header refusals. Send, reply, and draft send omit REST's `labelIds`; trash
+and untrash omit `threadId` and `labelIds`; modify omits `threadId`. Filter
+creation stays `partial` because the upstream tool stores
 `criteria.excludeChats: true` where REST omits it, and it has no
 `criteria.negatedQuery`, `criteria.excludeChats` or `action.forward` field, so
-under `--mode google-mcp` the bridge refuses those arguments; use
-`--mode rest` (in `auto` this tool stays on REST). The record is
-`docs/research/write-audit-gmail-2026-12-15.md`.
+on the bridge the adapter refuses those arguments; use `--mode rest`. The
+record is `docs/research/write-audit-gmail-2026-12-15.md`.
 
 The bridged reads were audited against REST on 2026-12-17 (record:
 `docs/research/read-audit-2026-12-17.md`). Docs get/read, Sheets read (ROWS and
 COLUMNS), Slides get/get-page and Drive export matched REST key for key and
-value for value on both `v1` and `v1self` and are `exact`; they stay held from
-`auto` as a precaution for the form-elicitation gate above (the audit recorded
-no prompts). Docs get/read lift the first tab's `body`, `documentStyle` and
+value for value on both `v1` and `v1self` and are `exact`; `auto` routes them
+to Google MCP and relays any form-elicitation prompt (the audit recorded no
+prompts). Docs get/read lift the first tab's `body`, `documentStyle` and
 `namedStyles` from upstream's tabs envelope, Sheets read transposes rows
 locally for COLUMNS (preserving leading empty cells and trimming trailing
 ones), and Drive export strips the UTF-8 byte-order mark Google prepends to
@@ -883,10 +913,9 @@ Create a Gmail filter with match criteria and an action.
 | `action` | object | opt. `addLabelIds`, `removeLabelIds`, `forward`. |
 
 `criteria` fields: `from`, `to`, `subject`, `query`, `negatedQuery`,
-`hasAttachment`, `excludeChats`. Under `--mode google-mcp`,
+`hasAttachment`, `excludeChats`. On the Google MCP bridge,
 `criteria.negatedQuery`, `criteria.excludeChats` and `action.forward` are
-refused because the upstream tool has no field for them; use `--mode rest`
-(in `auto` this tool stays on REST).
+refused because the upstream tool has no field for them; use `--mode rest`.
 
 ### `google_gmail_filters_delete`
 
@@ -1036,9 +1065,9 @@ event and a timed one needs both sides in the same call.
 ### `google_calendar_delete_event`
 
 Delete an event by ID. Args: `eventId` (required), `calendarId` (optional).
-On the strict `google-mcp` surface, `status` is `deleted` only when Google
-confirms a cancelled or deleted event; otherwise the result is
-`status: "unconfirmed"` with a `warning` field. `auto` keeps this tool on REST.
+On Google MCP, `status` is `deleted` only when Google confirms a cancelled or
+deleted event; otherwise the result is `status: "unconfirmed"` with a
+`warning` field.
 
 ### `google_calendar_respond`
 
@@ -1683,6 +1712,66 @@ response ID already in the tab do not update its exported row. Returns
 `appendedRows`, `responses` and `skippedExisting`. A tab that does not exist yet
 counts as empty; a tab that cannot be read fails the call rather than risking
 duplicates.
+
+## Google-only MCP proxies
+
+These 48 tools forward directly to Google MCP tools that have no local
+REST-backed counterpart. The adapter passes arguments through unchanged except
+for the local `account` argument and returns Google's result unchanged. Titles,
+descriptions and argument schemas come from Google's live `tools/list` and are
+embedded in `src/bridge/google-only-tools.ts`. Each item below is local name →
+Google MCP tool (access, availability): `both` is on `v1` and `v1self`; `v1`
+is absent on `v1self`.
+
+- `google_gmail_apply_sensitive_message_label` → `apply_sensitive_message_label` (write, `v1`)
+- `google_gmail_apply_sensitive_thread_label` → `apply_sensitive_thread_label` (write, `v1`)
+- `google_gmail_forward` → `forward` (write, `v1`)
+- `google_gmail_label_message` → `label_message` (write, both)
+- `google_gmail_label_thread` → `label_thread` (write, both)
+- `google_gmail_mark_message_spam` → `mark_message_spam` (write, both)
+- `google_gmail_mark_thread_spam` → `mark_thread_spam` (write, both)
+- `google_gmail_trash_thread` → `trash_thread` (write, both)
+- `google_gmail_unlabel_message` → `unlabel_message` (write, both)
+- `google_gmail_unlabel_thread` → `unlabel_thread` (write, both)
+- `google_gmail_unmark_message_spam` → `unmark_message_spam` (write, both)
+- `google_gmail_unmark_thread_spam` → `unmark_thread_spam` (write, both)
+- `google_gmail_untrash_thread` → `untrash_thread` (write, both)
+- `google_drive_add_comment_reply` → `add_comment_reply` (write, `v1`)
+- `google_drive_get_shared_drive_metadata` → `get_shared_drive_metadata` (read, both)
+- `google_drive_list_file_revisions` → `list_file_revisions` (read, both)
+- `google_drive_list_shared_drives` → `list_shared_drives` (read, `v1`)
+- `google_drive_read_file_content` → `read_file_content` (read, both)
+- `google_drive_request_access` → `request_access` (write, `v1`)
+- `google_drive_resolve_comment_thread` → `resolve_comment_thread` (write, `v1`)
+- `google_calendar_search_events` → `search_events` (read, both)
+- `google_calendar_suggest_time` → `suggest_time` (read, both)
+- `google_chat_list_messages` → `list_messages` (read, both)
+- `google_chat_search_messages` → `search_messages` (read, both)
+- `google_chat_search_conversations` → `search_conversations` (read, both)
+- `google_chat_send_message` → `send_message` (write, `v1`)
+- `google_chat_create_conversation` → `create_conversation` (write, `v1`)
+- `google_chat_add_reaction` → `add_reaction` (write, `v1`)
+- `google_chat_list_memberships` → `list_memberships` (read, both)
+- `google_chat_add_membership` → `add_membership` (write, `v1`)
+- `google_chat_update_membership` → `update_membership` (write, `v1`)
+- `google_chat_remove_membership` → `remove_membership` (write, `v1`)
+- `google_chat_mark_as_read` → `mark_as_read` (write, both)
+- `google_chat_mark_as_unread` → `mark_as_unread` (write, both)
+- `google_chat_update_notification_settings` → `update_notification_settings` (write, both)
+- `google_chat_get_notification_settings` → `get_notification_settings` (read, both)
+- `google_sheets_batch_clear_values` → `batch_clear_values` (write, both)
+- `google_sheets_copy_sheet_to_another_spreadsheet` → `copy_sheet_to_another_spreadsheet`
+  (write, both)
+- `google_sheets_insert_dimension` → `insert_dimension` (write, both)
+- `google_sheets_update_formulas` → `update_formulas` (write, both)
+- `google_tasks_get_task` → `get_task` (read, both)
+- `google_tasks_move_task` → `move_task` (write, both)
+- `google_tasks_uncomplete_task` → `uncomplete_task` (write, both)
+- `google_tasks_undelete_task` → `undelete_task` (write, both)
+- `google_slides_read_slide_page_thumbnail` → `read_slide_page_thumbnail` (read, both)
+- `google_contacts_get_user_profile` → `get_user_profile` (read, `v1`)
+- `google_contacts_search_directory_people` → `search_directory_people` (read, `v1`)
+- `google_workspace_search_corpus` → `search_corpus` (read, both)
 
 [drive-permissions-create]: https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
 [slides-position]: https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request#UpdateSlidesPositionRequest

@@ -1,8 +1,8 @@
-// One adapter per read-only local tool. An adapter names the Google MCP tool
-// it corresponds to, shapes the arguments it accepts, and optionally reshapes
-// the result. Anything not listed here does not exist in google-mcp mode: a
-// tool without an adapter is not registered, so an agent cannot fall back to
-// REST by accident.
+// Adapters link local tool names to Google's MCP tools. A REST-overlap adapter
+// shapes the arguments a local tool accepts and optionally reshapes the
+// result; a Google-only adapter is a raw proxy. In `google-mcp` mode only
+// adapter-backed tools and local account tools register; in `auto` mode
+// every adapter routes to Google MCP and tools without one stay on REST.
 
 import { ok, text } from "../util/result.js";
 import type { BridgeClientPool } from "./client.js";
@@ -31,33 +31,32 @@ export interface BridgeCallContext {
 export interface BridgedToolAdapter {
   localName: string;
   domain: BridgeDomain;
-  /** Upstream tool name, or a function when the name depends on the arguments. */
-  googleTool: string | ((args: Record<string, unknown>) => string);
+  /**
+   * Upstream tool name, or a function when the name depends on the arguments
+   * or variant. Callers pass the active variant so a branch that exists only
+   * on `v1` is not counted as a `v1self` tool.
+   */
+  googleTool:
+    | string
+    | ((args: Record<string, unknown>, context?: { variant: McpVariant }) => string);
   readOnly: boolean;
   /** Google exposes this tool only on `/mcp/v1`, not `/mcp/v1self`. */
   v1Only?: boolean;
+  /** True for a raw proxy of a Google MCP tool with no local REST tool. */
+  googleOnly?: boolean;
   /**
-   * How closely the bridged result matches the REST one; the parity levels and
-   * value-level audit are defined in docs/TOOLS.md under "Bridge status".
+   * How closely a REST-overlap adapter matches the REST result; the parity
+   * levels and value-level audit are defined in docs/TOOLS.md under "Bridge
+   * status". Google-only proxies have no REST baseline and omit it.
    *
    * `exact` returns the same keys and values as REST, `additive` returns them
    * plus extras, and `partial` cannot: a key is missing, renamed, a value
    * differs, or the arguments cannot be honored. Google-native `size` is
    * excluded from value comparison because Google varies it across reads.
-   * `auto` mode routes only exact and additive adapters that are not held by
-   * `holdFromAuto`; everything else keeps its REST handler there. The strict
-   * `google-mcp` surface ignores this field, because its purpose is to avoid
-   * REST entirely.
+   * `auto` routes every bridged adapter to Google MCP; parity remains the
+   * documentation of how faithful that adapter is.
    */
-  parity: "exact" | "additive" | "partial";
-  /**
-   * Keep this adapter on REST in `auto` even when its shape is exact or
-   * additive: the tool has not passed its value-level audit, or, as a
-   * precaution, its upstream tool may ask for a confirmation the connected
-   * client cannot render (so a client without form elicitation would fail
-   * where REST succeeds).
-   */
-  holdFromAuto?: boolean;
+  parity?: "exact" | "additive" | "partial";
   /**
    * Shape the upstream arguments. The variant is supplied for the rare tool
    * whose upstream name exists on both surfaces but whose capability does not,
@@ -123,7 +122,9 @@ export async function executeBridgedTool(
     const accountName = await deps.resolveAccountName(requestedAccount);
     const endpointUrl = getEndpointUrl(adapter.domain, deps.variant);
     const upstreamName =
-      typeof adapter.googleTool === "function" ? adapter.googleTool(args) : adapter.googleTool;
+      typeof adapter.googleTool === "function"
+        ? adapter.googleTool(args, { variant: deps.variant })
+        : adapter.googleTool;
     const mappedArgs = adapter.mapArgs(args, { variant: deps.variant });
     const context: BridgeCallContext = {
       callTool: async (googleTool, toolArgs) => {

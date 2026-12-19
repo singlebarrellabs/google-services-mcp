@@ -29,6 +29,7 @@ APIS=(
   slides.googleapis.com
   youtube.googleapis.com
   forms.googleapis.com
+  chat.googleapis.com
 )
 
 PROJECT="${GOOGLE_MCP_PROJECT:-}"

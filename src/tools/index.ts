@@ -7,6 +7,7 @@ import { executeBridgedTool } from "../bridge/adapter.js";
 import { registerAllBridgeAdapters } from "../bridge/adapters/index.js";
 import { BridgeClientPool, type ElicitationHandler } from "../bridge/client.js";
 import { BridgeElicitationUnsupportedError } from "../bridge/errors.js";
+import { GOOGLE_ONLY_TOOLS, googleOnlyInputSchema } from "../bridge/google-only.js";
 import { getBridgedAdapter } from "../bridge/registry.js";
 import { DEFAULT_MCP_VARIANT, DEFAULT_MODE, type McpVariant, type ServerMode } from "../mode.js";
 import {
@@ -250,9 +251,9 @@ export function registerTools(
    * Thin gate in front of the SDK registrar. With no `--services` filter every
    * tool registers exactly as before.
    *
-   * `auto` registers every tool and routes by adapter parity: an exact or
-   * additive adapter that is not held by `holdFromAuto` sends the call to
-   * Google MCP, anything else keeps its REST handler.
+   * `auto` registers the union of REST-backed tools and Google MCP tools and
+   * routes every adapter-backed tool to Google MCP. Tools without an adapter
+   * keep their REST handler, and local account tools stay in-process.
    *
    * `google-mcp` is the strict surface: a tool registers only when it has an
    * adapter, or is a local `account_*` tool. Anything else — writes, and the
@@ -3375,4 +3376,26 @@ export function registerTools(
         exportFormResponsesToSheet(client, { formId, spreadsheetId, sheetName }),
       ),
   );
+
+  // ---- Google-only MCP tools --------------------------------------------
+  // The union surface: raw proxies for Google MCP tools with no local REST
+  // counterpart. They exist only when a Google MCP backend is selected.
+  if (mode !== "rest") {
+    for (const spec of GOOGLE_ONLY_TOOLS) {
+      tool(
+        spec.localName,
+        {
+          title: spec.title,
+          description: spec.description,
+          inputSchema: googleOnlyInputSchema(spec),
+        },
+        async () =>
+          err(
+            new Error(
+              `${spec.localName} is served through Google MCP; run with --mode auto or --mode google-mcp.`,
+            ),
+          ),
+      );
+    }
+  }
 }

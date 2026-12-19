@@ -13,14 +13,8 @@
 // Output keys measured 2026-12-11 with the `personal` account:
 //   list_calendars -> calendars
 //
-// Two local tools are deliberately not bridged:
+// One local Calendar tool stays on REST:
 //
-//   google_calendar_list_events  the local tool forces `singleEvents`, so a
-//                                recurring series appears once per occurrence.
-//                                The measured upstream schema has no
-//                                `singleEvents` switch and no equivalent, so a
-//                                bridged call would return masters only — the
-//                                same query, silently fewer events.
 //   google_calendar_free_busy    the local tool returns per-calendar busy
 //                                intervals. Upstream `suggest_time` returns
 //                                proposed free slots for a required attendee
@@ -28,8 +22,12 @@
 //                                intervals, and it drops attendees it cannot
 //                                read. Different question, different answer.
 //
-// Both stay available in `--mode rest`; the README marks agent use of that path
-// as non-compliant from 2027-02-01.
+// `google_calendar_list_events` maps to upstream `list_events` as a
+// `partial` adapter: upstream has no `singleEvents` switch, so a recurring
+// series is not expanded into occurrences the way the REST handler does.
+//
+// The REST-only path stays available in `--mode rest`; the README marks agent
+// use of that path as non-compliant from 2027-02-01 by external agents.
 //
 // Value-level audit 2026-12-17: `list_calendars` upstream items carry only
 // `id`, `summary` and `timeZone`; REST's `isPrimary` and `accessRole` are not
@@ -204,7 +202,38 @@ function eventSummary(raw: unknown): Args {
   });
 }
 
+function listEventsArgs(args: Args): Args {
+  const mapped: Args = {
+    pageSize: typeof args.maxResults === "number" ? args.maxResults : 25,
+    orderBy: "startTime",
+  };
+  if (typeof args.calendarId === "string") mapped.calendarId = args.calendarId;
+  if (typeof args.timeMin === "string") mapped.startTime = args.timeMin;
+  if (typeof args.timeMax === "string") mapped.endTime = args.timeMax;
+  if (typeof args.q === "string") mapped.fullText = args.q;
+  if (typeof args.pageToken === "string") mapped.pageToken = args.pageToken;
+  return mapped;
+}
+
+function listEvents(raw: unknown): Args {
+  const source = recordFrom(raw);
+  const page: Args = {
+    items: arrayAt(raw, "events", "list_events").map(eventSummary),
+  };
+  if (typeof source.nextPageToken === "string") page.nextPageToken = source.nextPageToken;
+  return page;
+}
+
 export const CalendarReadAdapters: BridgedToolAdapter[] = [
+  {
+    localName: "google_calendar_list_events",
+    domain: "calendar",
+    googleTool: "list_events",
+    readOnly: true,
+    parity: "partial",
+    mapArgs: listEventsArgs,
+    mapResult: listEvents,
+  },
   {
     localName: "google_calendar_list_calendars",
     domain: "calendar",
