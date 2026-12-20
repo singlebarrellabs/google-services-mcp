@@ -73,8 +73,12 @@ export class BridgeElicitationUnsupportedError extends Error {
 const TOKEN_PATTERNS: readonly RegExp[] = [
   /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
   /\bya29\.[A-Za-z0-9._-]+/g,
-  /(access_token=)[^&\s]+/gi,
+  /\b((?:access|refresh|id)_token=)[^&\s]+/gi,
+  /\b(client_secret=)[^&\s]+/gi,
+  /\b(key=)AIza[0-9A-Za-z_-]+/gi,
   /("(?:access|refresh|id)_token"\s*:\s*")[^"]*(")/gi,
+  /("client_secret"\s*:\s*")[^"]*(")/gi,
+  /("(?:accessToken|refreshToken|idToken|clientSecret)"\s*:\s*")[^"]*(")/g,
   /\b1\/\/[A-Za-z0-9._-]+/g,
   /\beyJ[A-Za-z0-9._-]{20,}/g,
 ];
@@ -91,6 +95,11 @@ function redact(text: string): string {
     });
   }
   return out;
+}
+
+/** Redact token-shaped substrings from untrusted text. */
+export function redactText(text: string): string {
+  return redact(text);
 }
 
 function serviceName(domain: BridgeDomain): string {

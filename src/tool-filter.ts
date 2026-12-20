@@ -2,8 +2,10 @@
  * Service filtering for the tool registry.
  *
  * Hosts that load every tool definition into every request pay for the whole
- * 134-tool surface. `--services gmail,calendar` registers a subset, chosen by
- * the `google_<domain>_<action>` naming convention.
+ * tool surface. `--services gmail,calendar` registers a subset, chosen by the
+ * `google_<domain>_<action>` naming convention. The `rest` domain selects the
+ * discovery-backed `google_rest_methods` and `google_rest_call` tools, which
+ * cover every method of the supported Google REST APIs.
  */
 
 export const VALID_SERVICES = [
@@ -15,6 +17,7 @@ export const VALID_SERVICES = [
   "drive",
   "forms",
   "gmail",
+  "rest",
   "sheets",
   "slides",
   "tasks",

@@ -66,8 +66,8 @@ describe("registerTools with a service filter", () => {
     return names;
   }
 
-  it("registers all 134 tools when no filter is given", () => {
-    expect(collect()).toHaveLength(134);
+  it("registers all 136 tools when no filter is given", () => {
+    expect(collect()).toHaveLength(136);
   });
 
   it("registers only the requested domain", () => {

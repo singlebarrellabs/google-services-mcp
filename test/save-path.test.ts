@@ -1,9 +1,17 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resolveSavePath, saveRoot } from "../src/util/save-path.js";
+import {
+  openUploadFile,
+  reserveSavePath,
+  resolveSavePath,
+  resolveUploadPath,
+  saveRoot,
+  uploadRoot,
+} from "../src/util/save-path.js";
 
 let base: string;
 let root: string;
@@ -28,6 +36,80 @@ describe("saveRoot", () => {
   it("defaults to Downloads under the home directory", () => {
     vi.stubEnv("GOOGLE_MCP_SAVE_ROOT", "");
     expect(saveRoot()).toBe(join(process.env.HOME ?? "", "Downloads"));
+  });
+});
+
+describe("uploadRoot and resolveUploadPath", () => {
+  it("defaults to the save root and honors its own override", async () => {
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", "");
+    expect(uploadRoot()).toBe(root);
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    expect(uploadRoot()).toBe(uploads);
+    const file = join(uploads, "file.bin");
+    writeFileSync(file, "x");
+    expect(await resolveUploadPath(file)).toBe(file);
+  });
+
+  it("refuses upload paths outside the upload root and symlink escapes", async () => {
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    const outside = join(base, "outside.txt");
+    writeFileSync(outside, "x");
+    await expect(resolveUploadPath(outside)).rejects.toThrow(/upload\.path must stay inside/);
+    const link = join(uploads, "escape");
+    symlinkSync(outside, link);
+    await expect(resolveUploadPath(link)).rejects.toThrow(/upload\.path must stay inside/);
+  });
+
+  it("rejects FIFOs without blocking in upload and save open helpers", async () => {
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    const uploadPipe = join(uploads, "upload.fifo");
+    execFileSync("mkfifo", [uploadPipe]);
+    await expect(openUploadFile(uploadPipe)).rejects.toThrow(/regular file/);
+
+    const savePipe = join(root, "save.fifo");
+    execFileSync("mkfifo", [savePipe]);
+    await expect(reserveSavePath(savePipe)).rejects.toThrow(/regular file/);
+  });
+
+  it("reserves a temp save file and leaves an existing target intact on abort", async () => {
+    const target = join(root, "keep.bin");
+    writeFileSync(target, "old");
+    const reservation = await reserveSavePath(target);
+    expect(reservation.absPath).toBe(target);
+    await reservation.handle.writeFile("new");
+    await reservation.abort();
+    expect(readFileSync(target, "utf8")).toBe("old");
+  });
+
+  it("creates a missing save root before validating containment", async () => {
+    const missingRoot = join(base, "new-save-root");
+    vi.stubEnv("GOOGLE_MCP_SAVE_ROOT", missingRoot);
+    const target = join(missingRoot, "nested", "out.txt");
+    const reservation = await reserveSavePath(target);
+    await reservation.handle.writeFile("saved");
+    await reservation.commit();
+    expect(readFileSync(target, "utf8")).toBe("saved");
+  });
+
+  it("opens regular upload files and refuses swaps to another inode", async () => {
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    const file = join(uploads, "upload.bin");
+    writeFileSync(file, "content");
+    const handle = await openUploadFile(file);
+    expect((await handle.stat()).isFile()).toBe(true);
+    await handle.close();
+
+    const dir = join(uploads, "folder");
+    mkdirSync(dir);
+    await expect(openUploadFile(dir)).rejects.toThrow(/regular file/);
   });
 });
 
