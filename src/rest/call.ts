@@ -3,13 +3,9 @@
 // with the account's OAuth client, and return the API response.
 
 import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
-import { Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import type { FileHandle } from "node:fs/promises";
 import { redactText } from "../bridge/errors.js";
-import { resolveSavePath, resolveUploadPath } from "../util/save-path.js";
+import { openSaveFile, openUploadFile, resolveSavePath } from "../util/save-path.js";
 import type { RestMethod, RestParameter, RestServiceCatalog } from "./types.js";
 
 export type RestScalar = string | number | boolean;
@@ -336,6 +332,25 @@ function assertUploadSize(size: number, limit: number): void {
   }
 }
 
+async function readHandleBounded(handle: FileHandle, limit: number): Promise<Buffer> {
+  const info = await handle.stat();
+  if (!info.isFile()) {
+    throw new Error("upload.path must be a regular file.");
+  }
+  assertUploadSize(info.size, limit);
+  const chunks: Buffer[] = [];
+  let total = 0;
+  const buffer = Buffer.allocUnsafe(64 * 1024);
+  for (;;) {
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+    if (bytesRead === 0) break;
+    total += bytesRead;
+    if (total > limit) assertUploadSize(total, limit);
+    chunks.push(Buffer.from(buffer.subarray(0, bytesRead)));
+  }
+  return Buffer.concat(chunks, total);
+}
+
 async function mediaBytes(
   upload: RestUploadInput,
   method: RestMethod,
@@ -348,13 +363,12 @@ async function mediaBytes(
   }
   const limit = uploadLimitBytes(method, maxUploadBytes);
   if (hasPath) {
-    const resolved = await resolveUploadPath(upload.path as string);
-    const info = await stat(resolved);
-    if (!info.isFile()) {
-      throw new Error("upload.path must be a regular file.");
+    const handle = await openUploadFile(upload.path as string);
+    try {
+      return await readHandleBounded(handle, limit);
+    } finally {
+      await handle.close();
     }
-    assertUploadSize(info.size, limit);
-    return readFile(resolved);
   }
   const base64 = upload.contentBase64 as string;
   const compact = base64.replace(/\s+/g, "");
@@ -454,6 +468,58 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
+function inlineLimitError(size: number, maxInlineBytes: number): Error {
+  return new Error(
+    `Response is ${size} bytes, over the ${maxInlineBytes}-byte inline limit. Pass saveToPath to write it to disk instead.`,
+  );
+}
+
+async function collectBoundedStream(
+  stream: NodeJS.ReadableStream,
+  maxInlineBytes: number,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  const destroy = (stream as { destroy?: () => void }).destroy;
+  try {
+    for await (const chunk of stream as AsyncIterable<Buffer | string | Uint8Array>) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.length;
+      if (total > maxInlineBytes) {
+        if (typeof destroy === "function") destroy.call(stream);
+        throw inlineLimitError(total, maxInlineBytes);
+      }
+      chunks.push(buffer);
+    }
+  } catch (error) {
+    if (typeof destroy === "function") destroy.call(stream);
+    throw error;
+  }
+  return Buffer.concat(chunks, total);
+}
+
+async function writeBufferToHandle(handle: FileHandle, buffer: Buffer): Promise<void> {
+  let offset = 0;
+  while (offset < buffer.length) {
+    const { bytesWritten } = await handle.write(buffer, offset, buffer.length - offset, null);
+    if (bytesWritten <= 0) throw new Error("Failed to write response bytes.");
+    offset += bytesWritten;
+  }
+}
+
+async function writeStreamToHandle(
+  stream: NodeJS.ReadableStream,
+  handle: FileHandle,
+): Promise<number> {
+  let size = 0;
+  for await (const chunk of stream as AsyncIterable<Buffer | string | Uint8Array>) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    await writeBufferToHandle(handle, buffer);
+    size += buffer.length;
+  }
+  return size;
+}
+
 async function parseResponseBody(
   data: unknown,
   contentType: string,
@@ -465,6 +531,7 @@ async function parseResponseBody(
   const bytes = await responseBuffer(data);
   if (bytes === undefined) return data ?? null;
   if (bytes.length === 0) return { ok: true, status: status ?? 200 };
+  if (bytes.length > maxInlineBytes) throw inlineLimitError(bytes.length, maxInlineBytes);
   const mediaType = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
   if (mediaType === "application/json" || mediaType.endsWith("+json")) {
     const text = bytes.toString("utf8");
@@ -478,17 +545,41 @@ async function parseResponseBody(
   if ((mediaType === "" || mediaType === "application/octet-stream") && isLikelyUtf8Text(bytes)) {
     return bytes.toString("utf8");
   }
-  if (bytes.length > maxInlineBytes) {
-    throw new Error(
-      `Binary response is ${bytes.length} bytes, over the ${maxInlineBytes}-byte inline limit. Pass saveToPath to write it to disk instead.`,
-    );
-  }
   return {
     binary: true,
     contentType: mediaType.length > 0 ? mediaType : "application/octet-stream",
     size: bytes.length,
     data: bytes.toString("base64"),
   };
+}
+
+const MAX_ERROR_BODY_BYTES = 64 * 1024;
+
+async function captureErrorBody(error: unknown): Promise<unknown> {
+  const response = (error as { response?: { data?: unknown } } | null)?.response;
+  if (response === undefined || !isNodeStream(response.data)) return error;
+  const stream = response.data;
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for await (const chunk of stream as AsyncIterable<Buffer | string | Uint8Array>) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const remaining = MAX_ERROR_BODY_BYTES - total;
+      if (remaining <= 0) break;
+      const slice = buffer.length > remaining ? buffer.subarray(0, remaining) : buffer;
+      chunks.push(slice);
+      total += slice.length;
+      if (slice.length < buffer.length) {
+        const destroy = (stream as { destroy?: () => void }).destroy;
+        if (typeof destroy === "function") destroy.call(stream);
+        break;
+      }
+    }
+    response.data = Buffer.concat(chunks, total);
+  } catch {
+    // Leave the original error intact if its body cannot be read.
+  }
+  return error;
 }
 
 /** Execute one validated REST method against Google with the account's OAuth client. */
@@ -542,37 +633,40 @@ export async function executeRestCall(
   // Resolve the auth client only once the call is valid, so malformed requests
   // cannot trigger a token refresh.
   const httpClient = typeof client === "function" ? await client() : client;
-  const response = await httpClient.request({
-    url,
-    method: method.httpMethod,
-    headers,
-    ...(data !== undefined ? { data } : {}),
-    timeout: timeoutMs,
-    responseType: saveTarget !== undefined ? "stream" : "arraybuffer",
-  });
+  let response: RestHttpResponse;
+  try {
+    response = await httpClient.request({
+      url,
+      method: method.httpMethod,
+      headers,
+      ...(data !== undefined ? { data } : {}),
+      timeout: timeoutMs,
+      responseType: "stream",
+    });
+  } catch (error) {
+    throw await captureErrorBody(error);
+  }
   const contentType = headerValue(response.headers, "content-type");
   const status = response.status;
 
   if (saveTarget !== undefined) {
-    await mkdir(dirname(saveTarget), { recursive: true });
+    const stream = isNodeStream(response.data) ? response.data : undefined;
+    const bytes = stream === undefined ? await responseBuffer(response.data) : undefined;
+    if (stream === undefined && bytes === undefined) {
+      throw new Error("saveToPath can only write a raw HTTP response body.");
+    }
+    const handle = await openSaveFile(saveTarget);
     let size: number;
-    if (isNodeStream(response.data)) {
-      let count = 0;
-      const counter = new Transform({
-        transform(chunk: Buffer | string, _encoding, callback) {
-          count += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length;
-          callback(null, chunk);
-        },
-      });
-      await pipeline(response.data, counter, createWriteStream(saveTarget));
-      size = count;
-    } else {
-      const bytes = await responseBuffer(response.data);
-      if (bytes === undefined) {
-        throw new Error("saveToPath can only write a raw HTTP response body.");
+    try {
+      if (stream !== undefined) {
+        size = await writeStreamToHandle(stream, handle);
+      } else {
+        const payload = bytes as Buffer;
+        await writeBufferToHandle(handle, payload);
+        size = payload.length;
       }
-      await writeFile(saveTarget, bytes);
-      size = bytes.length;
+    } finally {
+      await handle.close();
     }
     return {
       savedTo: saveTarget,
@@ -581,6 +675,11 @@ export async function executeRestCall(
     };
   }
 
+  const stream = isNodeStream(response.data) ? response.data : undefined;
+  if (stream !== undefined) {
+    const bytes = await collectBoundedStream(stream, maxInlineBytes);
+    return parseResponseBody(bytes, contentType, status, maxInlineBytes);
+  }
   return parseResponseBody(response.data, contentType, status, maxInlineBytes);
 }
 
@@ -665,5 +764,5 @@ export function formatRestError(error: unknown): string {
       : typeof candidate?.message === "string"
         ? candidate.message
         : String(error);
-  return redactText(message);
+  return boundedDetail(message);
 }

@@ -77,6 +77,7 @@ const TOKEN_PATTERNS: readonly RegExp[] = [
   /\b(client_secret=)[^&\s]+/gi,
   /\b(key=)AIza[0-9A-Za-z_-]+/gi,
   /("(?:access|refresh|id)_token"\s*:\s*")[^"]*(")/gi,
+  /("client_secret"\s*:\s*")[^"]*(")/gi,
   /("(?:accessToken|refreshToken|idToken|clientSecret)"\s*:\s*")[^"]*(")/g,
   /\b1\/\/[A-Za-z0-9._-]+/g,
   /\beyJ[A-Za-z0-9._-]{20,}/g,

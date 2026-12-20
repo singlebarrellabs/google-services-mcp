@@ -286,7 +286,7 @@ describe("executeRestCall", () => {
       method: "GET",
       headers: {},
       timeout: expect.any(Number),
-      responseType: "arraybuffer",
+      responseType: "stream",
     });
   });
 
@@ -453,6 +453,50 @@ describe("executeRestCall", () => {
         { maxInlineResponseBytes: 2 },
       ),
     ).rejects.toThrow(/inline limit.*saveToPath/);
+  });
+
+  it("streams inline responses and aborts once the inline limit is exceeded", async () => {
+    const okClient = stubClient({
+      data: Readable.from([Buffer.from('{"ok":true}')]),
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+    expect(
+      await executeRestCall(
+        okClient.client,
+        makeCatalog(),
+        makeMethod(),
+        { params: { userId: "me" } },
+        { maxInlineResponseBytes: 100 },
+      ),
+    ).toEqual({ ok: true });
+
+    let destroyed = false;
+    const stream = new Readable({
+      read() {
+        this.push(Buffer.alloc(16, 0x61));
+        this.push(null);
+      },
+      destroy(error, callback) {
+        destroyed = true;
+        callback(error);
+      },
+    });
+    const limitClient = stubClient({
+      data: stream,
+      status: 200,
+      headers: { "content-type": "application/pdf" },
+    });
+    await expect(
+      executeRestCall(
+        limitClient.client,
+        makeCatalog(),
+        makeMethod(),
+        { params: { userId: "me" } },
+        { maxInlineResponseBytes: 8 },
+      ),
+    ).rejects.toThrow(/inline limit.*saveToPath/);
+    expect(destroyed).toBe(true);
   });
 
   it("handles Blob-like response data and already-parsed objects", async () => {
@@ -919,8 +963,11 @@ describe("formatRestError", () => {
       "call failed access_token=[redacted]&x=1 refresh_token=[redacted] client_secret=[redacted] key=[redacted]",
     );
     expect(formatRestError("failed with Bearer ya29.SECRET")).toBe("failed with Bearer [redacted]");
-    expect(formatRestError('{"accessToken": "abc", "refreshToken": "def"}')).toBe(
-      '{"accessToken": "[redacted]", "refreshToken": "[redacted]"}',
+    expect(
+      formatRestError('{"accessToken": "abc", "refreshToken": "def", "client_secret": "ghi"}'),
+    ).toBe(
+      '{"accessToken": "[redacted]", "refreshToken": "[redacted]", "client_secret": "[redacted]"}',
     );
+    expect(formatRestError(new Error("first line\nsecond line"))).toBe("first line second line");
   });
 });

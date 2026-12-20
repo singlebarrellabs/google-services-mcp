@@ -1,4 +1,6 @@
-import { realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
+import { lstat, mkdir, open, realpath, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -92,4 +94,127 @@ export async function resolveSavePath(target: string): Promise<string> {
  */
 export async function resolveUploadPath(target: string): Promise<string> {
   return resolveContained(target, uploadRoot(), "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
+}
+
+function translateNoFollow(
+  error: unknown,
+  root: string,
+  label: string,
+  envName: string,
+  verb: string,
+): unknown {
+  return (error as NodeJS.ErrnoException).code === "ELOOP"
+    ? outsideError(root, label, envName, verb)
+    : error;
+}
+
+/**
+ * Open an upload file for reading. The resolved file identity is recorded
+ * before opening and checked on the opened descriptor, so a file or parent
+ * swapped between validation and open is refused; the caller reads only this
+ * descriptor.
+ */
+export async function openUploadFile(target: string): Promise<FileHandle> {
+  const root = uploadRoot();
+  const abs = await resolveContained(target, root, "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
+  const realRoot = (await realpathOrNull(root)) ?? resolve(root);
+  const real = await realpathOrNull(abs);
+  if (real === null) {
+    await stat(abs);
+    throw outsideError(root, "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
+  }
+  if (!within(realRoot, real)) {
+    throw outsideError(root, "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
+  }
+  const expected = await stat(real);
+  let handle: FileHandle;
+  try {
+    handle = await open(real, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  } catch (error) {
+    throw translateNoFollow(error, root, "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
+  }
+  try {
+    const opened = await handle.stat();
+    if (opened.dev !== expected.dev || opened.ino !== expected.ino) {
+      throw outsideError(root, "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
+    }
+    return handle;
+  } catch (error) {
+    await handle.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Open a save destination inside the save root without following a final
+ * symlink. Existing files are opened without truncation, checked against the
+ * inode seen during validation, and only then truncated; new files are created
+ * exclusively and checked against the root after opening.
+ */
+export async function openSaveFile(target: string): Promise<FileHandle> {
+  const root = saveRoot();
+  let abs = await resolveContained(target, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+  await mkdir(root, { recursive: true, mode: 0o700 }).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  });
+  await mkdir(dirname(abs), { recursive: true, mode: 0o700 });
+  abs = await resolveContained(target, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+  const realRoot = (await realpathOrNull(root)) ?? resolve(root);
+  const noFollow = constants.O_NOFOLLOW ?? 0;
+  const existing = await lstat(abs).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  });
+
+  if (existing !== undefined) {
+    if (existing.isSymbolicLink()) {
+      throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+    }
+    let handle: FileHandle;
+    try {
+      handle = await open(abs, constants.O_WRONLY | noFollow);
+    } catch (error) {
+      throw translateNoFollow(error, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+    }
+    try {
+      const opened = await handle.stat();
+      const real = await realpathOrNull(abs);
+      if (
+        opened.dev !== existing.dev ||
+        opened.ino !== existing.ino ||
+        real === null ||
+        !within(realRoot, real)
+      ) {
+        throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+      }
+      await handle.truncate(0);
+      return handle;
+    } catch (error) {
+      await handle.close().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  let handle: FileHandle;
+  try {
+    handle = await open(
+      abs,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow,
+      0o600,
+    );
+  } catch (error) {
+    throw translateNoFollow(error, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+  }
+  try {
+    const real = await realpathOrNull(abs);
+    if (real === null || !within(realRoot, real)) {
+      await handle.close().catch(() => undefined);
+      await unlink(abs).catch(() => undefined);
+      throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+    }
+    return handle;
+  } catch (error) {
+    await handle.close().catch(() => undefined);
+    throw error;
+  }
 }

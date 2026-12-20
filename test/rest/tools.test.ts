@@ -176,7 +176,7 @@ describe("dynamic REST tools over MCP", () => {
         method: "GET",
         headers: {},
         timeout: expect.any(Number),
-        responseType: "arraybuffer",
+        responseType: "stream",
       });
     } finally {
       await close();
