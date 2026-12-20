@@ -1,6 +1,8 @@
 # Plan: Google Workspace API tiers and the MCP requirement (2026–2027)
 
-Status: active plan. Phases 0–4 done; Phase 3 gate = **GO** (2026-12-10).
+Status: active plan. Phases 0–7 done; Phase 3 gate = **GO** (2026-12-10).
+Bridge released as `v0.1.129` (2026-12-19); dynamic REST tools added in
+`v0.1.130` (2026-12-20).
 Owner: maintainer. Covers: `google-services-mcp`, `google-workspace-admin-mcp`.
 Created: 2026-11-27. Reviewed 2026-12-18
 (`docs/research/google-mcp-recheck-2026-12-18.md`); next review due in January
@@ -48,14 +50,17 @@ Scope surfaces (133 tools): Gmail 28, Drive 15, Calendar 12, Sheets 13, Slides
 - **D6.** Admin plane gets documentation only. No code while no Google MCP
   covers those surfaces.
 - **D7.** No pricing, packaging, or customer analysis. MIT, no revenue.
-- **D8.** The end state is one mode. Every tool is registered and routed by
-  adapter parity and the audit hold: an exact or additive adapter that is not
-  held by `holdFromAuto` means Google MCP, everything else means REST.
-  `--mode auto` ships as an opt-in flag (`STORY-22`); `rest` stays the
-  default until the routed set is agreed, because a partial set does
-  not deliver the single mode it is meant to become. Routing ships only when an
-  adapter has passed a live value-level audit (item sets, order, ids, values),
-  never a key-name check.
+- **D8.** The end state is one mode. Every tool backed by a Google MCP adapter
+  or raw proxy routes to Google MCP when the selected variant serves it; tools
+  with no Google MCP equivalent stay on REST. Parity labels (`exact`,
+  `additive`, `partial`) document differences and refusals and do not gate
+  routing; every adapter still passes a live value-level audit (item sets,
+  order, ids, values), never a key-name check. Confirmation prompts relay
+  through MCP form elicitation, and a client that cannot render a prompt gets
+  an error naming `--mode rest` instead of a silent fallback. `--mode auto`
+  ships as an opt-in flag (`STORY-22`); `rest` stays the default until the
+  routed set is agreed, because a partial set does not deliver the single mode
+  it is meant to become.
 - **D9.** Google's surface wins conflicts. When a new Google MCP tool covers a
   function we serve only over REST, it becomes the preferred backend: add an
   adapter, run the value-level audit, and route it in `auto`. REST remains only
@@ -224,8 +229,9 @@ normalized back to the local field names.
 - **B-1.** Done. `src/bridge/client.ts`.
 - **B-2.** Done. `authManager.getAccessToken`, `TOKEN_MODEL = "shared"`.
 - **B-3.** Done 2026-11-27; corrected during implementation (see above).
-- **B-4.** Done. `v1self` is the default and omits the tools Google serves only
-  on `v1`. Approval is per call and does not decide registration.
+- **B-4.** Done 2026-12-11. `v1self` was the default at build time; PR #279
+  made `v1` the default, and explicit `v1self` omits the tools Google serves
+  only on `v1`. Approval is per call and does not decide registration.
 - **B-5.** Done. `src/bridge/errors.ts` maps 401/403/429/timeout/JSON-RPC and
   redacts bearer tokens.
 - **B-6.** Done. `--mode google-mcp`, default `rest`.
@@ -236,12 +242,12 @@ normalized back to the local field names.
   YouTube, admin.
 - **B-10.** Done. `docs/TOOLS.md` per-tool status table.
 
-## Phase 6 — Admin package (documentation only)
+## Phase 6 — Admin package (documentation only, done 2026-12-10)
 
 Covered by A-1 to A-3. Revisit only if Google ships an admin MCP or extends
 tiering to admin APIs. Trigger: check the Workspace release notes monthly.
 
-## Phase 7 — Release (0.5 day)
+## Phase 7 — Release (done 2026-12-20, 0.5 day)
 
 Trusted publishing only. Never publish from a local shell.
 
@@ -264,9 +270,9 @@ If Phases 1 and 4 ship together, that is one publish, not two.
 - **K-7. Google's tool tables changed during this work.** An early read listed
   ten Gmail tools, the same page later listed 30. Enumerate with `tools/list`
   before every planning pass; never snapshot counts into code.
-- **K-3. Hosts may lack form elicitation.** Default to `/mcp/v1self`. The
-  strict surface relays form elicitation when the host advertises it, and a
-  host that does not gets an error naming `--mode rest`.
+- **K-3. Hosts may lack form elicitation.** The default variant is `v1`. The
+  bridge relays form elicitation when the host advertises it, and a host that
+  does not gets an error naming `--mode rest` instead of a silent REST fallback.
 - **K-4. Docs drift as Google extends tiers to more APIs.** Monthly release
   notes check; the review-date line makes staleness visible.
 - **K-5. Splitting README and `--services` into two releases burns a version.**
@@ -292,8 +298,8 @@ If Phases 1 and 4 ship together, that is one publish, not two.
   OpenCode 2.5.1 declares form and URL elicitation and carries the schemas.
   The bridge relay landed 2026-12-12 and a form-capable host rendered a live
   `delete_task` approval, accepted it, and completed the delete. Driving
-  OpenCode's interactive UI is still pending. `/mcp/v1self` remains the
-  default.
+  OpenCode's interactive UI is still pending. The default variant is `v1`;
+  explicit `--mcp-variant v1self` remains available.
 - **Q-3.** Are consumer `@gmail.com` accounts eligible? **Yes** (`P0-4` /
   `S-2b`, 2026-12-10: consumer and Workspace accounts both work).
 - **Q-4.** Will Forms or admin surfaces get a Google MCP in 2027? Monthly

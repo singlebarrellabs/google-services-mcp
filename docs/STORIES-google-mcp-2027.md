@@ -1,7 +1,7 @@
 # Execution Stories: Google Workspace MCP Migration (2026–2027)
 
-Status: active backlog (Track C done 2026-12-11; Track D elicitation relay
-landed 2026-12-12, Tasks and the Gmail, Calendar and Drive write batches landed). Updated: 2026-12-13.
+Status: active backlog (Tracks A–E done; Track D shipped in `v0.1.129` and
+`v0.1.130`; 2027-01-15 policy re-check due). Updated: 2026-12-20.
 Parent plan: `docs/PLAN-google-mcp-2027.md`.
 Evidence docs: `docs/research/google-mcp-spike.md`, `docs/research/tool-mapping.md`,
 `docs/research/google-api-baseline.md`.
@@ -59,8 +59,14 @@ Track status:
 | A. Ship disclosure + `--services` | STORY-01 | **Done** (`v0.1.104`, `v0.1.6`) | Cheap + human |
 | B. Baseline, spike & gate | STORY-02..04 | **Done** (**GO**, 2026-12-10) | Flagship + human |
 | C. Read-only bridge MVP | STORY-05..14 | **Done** (2026-12-11) | Cheap / standard |
-| D. Elicitation, writes, routing, ship | STORY-15..17, 22 | Gated | Standard / flagship |
+| D. Elicitation, writes, ship | STORY-15..17, 22 | **Done** (`v0.1.129`+) | Standard / flagship |
 | E. Open GitHub issues | STORY-18..21 | **Done** (`v0.1.106`..`v0.1.110`) | Cheap / standard |
+
+Track D shipped with deviations from the story text: PR #279 made `--mode auto`
+route every adapter (parity labels are documentation, confirmation prompts
+relay through form elicitation and fail closed), added the 48 Google-only
+proxies, and made `v1` the default MCP variant. PR #280 added the two dynamic
+REST tools. Current counts are in `docs/TOOLS.md`.
 
 ## Worker guardrails (read before every story)
 
@@ -912,6 +918,11 @@ deletes a whole task list, so `google_tasks_delete_list` is rest-only. Record:
 `docs/research/write-audit-workspace-2026-12-18.md`.
 
 ### STORY-22: Opt-in routed mode behind a parity gate
+
+**Shipped differently (PR #279):** `auto` registers every adapter and Google-only
+proxy and routes every adapter to Google MCP; parity labels are documentation
+and confirmation prompts relay through form elicitation. `rest` remains the
+default. See `docs/PLAN-google-mcp-2027.md` D8 and `docs/TOOLS.md`.
 
 - **Tier:** Flagship / standard model
 - **Blocked by:** STORY-14 merged. The routed set grows as STORY-15 and the

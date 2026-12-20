@@ -11,10 +11,11 @@ Workspace, built on Representational State Transfer.
 Routing terms follow [docs/TOOLS.md](../TOOLS.md): a *bridged* tool is one of
 this package's local tools whose call an adapter forwards to Google's MCP
 endpoint; `exact`, `additive` and `partial` are adapter parity levels; `auto`
-is the server mode that routes only audited `exact` and `additive` adapters to
-Google MCP and leaves the rest on REST. The *form-elicitation gate* applies to
-reads that may ask for confirmation through MCP form elicitation; in `auto` it
-keeps six `exact` reads on REST.
+is the server mode; at this re-check it routed only audited `exact` and
+`additive` adapters to Google MCP and left the rest on REST. The
+*form-elicitation gate* applied to reads that may ask for confirmation through
+MCP form elicitation; in `auto` it kept six `exact` reads on REST. Both changed
+in PR #279; see "Later changes" below.
 
 ## Live tool surface
 
@@ -46,18 +47,19 @@ endpoint, which remains in Developer Preview.
 
 ## Drift since 2026-11-27 and adapter coverage
 
-The bridge has 73 adapters in `src/bridge/adapters/` (23 read, 50 write) plus
-5 local `account_*` tools; [docs/TOOLS.md](../TOOLS.md) records them as 73
-bridged, 0 planned-write, 56 rest-only and 5 local. `v1self` registers the 66
-forwarded tools that are not `v1`-only plus the 5 local tools, 71 in all; `v1`
-registers all 73 forwarded tools plus the 5 local tools, 78
-(`test/bridge/dispatch.test.ts`). The README table's previous 51/57 counts
+At this re-check the bridge had 73 adapters in `src/bridge/adapters/` (23 read,
+50 write) plus 5 local `account_*` tools; [docs/TOOLS.md](../TOOLS.md) then
+recorded them as 73 bridged, 0 planned-write, 56 rest-only and 5 local. `v1self`
+registered the 66 forwarded tools that are not `v1`-only plus the 5 local tools,
+71 in all; `v1` registered all 73 forwarded tools plus the 5 local tools, 78
+(`test/bridge/dispatch.test.ts`). Current counts after PR #279 and PR #280 are
+in "Later changes" below. The README table's previous 51/57 counts
 were last updated in PR #269; PR #277 added the 18 granular Docs, Sheets and
 Slides writers, the two task-list writers and the `v1`-only Drive share adapter
 (20 new `v1self` writes, 21 on `v1`), accounting for the jump to 71/78.
 
-Every upstream tool name used by the 73 bridge adapters is present on the live
-variant each adapter supports. The `v1`-only adapters match the live
+Every upstream tool name used by the 73 bridge adapters at this re-check is
+present on the live variant each adapter supports. The `v1`-only adapters match the live
 `v1`-only tools: Contacts search (People has no `v1self` endpoint), Tasks
 delete, Calendar delete, Gmail send, reply and drafts send, and Drive share.
 Drive content replacement uses `upload_file_revision`, which is `v1`-only, and
@@ -102,8 +104,9 @@ the raw response, so whether these six already omitted it then is not
 recorded; the live 2026-12-18 response is authoritative and the spike sentence
 is marked superseded for titles.
 
-The 53 distinct upstream tools that back the 73 adapters leave 49 unreferenced
-tools on `/mcp/v1`. None is a new overlap with a local REST-only tool:
+The 53 distinct upstream tools that backed the 73 adapters at this re-check
+left 49 unreferenced tools on `/mcp/v1`. None is a new overlap with a local
+REST-only tool:
 
 - **Gmail (13):** `apply_sensitive_message_label`,
   `apply_sensitive_thread_label`, `forward`, `label_message`, `label_thread`,
@@ -172,12 +175,13 @@ Checked on 2026-12-18:
 - **Personal-account reads (2026-12-17):** Workspace MCP servers now allow
   read, list and search requests for personal Google Accounts without
   confirmation prompts, while shared or external writes and trashing actions
-  still require confirmation ([release notes][release-notes]). This is input
+  still require confirmation ([release notes][release-notes]). This was input
   for a later review of the six `exact` reads held from `auto` by the
-  form-elicitation gate: `google_docs_get`, `google_docs_read`,
+  form-elicitation gate at this re-check: `google_docs_get`, `google_docs_read`,
   `google_sheets_read`, `google_slides_get`, `google_slides_get_page` and
-  `google_drive_export` ([docs/TOOLS.md](../TOOLS.md)). Routing is unchanged
-  here.
+  `google_drive_export` ([docs/TOOLS.md](../TOOLS.md)). Routing was unchanged in
+  this re-check; PR #279 replaced the hold with a fail-closed prompt relay
+  (see "Later changes").
 - **Saved approvals (2026-12-18):** users can view MCP approval history and
   revoke saved `Always allow` permissions in Workspace Studio; saved
   permissions expire after 90 days ([release notes][release-notes]).
@@ -185,5 +189,28 @@ Checked on 2026-12-18:
 Policy review dates were updated in `google-services-mcp` and
 `google-workspace-admin-mcp` to 2026-12-18, with the next review due in
 January 2027 before 2027-02-01.
+
+## Later changes (2026-12-19–20)
+
+Two changes landed after this re-check, so the counts and routing above are
+historical:
+
+- **PR #279 (2026-12-19, released `v0.1.129`)** made `--mode auto` register the
+  union of REST-backed and Google-only tools (182 tools on `v1`, 167 on
+  `v1self`) and route every adapter, including partial and confirmation-gated
+  ones, to Google MCP. It added the 48 Google-only proxies and one partial
+  `list_events` adapter for `google_calendar_list_events` (74 bridged: 24 read,
+  50 write), and made `v1` the default MCP variant. The six reads above no
+  longer stay on REST: prompts relay through form elicitation, and a client
+  without form elicitation gets an error naming `--mode rest`.
+- **PR #280 (2026-12-20, released `v0.1.130`)** added two discovery-backed
+  dynamic REST tools, `google_rest_methods` and `google_rest_call`, covering
+  425 methods across 12 REST APIs.
+
+Current counts in [docs/TOOLS.md](../TOOLS.md): 74 bridged (24 read, 50 write),
+48 Google-only, 57 rest-only (55 named tools plus the 2 dynamic REST tools) and
+5 local = 184 tools in `auto`. All 102 `/mcp/v1` tools and all 80 `/mcp/v1self`
+tools are covered. Strict `--mode google-mcp` registers 127 tools on `v1` and
+105 on `v1self`.
 
 [release-notes]: https://developers.google.com/workspace/release-notes
