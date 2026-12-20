@@ -3,11 +3,14 @@
 // with the account's OAuth client, and return the API response.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { redactText } from "../bridge/errors.js";
-import { resolveSavePath } from "../util/save-path.js";
-import type { RestMethod, RestServiceCatalog } from "./types.js";
+import { resolveSavePath, resolveUploadPath } from "../util/save-path.js";
+import type { RestMethod, RestParameter, RestServiceCatalog } from "./types.js";
 
 export type RestScalar = string | number | boolean;
 export type RestParamValue = RestScalar | RestScalar[];
@@ -30,7 +33,8 @@ export interface RestHttpRequest {
   method: string;
   headers?: Record<string, string>;
   data?: unknown;
-  responseType?: "arraybuffer";
+  timeout?: number;
+  responseType?: "arraybuffer" | "stream";
 }
 
 export interface RestHttpResponse {
@@ -43,6 +47,12 @@ export interface RestHttpClient {
   request(options: RestHttpRequest): Promise<RestHttpResponse>;
 }
 
+export interface RestCallOptions {
+  timeoutMs?: number;
+  maxUploadBytes?: number;
+  maxInlineResponseBytes?: number;
+}
+
 /** Standard Google query parameters accepted on any method, with value types. */
 const STANDARD_QUERY_PARAMS: ReadonlyMap<string, string> = new Map([
   ["alt", "string"],
@@ -51,6 +61,29 @@ const STANDARD_QUERY_PARAMS: ReadonlyMap<string, string> = new Map([
 ]);
 
 const MAX_ERROR_DETAIL = 600;
+const DEFAULT_REQUEST_TIMEOUT_MS = 300_000;
+const DEFAULT_MAX_UPLOAD_BYTES = 128 * 1024 * 1024;
+const DEFAULT_MAX_INLINE_RESPONSE_BYTES = 6 * 1024 * 1024;
+const MIME_TYPE_PATTERN = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/;
+
+function positiveEnvInt(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (raw === undefined || raw.length === 0) return fallback;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.trunc(value) : fallback;
+}
+
+function configuredTimeoutMs(): number {
+  return positiveEnvInt("GOOGLE_MCP_REQUEST_TIMEOUT_MS", DEFAULT_REQUEST_TIMEOUT_MS);
+}
+
+function configuredMaxUploadBytes(): number {
+  return positiveEnvInt("GOOGLE_MCP_MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES);
+}
+
+function configuredMaxInlineResponseBytes(): number {
+  return positiveEnvInt("GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES", DEFAULT_MAX_INLINE_RESPONSE_BYTES);
+}
 
 function allowedParameterList(method: RestMethod): string {
   const allowed = [
@@ -89,6 +122,7 @@ function validateScalar(
   parameterName: string,
   type: string,
   enumValues: string[] | undefined,
+  pattern: string | undefined,
   value: unknown,
 ): RestScalar {
   if (
@@ -110,7 +144,36 @@ function validateScalar(
       `Parameter "${parameterName}" must be one of: ${enumValues.join(", ")}; got ${JSON.stringify(value)}.`,
     );
   }
+  if (pattern !== undefined) {
+    let expression: RegExp | undefined;
+    try {
+      expression = new RegExp(pattern);
+    } catch {
+      expression = undefined;
+    }
+    if (expression !== undefined && !expression.test(String(value))) {
+      throw new Error(
+        `Parameter "${parameterName}" must match ${pattern}; got ${JSON.stringify(value)}.`,
+      );
+    }
+  }
   return value;
+}
+
+function defaultScalar(definition: RestParameter): RestScalar {
+  const raw = definition.default ?? "";
+  if (definition.type === "boolean" && (raw === "true" || raw === "false")) {
+    return raw === "true";
+  }
+  if (definition.type === "integer" || definition.type === "number") {
+    const numeric = Number(raw);
+    if (Number.isFinite(numeric)) {
+      return definition.type === "integer" && !Number.isInteger(numeric)
+        ? validateScalar(definition.name, definition.type, definition.enum, definition.pattern, raw)
+        : numeric;
+    }
+  }
+  return validateScalar(definition.name, definition.type, definition.enum, definition.pattern, raw);
 }
 
 function appendQuery(search: URLSearchParams, name: string, value: RestScalar): void {
@@ -139,7 +202,7 @@ export function validateRestParams(
         if (Array.isArray(raw)) {
           throw new Error(`Path parameter "${name}" must be a single value.`);
         }
-        pathParams.set(name, String(validateScalar(name, "string", undefined, raw)));
+        pathParams.set(name, String(validateScalar(name, "string", undefined, undefined, raw)));
         continue;
       }
       const standardType = STANDARD_QUERY_PARAMS.get(name);
@@ -151,19 +214,22 @@ export function validateRestParams(
       if (Array.isArray(raw)) {
         throw new Error(`Standard parameter "${name}" must be a single value.`);
       }
-      queryEntries.push([name, validateScalar(name, standardType, undefined, raw)]);
+      queryEntries.push([name, validateScalar(name, standardType, undefined, undefined, raw)]);
       continue;
     }
 
     if (Array.isArray(raw) && definition.repeated !== true) {
       throw new Error(`Parameter "${name}" is not repeated and cannot be an array.`);
     }
+    if (Array.isArray(raw) && definition.required === true && raw.length === 0) {
+      throw new Error(`Parameter "${name}" is required and must have at least one value.`);
+    }
     if (definition.location === "path" && Array.isArray(raw)) {
       throw new Error(`Path parameter "${name}" must be a single value.`);
     }
     const entries = Array.isArray(raw) ? raw : [raw];
     const checked = entries.map((entry) =>
-      validateScalar(name, definition.type, definition.enum, entry),
+      validateScalar(name, definition.type, definition.enum, definition.pattern, entry),
     );
     if (definition.location === "path") {
       const first = checked[0];
@@ -178,6 +244,15 @@ export function validateRestParams(
 
   for (const definition of method.parameters) {
     if (definition.required !== true) continue;
+    if (params[definition.name] === undefined && definition.default !== undefined) {
+      const value = defaultScalar(definition);
+      if (definition.location === "path") {
+        pathParams.set(definition.name, String(value));
+      } else {
+        queryEntries.push([definition.name, value]);
+      }
+      continue;
+    }
     if (definition.location === "path") {
       if (!pathParams.has(definition.name)) {
         throw new Error(`Missing required parameter "${definition.name}" for ${method.id}.`);
@@ -201,13 +276,17 @@ export function validateRestParams(
 
 /** Expand `{param}` and `{+param}` path templates with percent-encoding. */
 export function expandRestPath(path: string, pathParams: Map<string, string>): string {
-  return path.replace(/\{(\+?)([^}]+)\}/g, (_match, plus: string, name: string) => {
+  const expanded = path.replace(/\{(\+?)([^}]+)\}/g, (_match, plus: string, name: string) => {
     const value = pathParams.get(name);
     if (value === undefined) throw new Error(`Missing path parameter "${name}".`);
     const encoded = encodeURIComponent(value);
     // `+` is reserved expansion: keep path separators readable (e.g. spaces/abc).
     return plus === "+" ? encoded.replace(/%2F/gi, "/") : encoded;
   });
+  if (expanded.split("/").some((segment) => segment === "." || segment === "..")) {
+    throw new Error("Path parameter values cannot contain dot segments.");
+  }
+  return expanded;
 }
 
 function joinUrl(rootUrl: string, ...parts: string[]): string {
@@ -243,14 +322,46 @@ function buildUrl(
   return query.length > 0 ? `${base}?${query}` : base;
 }
 
-async function mediaBytes(upload: RestUploadInput): Promise<Buffer> {
+function uploadLimitBytes(method: RestMethod, cap: number): number {
+  const discovery = Number(method.mediaUpload?.maxSize);
+  if (!Number.isFinite(discovery) || discovery <= 0) return cap;
+  return Math.min(cap, Math.trunc(discovery));
+}
+
+function assertUploadSize(size: number, limit: number): void {
+  if (size > limit) {
+    throw new Error(
+      `Upload is ${size} bytes, over the ${limit}-byte upload limit. Use a named streaming upload tool for larger files or raise GOOGLE_MCP_MAX_UPLOAD_BYTES.`,
+    );
+  }
+}
+
+async function mediaBytes(
+  upload: RestUploadInput,
+  method: RestMethod,
+  maxUploadBytes: number,
+): Promise<Buffer> {
   const hasPath = upload.path !== undefined && upload.path.length > 0;
   const hasBase64 = upload.contentBase64 !== undefined && upload.contentBase64.length > 0;
   if (hasPath === hasBase64) {
     throw new Error("upload needs exactly one of path or contentBase64.");
   }
-  if (hasPath) return readFile(upload.path as string);
-  return Buffer.from(upload.contentBase64 as string, "base64");
+  const limit = uploadLimitBytes(method, maxUploadBytes);
+  if (hasPath) {
+    const resolved = await resolveUploadPath(upload.path as string);
+    const info = await stat(resolved);
+    if (!info.isFile()) {
+      throw new Error("upload.path must be a regular file.");
+    }
+    assertUploadSize(info.size, limit);
+    return readFile(resolved);
+  }
+  const base64 = upload.contentBase64 as string;
+  const compact = base64.replace(/\s+/g, "");
+  const padding = compact.endsWith("==") ? 2 : compact.endsWith("=") ? 1 : 0;
+  const estimated = Math.max(0, Math.floor((compact.length * 3) / 4) - padding);
+  assertUploadSize(estimated, limit);
+  return Buffer.from(base64, "base64");
 }
 
 function multipartData(
@@ -302,6 +413,15 @@ async function responseBuffer(data: unknown): Promise<Buffer | undefined> {
   return undefined;
 }
 
+function isNodeStream(value: unknown): value is NodeJS.ReadableStream {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof (value as { pipe?: unknown }).pipe === "function" &&
+    typeof (value as { on?: unknown }).on === "function"
+  );
+}
+
 function isLikelyUtf8Text(bytes: Buffer): boolean {
   if (bytes.length === 0) return true;
   if (bytes.includes(0)) return false;
@@ -338,6 +458,7 @@ async function parseResponseBody(
   data: unknown,
   contentType: string,
   status: number | undefined,
+  maxInlineBytes: number,
 ): Promise<unknown> {
   // A test double may return an already-parsed object; preserve it.
   if (isPlainObject(data)) return data;
@@ -357,6 +478,11 @@ async function parseResponseBody(
   if ((mediaType === "" || mediaType === "application/octet-stream") && isLikelyUtf8Text(bytes)) {
     return bytes.toString("utf8");
   }
+  if (bytes.length > maxInlineBytes) {
+    throw new Error(
+      `Binary response is ${bytes.length} bytes, over the ${maxInlineBytes}-byte inline limit. Pass saveToPath to write it to disk instead.`,
+    );
+  }
   return {
     binary: true,
     contentType: mediaType.length > 0 ? mediaType : "application/octet-stream",
@@ -371,10 +497,14 @@ export async function executeRestCall(
   catalog: RestServiceCatalog,
   method: RestMethod,
   input: RestCallInput = {},
+  options: RestCallOptions = {},
 ): Promise<unknown> {
   const { pathParams, queryEntries } = validateRestParams(method, input.params);
   const headers: Record<string, string> = {};
   let data: unknown;
+  const timeoutMs = options.timeoutMs ?? configuredTimeoutMs();
+  const maxUploadBytes = options.maxUploadBytes ?? configuredMaxUploadBytes();
+  const maxInlineBytes = options.maxInlineResponseBytes ?? configuredMaxInlineResponseBytes();
   // Resolve the save path before sending: a bad path must not let a write run.
   const saveTarget =
     input.saveToPath !== undefined ? await resolveSavePath(input.saveToPath) : undefined;
@@ -387,11 +517,17 @@ export async function executeRestCall(
     if (method.supportsMediaUpload !== true) {
       throw new Error(`Method "${method.id}" does not accept a media upload.`);
     }
-    if (input.upload.mimeType.trim().length === 0) {
+    const mimeType = input.upload.mimeType.trim();
+    if (mimeType.length === 0) {
       throw new Error("upload.mimeType is required.");
     }
-    const bytes = await mediaBytes(input.upload);
-    const multipart = multipartData(input.body, bytes, input.upload.mimeType);
+    if (!MIME_TYPE_PATTERN.test(mimeType)) {
+      throw new Error(
+        "upload.mimeType must be a MIME type such as text/vtt, with no parameters or line breaks.",
+      );
+    }
+    const bytes = await mediaBytes(input.upload, method, maxUploadBytes);
+    const multipart = multipartData(input.body, bytes, mimeType);
     headers["Content-Type"] = `multipart/related; boundary=${multipart.boundary}`;
     data = multipart.data;
   } else if (input.body !== undefined) {
@@ -411,26 +547,41 @@ export async function executeRestCall(
     method: method.httpMethod,
     headers,
     ...(data !== undefined ? { data } : {}),
-    responseType: "arraybuffer",
+    timeout: timeoutMs,
+    responseType: saveTarget !== undefined ? "stream" : "arraybuffer",
   });
   const contentType = headerValue(response.headers, "content-type");
   const status = response.status;
 
   if (saveTarget !== undefined) {
-    const bytes = await responseBuffer(response.data);
-    if (bytes === undefined) {
-      throw new Error("saveToPath can only write a raw HTTP response body.");
-    }
     await mkdir(dirname(saveTarget), { recursive: true });
-    await writeFile(saveTarget, bytes);
+    let size: number;
+    if (isNodeStream(response.data)) {
+      let count = 0;
+      const counter = new Transform({
+        transform(chunk: Buffer | string, _encoding, callback) {
+          count += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length;
+          callback(null, chunk);
+        },
+      });
+      await pipeline(response.data, counter, createWriteStream(saveTarget));
+      size = count;
+    } else {
+      const bytes = await responseBuffer(response.data);
+      if (bytes === undefined) {
+        throw new Error("saveToPath can only write a raw HTTP response body.");
+      }
+      await writeFile(saveTarget, bytes);
+      size = bytes.length;
+    }
     return {
       savedTo: saveTarget,
       contentType: contentType.split(";")[0]?.trim() || "application/octet-stream",
-      size: bytes.length,
+      size,
     };
   }
 
-  return parseResponseBody(response.data, contentType, status);
+  return parseResponseBody(response.data, contentType, status, maxInlineBytes);
 }
 
 function bytesOfErrorData(data: unknown): unknown {
@@ -470,7 +621,7 @@ function extractErrorDetail(data: unknown): string | undefined {
 }
 
 function boundedDetail(detail: string): string {
-  const safe = redactText(detail);
+  const safe = redactText(detail).replace(/[\r\n]+/g, " ");
   return safe.length > MAX_ERROR_DETAIL ? `${safe.slice(0, MAX_ERROR_DETAIL)}...` : safe;
 }
 
@@ -478,6 +629,7 @@ function boundedDetail(detail: string): string {
 export function formatRestError(error: unknown): string {
   const candidate = error as {
     name?: unknown;
+    code?: unknown;
     message?: unknown;
     response?: { status?: unknown; data?: unknown };
   };
@@ -499,8 +651,13 @@ export function formatRestError(error: unknown): string {
     }
     return `Google REST API returned HTTP ${status}: ${safeDetail}`;
   }
-  if (candidate?.name === "TimeoutError" || candidate?.name === "AbortError") {
-    return "Google REST API did not answer before the timeout. The request may still have completed: check the resource before retrying, or raise the client timeout.";
+  if (
+    candidate?.name === "TimeoutError" ||
+    candidate?.name === "AbortError" ||
+    candidate?.code === "ECONNABORTED" ||
+    candidate?.code === "ETIMEDOUT"
+  ) {
+    return "Google REST API did not answer before the request timeout. The request may still have completed: check the resource before retrying, or raise GOOGLE_MCP_REQUEST_TIMEOUT_MS.";
   }
   const message =
     error instanceof Error

@@ -11,6 +11,15 @@ export function saveRoot(): string {
   return resolve(expandHome(configured || join(homedir(), "Downloads")));
 }
 
+/**
+ * Readable root for dynamic REST `upload.path`. Defaults to the save root;
+ * set `GOOGLE_MCP_UPLOAD_ROOT` to read uploads from another directory.
+ */
+export function uploadRoot(): string {
+  const configured = process.env.GOOGLE_MCP_UPLOAD_ROOT?.trim();
+  return configured ? resolve(expandHome(configured)) : saveRoot();
+}
+
 function expandHome(p: string): string {
   if (p === "~") return homedir();
   if (p.startsWith("~/")) return join(homedir(), p.slice(2));
@@ -41,10 +50,31 @@ async function existingAncestor(p: string): Promise<string> {
   }
 }
 
-function outsideError(root: string): Error {
-  return new Error(
-    `saveToPath must stay inside ${root}. Set GOOGLE_MCP_SAVE_ROOT to write somewhere else.`,
-  );
+function outsideError(root: string, label: string, envName: string, verb: string): Error {
+  return new Error(`${label} must stay inside ${root}. Set ${envName} to ${verb} somewhere else.`);
+}
+
+async function resolveContained(
+  target: string,
+  root: string,
+  label: string,
+  envName: string,
+  verb: string,
+): Promise<string> {
+  const abs = resolve(expandHome(target));
+  if (!within(root, abs)) throw outsideError(root, label, envName, verb);
+
+  const realRoot = (await realpathOrNull(root)) ?? root;
+  const ancestor = await existingAncestor(dirname(abs));
+  const realAncestor = (await realpathOrNull(ancestor)) ?? ancestor;
+  if (!within(realRoot, realAncestor)) throw outsideError(root, label, envName, verb);
+
+  const realTarget = await realpathOrNull(abs);
+  if (realTarget !== null && !within(realRoot, realTarget)) {
+    throw outsideError(root, label, envName, verb);
+  }
+
+  return abs;
 }
 
 /**
@@ -53,17 +83,13 @@ function outsideError(root: string): Error {
  * it is refused, both for the target itself and for an existing parent.
  */
 export async function resolveSavePath(target: string): Promise<string> {
-  const root = saveRoot();
-  const abs = resolve(expandHome(target));
-  if (!within(root, abs)) throw outsideError(root);
+  return resolveContained(target, saveRoot(), "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+}
 
-  const realRoot = (await realpathOrNull(root)) ?? root;
-  const ancestor = await existingAncestor(dirname(abs));
-  const realAncestor = (await realpathOrNull(ancestor)) ?? ancestor;
-  if (!within(realRoot, realAncestor)) throw outsideError(root);
-
-  const realTarget = await realpathOrNull(abs);
-  if (realTarget !== null && !within(realRoot, realTarget)) throw outsideError(root);
-
-  return abs;
+/**
+ * Resolve a caller-supplied upload path and reject it unless it lands inside
+ * the upload root, with the same symlink checks as `resolveSavePath`.
+ */
+export async function resolveUploadPath(target: string): Promise<string> {
+  return resolveContained(target, uploadRoot(), "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
 }

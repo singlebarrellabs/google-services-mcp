@@ -261,15 +261,23 @@ and Meet (425 methods at the bundled snapshot) — including endpoints no named
 tool wraps:
 
 - `google_rest_methods` searches or describes methods from Google's live
-  discovery catalogs, cached for a day (`GOOGLE_MCP_DISCOVERY_TTL_MS`
-  overrides the TTL) with a bundled snapshot fallback. Pass `method` to see a
-  method's parameters, request/response schemas, scopes and upload support,
-  or `service`/`query` to search paginated results.
+  discovery catalogs, cached for a day (time to live, TTL;
+  `GOOGLE_MCP_DISCOVERY_TTL_MS` overrides it) with a bundled snapshot
+  fallback. Pass `method` to see a method's parameters, request/response
+  schema references (`$ref` names), scopes and upload support, or
+  `service`/`query` to search paginated results. Offline snapshot search
+  matches ids and paths; parameter defaults, patterns and scopes are included
+  in the snapshot, while descriptions require a live catalog.
 - `google_rest_call` invokes a method by its discovery id, for example
   `youtube.captions.download` or `chat.spaces.list`. Path and query parameters
   share `params`; JSON bodies go in `body`; media uploads take `path` or
   `contentBase64` plus `mimeType`; `alt: "media"` with `saveToPath` writes a
-  download inside the save root instead of returning it inline.
+  download inside the save root instead of returning it inline. `upload.path`
+  must be a regular file inside `GOOGLE_MCP_UPLOAD_ROOT` (defaults to the save
+  root). Uploads are bounded by the method's discovery `maxSize` and
+  `GOOGLE_MCP_MAX_UPLOAD_BYTES` (default 128 MiB); binary responses over
+  `GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES` (default 6 MiB) require `saveToPath`;
+  requests time out after `GOOGLE_MCP_REQUEST_TIMEOUT_MS` (default 5 minutes).
 
 Both tools register in `rest` and `auto` mode and are absent from strict
 `google-mcp` mode. Prefer a named `google_*` tool when one covers the
@@ -485,7 +493,11 @@ Optional:
 ```text
 GOOGLE_MCP_DIR=~/.google-services-mcp   # where config and tokens live (default ~/.google-services-mcp)
 GOOGLE_MCP_REDIRECT_PORT=8787          # local loopback port for OAuth (default 8787)
-GOOGLE_MCP_DISCOVERY_TTL_MS=86400000   # dynamic REST discovery cache TTL (default 24h)
+GOOGLE_MCP_DISCOVERY_TTL_MS=86400000   # discovery cache lifetime in ms (default 24h)
+GOOGLE_MCP_UPLOAD_ROOT=~/Downloads     # readable root for dynamic REST upload.path (default save root)
+GOOGLE_MCP_MAX_UPLOAD_BYTES=134217728  # dynamic REST upload cap in bytes (default 128 MiB)
+GOOGLE_MCP_REQUEST_TIMEOUT_MS=300000   # dynamic REST request timeout in ms (default 5 min)
+GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES=6291456  # inline binary response cap (default 6 MiB)
 # A client secret supplied through the environment is never written to
 # config.json; an invalid port fails at startup instead of binding a NaN port.
 # Full redirect URI override. Takes precedence over REDIRECT_PORT and must

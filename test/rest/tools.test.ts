@@ -175,6 +175,7 @@ describe("dynamic REST tools over MCP", () => {
         url: "https://youtube.googleapis.com/youtube/v3/captions/cap1?tlang=es",
         method: "GET",
         headers: {},
+        timeout: expect.any(Number),
         responseType: "arraybuffer",
       });
     } finally {

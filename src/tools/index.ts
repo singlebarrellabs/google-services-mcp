@@ -3391,7 +3391,7 @@ export function registerTools(
     {
       title: "Search Google REST API methods",
       description:
-        "Inspect Google's REST API discovery catalogs without calling them. Omit all arguments to list the 12 supported services (gmail, calendar, drive, people, tasks, sheets, docs, slides, chat, youtube, forms, meet). Pass method (a fully qualified id such as youtube.captions.download) to describe one method's parameters, request/response schemas, scopes and media-upload support. Pass service and/or query to search method ids, paths and descriptions; results are paginated. Covers every REST method, including ones no named google_* tool exposes. Metadata is fetched live from Google and cached, with a bundled snapshot fallback; pass refresh=true to force a live reload.",
+        "Inspect Google's REST API discovery catalogs without calling them. Omit all arguments to list the 12 supported services (gmail, calendar, drive, people, tasks, sheets, docs, slides, chat, youtube, forms, meet). Pass method (a fully qualified id such as youtube.captions.download) to describe one method's parameters, request/response schema references ($ref names), scopes and media-upload support. Pass service and/or query to search method ids, paths and descriptions (descriptions require a live catalog); results are paginated. Covers every REST method, including ones no named google_* tool exposes. Metadata is fetched live from Google and cached, with a bundled snapshot fallback; pass refresh=true to force a live reload.",
       inputSchema: {
         service: z
           .string()
@@ -3428,7 +3428,7 @@ export function registerTools(
       try {
         return ok(await lookupRestMethods(args));
       } catch (error) {
-        return err(error);
+        return err(formatRestError(error));
       }
     },
   );
@@ -3438,7 +3438,7 @@ export function registerTools(
     {
       title: "Call a Google REST API method",
       description:
-        "Call any method in the 12 supported Google REST APIs (gmail, calendar, drive, people, tasks, sheets, docs, slides, chat, youtube, forms, meet) by its discovery method id, e.g. youtube.captions.download or chat.spaces.list. Use google_rest_methods first to see the method's parameters, request schema, scopes and upload support. Path and query parameters go in params; JSON request bodies go in body; uploads (path or contentBase64 plus mimeType) use Google's simple multipart upload; pass alt=\"media\" in params for media downloads, and saveToPath to write the raw response to a file inside the save root instead of returning it inline. For operations already covered by a named google_* tool, prefer that named tool; this generic layer exists for methods the named tools do not cover. Returns parsed JSON, text, or a base64 binary object { binary, contentType, size, data }.",
+        "Call any method in the 12 supported Google REST APIs (gmail, calendar, drive, people, tasks, sheets, docs, slides, chat, youtube, forms, meet) by its discovery method id, e.g. youtube.captions.download or chat.spaces.list. Use google_rest_methods first to see the method's parameters, request schema references, scopes and upload support. Path and query parameters go in params; JSON request bodies go in body; uploads (path inside GOOGLE_MCP_UPLOAD_ROOT [default save root], or contentBase64, plus mimeType) use Google's simple multipart upload; pass alt=\"media\" in params for media downloads, and saveToPath to write the raw response to a file inside the save root instead of returning it inline. For operations already covered by a named google_* tool, prefer that named tool; this generic layer exists for methods the named tools do not cover. Returns parsed JSON, text, or a base64 binary object { binary, contentType, size, data } for binary responses under the inline limit.",
       inputSchema: {
         method: z
           .string()
@@ -3466,7 +3466,7 @@ export function registerTools(
           })
           .optional()
           .describe(
-            "Media upload for methods with supportsMediaUpload: exactly one of path or contentBase64 plus mimeType. Sent as multipart/related with body as the JSON metadata part.",
+            "Media upload for methods with supportsMediaUpload: exactly one of path (inside the upload root) or contentBase64 plus mimeType. Sent as multipart/related with body as the JSON metadata part.",
           ),
         saveToPath: z
           .string()

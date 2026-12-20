@@ -31,13 +31,16 @@ a named `google_*` tool when one covers the operation.
 `google_rest_methods` inspects Google's public discovery catalogs without
 calling them. Omit all arguments to list the 12 services; pass `method` (for
 example `youtube.captions.download`) to describe one method's parameters,
-request and response schemas, scopes and media-upload support; pass `service`
-and/or `query` to search method ids, paths and descriptions with `limit`
-(default 50, max 200) and `offset` pagination; pass `refresh: true` to force a
-live discovery fetch. Catalogs are cached per service for 24 hours under the
-data directory (`GOOGLE_MCP_DISCOVERY_TTL_MS` overrides the TTL) with a
-bundled snapshot fallback when offline. Regenerate the snapshot with
-`node scripts/generate-rest-discovery-snapshot.mjs`.
+request and response schema references (`$ref` names), scopes and media-upload
+support; pass `service` and/or `query` to search method ids, paths and
+descriptions with `limit` (default 50, max 200) and `offset` pagination; pass
+`refresh: true` to force a live discovery fetch. Catalogs are cached per
+service for 24 hours (time to live, TTL; `GOOGLE_MCP_DISCOVERY_TTL_MS`
+overrides it) under the data directory with a bundled snapshot fallback when
+offline. The snapshot carries parameters (including defaults and patterns),
+scopes, upload metadata and schema references; method and parameter
+descriptions are available only from a live catalog. Regenerate the snapshot
+with `node scripts/generate-rest-discovery-snapshot.mjs`.
 
 `google_rest_call` invokes a method by its discovery id:
 
@@ -49,10 +52,18 @@ bundled snapshot fallback when offline. Regenerate the snapshot with
 - `body` (object, optional) — JSON request body for methods that accept one.
 - `upload` (object, optional) — `path` or `contentBase64`, plus `mimeType`, for
   methods with `supportsMediaUpload`; sent as `multipart/related` with `body`
-  as the JSON metadata part.
+  as the JSON metadata part. `path` must be a regular file inside
+  `GOOGLE_MCP_UPLOAD_ROOT` (defaults to the save root); named attachment and
+  upload tools keep their existing unrestricted local-path behavior.
 - `saveToPath` (string, optional) — write the raw response bytes to a path
   inside the save root instead of returning them inline.
 - `account` (string, optional) — account nickname to use.
+
+Uploads are bounded by the method's discovery `maxSize` and
+`GOOGLE_MCP_MAX_UPLOAD_BYTES` (default 128 MiB). Binary responses are returned
+inline only under `GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES` (default 6 MiB); pass
+`saveToPath` for larger downloads. Requests use a `GOOGLE_MCP_REQUEST_TIMEOUT_MS`
+deadline (default 5 minutes).
 
 Responses come back as parsed JSON, text, or a base64 binary object
 `{ binary, contentType, size, data }`. Failures return one redacted error

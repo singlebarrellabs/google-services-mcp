@@ -1,6 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import {
   executeRestCall,
@@ -185,6 +186,40 @@ describe("validateRestParams", () => {
     );
   });
 
+  it("enforces parameter patterns and required repeated values", () => {
+    const method = makeMethod({
+      parameters: [
+        { name: "userId", location: "path", type: "string", required: true },
+        { name: "part", location: "query", type: "string", required: true, repeated: true },
+        { name: "key", location: "query", type: "string", pattern: "^[a-z]+$" },
+      ],
+    });
+    expect(
+      validateRestParams(method, { userId: "me", part: ["snippet"], key: "abc" }).queryEntries,
+    ).toEqual([
+      ["part", "snippet"],
+      ["key", "abc"],
+    ]);
+    expect(() =>
+      validateRestParams(method, { userId: "me", part: ["snippet"], key: "ABC" }),
+    ).toThrow(/Parameter "key" must match \^\[a-z\]\+\$; got "ABC"/);
+    expect(() => validateRestParams(method, { userId: "me", part: [] })).toThrow(
+      /Parameter "part" is required and must have at least one value/,
+    );
+  });
+
+  it("applies a required parameter default when the caller omits it", () => {
+    const method = makeMethod({
+      parameters: [
+        { name: "userId", location: "path", type: "string", required: true, default: "me" },
+        { name: "maxResults", location: "query", type: "integer", required: true, default: "25" },
+      ],
+    });
+    const result = validateRestParams(method, {});
+    expect(result.pathParams.get("userId")).toBe("me");
+    expect(result.queryEntries).toEqual([["maxResults", 25]]);
+  });
+
   it("reports a missing required path parameter", () => {
     expect(() => validateRestParams(makeMethod(), {})).toThrow(
       /Missing required parameter "userId"/,
@@ -225,6 +260,14 @@ describe("expandRestPath", () => {
   it("throws when a placeholder has no value", () => {
     expect(() => expandRestPath("v1/{id}", new Map())).toThrow(/Missing path parameter "id"/);
   });
+
+  it("rejects dot segments in expanded path values", () => {
+    expect(() => expandRestPath("v1/{id}", new Map([["id", ".."]]))).toThrow(/dot segments/);
+    expect(() => expandRestPath("v1/{+name}", new Map([["name", "a/../../b"]]))).toThrow(
+      /dot segments/,
+    );
+    expect(expandRestPath("v1/{id}", new Map([["id", "%2e%2e"]]))).toBe("v1/%252e%252e");
+  });
 });
 
 describe("executeRestCall", () => {
@@ -242,8 +285,21 @@ describe("executeRestCall", () => {
       url: "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=5&includeSpamTrash=true", // pii-allow
       method: "GET",
       headers: {},
+      timeout: expect.any(Number),
       responseType: "arraybuffer",
     });
+  });
+
+  it("passes configured timeouts and limits from call options", async () => {
+    const { client, requests } = stubClient(jsonResponse({ ok: true }));
+    await executeRestCall(
+      client,
+      makeCatalog(),
+      makeMethod(),
+      { params: { userId: "me" } },
+      { timeoutMs: 1234 },
+    );
+    expect(requests[0]?.timeout).toBe(1234);
   });
 
   it("preserves arrayBuffer responses from real clients", async () => {
@@ -382,6 +438,23 @@ describe("executeRestCall", () => {
     ).toMatchObject({ binary: true, size: 4, data: binaryBytes.toString("base64") });
   });
 
+  it("caps inline binary responses and points at saveToPath", async () => {
+    const { client } = stubClient({
+      data: Buffer.from([0xff, 0x00, 0xfe]),
+      status: 200,
+      headers: { "content-type": "application/pdf" },
+    });
+    await expect(
+      executeRestCall(
+        client,
+        makeCatalog(),
+        makeMethod(),
+        { params: { userId: "me" } },
+        { maxInlineResponseBytes: 2 },
+      ),
+    ).rejects.toThrow(/inline limit.*saveToPath/);
+  });
+
   it("handles Blob-like response data and already-parsed objects", async () => {
     const blobData = {
       arrayBuffer: async () => new TextEncoder().encode('{"from":"blob"}').buffer,
@@ -460,6 +533,37 @@ describe("executeRestCall", () => {
         size: bytes.length,
       });
       expect(await readFile(target)).toEqual(bytes);
+    } finally {
+      if (previous === undefined) delete process.env.GOOGLE_MCP_SAVE_ROOT;
+      else process.env.GOOGLE_MCP_SAVE_ROOT = previous;
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("streams stream response bodies to saveToPath", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rest-save-stream-"));
+    const previous = process.env.GOOGLE_MCP_SAVE_ROOT;
+    process.env.GOOGLE_MCP_SAVE_ROOT = root;
+    try {
+      const request = vi.fn(async () => ({
+        data: Readable.from([Buffer.from("ab"), Buffer.from("cd")]),
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      }));
+      const target = join(root, "nested", "out.pdf");
+      const result = await executeRestCall({ request }, makeCatalog(), makeMethod(), {
+        params: { userId: "me" },
+        saveToPath: target,
+      });
+      expect(result).toEqual({
+        savedTo: target,
+        contentType: "application/pdf",
+        size: 4,
+      });
+      expect(await readFile(target, "utf8")).toBe("abcd");
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({ responseType: "stream", timeout: expect.any(Number) }),
+      );
     } finally {
       if (previous === undefined) delete process.env.GOOGLE_MCP_SAVE_ROOT;
       else process.env.GOOGLE_MCP_SAVE_ROOT = previous;
@@ -555,6 +659,8 @@ describe("executeRestCall", () => {
 
     it("reads upload bytes from a local path and defaults metadata to an empty object", async () => {
       const dir = await mkdtemp(join(tmpdir(), "rest-upload-"));
+      const previousUploadRoot = process.env.GOOGLE_MCP_UPLOAD_ROOT;
+      process.env.GOOGLE_MCP_UPLOAD_ROOT = dir;
       try {
         const file = join(dir, "thumb.png");
         const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
@@ -572,6 +678,104 @@ describe("executeRestCall", () => {
         expect(data).toContain("Content-Type: image/png\r\n\r\n");
         expect(data).toContain(bytes.toString("utf8"));
       } finally {
+        if (previousUploadRoot === undefined) delete process.env.GOOGLE_MCP_UPLOAD_ROOT;
+        else process.env.GOOGLE_MCP_UPLOAD_ROOT = previousUploadRoot;
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("rejects upload paths outside the upload root before reading or sending", async () => {
+      const root = await mkdtemp(join(tmpdir(), "rest-upload-root-"));
+      const outside = await mkdtemp(join(tmpdir(), "rest-upload-outside-"));
+      const previousUploadRoot = process.env.GOOGLE_MCP_UPLOAD_ROOT;
+      process.env.GOOGLE_MCP_UPLOAD_ROOT = root;
+      try {
+        const file = join(outside, "secret.txt");
+        await writeFile(file, "secret");
+        const { client, request } = stubClient();
+        await expect(
+          executeRestCall(client, youtubeCatalog, uploadMethod, {
+            params: { part: "snippet" },
+            upload: { path: file, mimeType: "text/plain" },
+          }),
+        ).rejects.toThrow(/upload\.path must stay inside/);
+        expect(request).not.toHaveBeenCalled();
+      } finally {
+        if (previousUploadRoot === undefined) delete process.env.GOOGLE_MCP_UPLOAD_ROOT;
+        else process.env.GOOGLE_MCP_UPLOAD_ROOT = previousUploadRoot;
+        await rm(root, { recursive: true, force: true });
+        await rm(outside, { recursive: true, force: true });
+      }
+    });
+
+    it("enforces method maxSize and a configured upload cap before sending", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "rest-upload-limit-"));
+      const previousUploadRoot = process.env.GOOGLE_MCP_UPLOAD_ROOT;
+      process.env.GOOGLE_MCP_UPLOAD_ROOT = dir;
+      try {
+        const file = join(dir, "big.bin");
+        await writeFile(file, Buffer.alloc(10));
+        const limitedMethod = {
+          ...uploadMethod,
+          mediaUpload: { ...uploadMethod.mediaUpload, maxSize: "8" },
+        };
+        const { client, request } = stubClient();
+        await expect(
+          executeRestCall(client, youtubeCatalog, limitedMethod, {
+            params: { part: "snippet" },
+            upload: { path: file, mimeType: "video/mp4" },
+          }),
+        ).rejects.toThrow(/over the 8-byte upload limit/);
+        await expect(
+          executeRestCall(client, youtubeCatalog, limitedMethod, {
+            params: { part: "snippet" },
+            upload: { contentBase64: Buffer.alloc(9).toString("base64"), mimeType: "video/mp4" },
+          }),
+        ).rejects.toThrow(/over the 8-byte upload limit/);
+        await expect(
+          executeRestCall(
+            client,
+            youtubeCatalog,
+            uploadMethod,
+            {
+              params: { part: "snippet" },
+              upload: { contentBase64: "YWJj", mimeType: "video/mp4" },
+            },
+            { maxUploadBytes: 2 },
+          ),
+        ).rejects.toThrow(/over the 2-byte upload limit/);
+        expect(request).not.toHaveBeenCalled();
+      } finally {
+        if (previousUploadRoot === undefined) delete process.env.GOOGLE_MCP_UPLOAD_ROOT;
+        else process.env.GOOGLE_MCP_UPLOAD_ROOT = previousUploadRoot;
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("rejects non-regular upload files and invalid mime types before sending", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "rest-upload-special-"));
+      const previousUploadRoot = process.env.GOOGLE_MCP_UPLOAD_ROOT;
+      process.env.GOOGLE_MCP_UPLOAD_ROOT = dir;
+      try {
+        const subdir = join(dir, "folder");
+        await mkdir(subdir);
+        const { client, request } = stubClient();
+        await expect(
+          executeRestCall(client, youtubeCatalog, uploadMethod, {
+            params: { part: "snippet" },
+            upload: { path: subdir, mimeType: "image/png" },
+          }),
+        ).rejects.toThrow(/upload\.path must be a regular file/);
+        await expect(
+          executeRestCall(client, youtubeCatalog, uploadMethod, {
+            params: { part: "snippet" },
+            upload: { contentBase64: "YQ==", mimeType: "video/mp4\r\nX-Injected: 1" },
+          }),
+        ).rejects.toThrow(/upload\.mimeType must be a MIME type/);
+        expect(request).not.toHaveBeenCalled();
+      } finally {
+        if (previousUploadRoot === undefined) delete process.env.GOOGLE_MCP_UPLOAD_ROOT;
+        else process.env.GOOGLE_MCP_UPLOAD_ROOT = previousUploadRoot;
         await rm(dir, { recursive: true, force: true });
       }
     });
@@ -688,14 +892,35 @@ describe("formatRestError", () => {
 
   it("reports timeouts without claiming the request did not run", () => {
     const message = formatRestError({ name: "AbortError", message: "aborted" });
-    expect(message).toContain("did not answer before the timeout");
+    expect(message).toContain("did not answer before the request timeout");
     expect(message).toContain("may still have completed");
+    expect(message).toContain("GOOGLE_MCP_REQUEST_TIMEOUT_MS");
+    expect(formatRestError({ code: "ECONNABORTED", message: "timeout" })).toContain(
+      "before the request timeout",
+    );
+  });
+
+  it("collapses newlines in error details to one line", () => {
+    const message = formatRestError({
+      response: { status: 500, data: { error: { message: "line one\nline two\r\nline three" } } },
+      message: "Request failed",
+    });
+    expect(message).toBe("Google REST API returned HTTP 500: line one line two line three");
   });
 
   it("redacts plain errors and non-Error values", () => {
-    expect(formatRestError(new Error("call failed access_token=secret123&x=1"))).toBe(
-      "call failed access_token=[redacted]&x=1",
+    expect(
+      formatRestError(
+        new Error(
+          "call failed access_token=secret123&x=1 refresh_token=r1 client_secret=s1 key=AIzaSyVerySecretLongValue",
+        ),
+      ),
+    ).toBe(
+      "call failed access_token=[redacted]&x=1 refresh_token=[redacted] client_secret=[redacted] key=[redacted]",
     );
     expect(formatRestError("failed with Bearer ya29.SECRET")).toBe("failed with Bearer [redacted]");
+    expect(formatRestError('{"accessToken": "abc", "refreshToken": "def"}')).toBe(
+      '{"accessToken": "[redacted]", "refreshToken": "[redacted]"}',
+    );
   });
 });

@@ -5,9 +5,10 @@
 // the network fetch fails, the bundled snapshot keeps lookup working.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { getDataDir } from "../auth/config.js";
+import { redactText } from "../bridge/errors.js";
 import { REST_DISCOVERY_SNAPSHOT } from "./discovery-snapshot.js";
 import {
   isRestServiceName,
@@ -27,6 +28,34 @@ import type {
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15_000;
 const CACHE_VERSION = 1;
+const FUTURE_SKEW_MS = 5 * 60 * 1000;
+const MAX_WARNING_DETAIL = 300;
+const ALLOWED_HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+
+function hasControlChars(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isSafeApiPath(value: string): boolean {
+  if (value.length === 0 || value.includes("\\") || hasControlChars(value)) {
+    return false;
+  }
+  if (value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(value)) return false;
+  return !value.split("/").some((segment) => segment === "." || segment === "..");
+}
+
+function validateEndpoint(service: RestServiceName, rootUrl: string, servicePath: string): void {
+  const definition = REST_SERVICES[service];
+  if (rootUrl !== definition.expectedRootUrl || servicePath !== definition.expectedServicePath) {
+    throw new Error(
+      `Discovery metadata for "${service}" uses an unexpected endpoint (${rootUrl} ${servicePath}).`,
+    );
+  }
+}
 
 export type RestCatalogSource = "network" | "cache" | "snapshot";
 
@@ -74,9 +103,15 @@ function catalogFromSnapshot(service: RestServiceName): RestServiceCatalog {
   if (snapshot === undefined) {
     throw new Error(`No bundled discovery snapshot for service "${service}".`);
   }
+  validateEndpoint(service, snapshot.rootUrl, snapshot.servicePath);
+  for (const method of snapshot.methods) {
+    if (!methodAllowedForService(service, method)) {
+      throw new Error(`Bundled discovery snapshot has an invalid method "${method.id}".`);
+    }
+  }
   return {
     name: service,
-    version: snapshot.version,
+    version: definition.version,
     rootUrl: snapshot.rootUrl,
     servicePath: snapshot.servicePath,
     discoveryUrl: definition.discoveryUrl,
@@ -140,11 +175,33 @@ function normalizeMediaUpload(raw: unknown): RestMethod["mediaUpload"] {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function normalizeMethod(raw: unknown): RestMethod | undefined {
+function methodAllowedForService(service: RestServiceName, method: RestMethod): boolean {
+  if (!method.id.startsWith(`${service}.`)) return false;
+  if (!ALLOWED_HTTP_METHODS.has(method.httpMethod)) return false;
+  if (!isSafeApiPath(method.path)) return false;
+  if (
+    method.mediaUpload?.simplePath !== undefined &&
+    !isSafeApiPath(method.mediaUpload.simplePath)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function normalizeMethod(service: RestServiceName, raw: unknown): RestMethod | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const m = raw as Record<string, unknown>;
   if (typeof m.id !== "string" || typeof m.httpMethod !== "string" || typeof m.path !== "string") {
     return undefined;
+  }
+  if (!m.id.startsWith(`${service}.`)) {
+    throw new Error(`Discovery method "${m.id}" does not belong to service "${service}".`);
+  }
+  if (!ALLOWED_HTTP_METHODS.has(m.httpMethod)) {
+    throw new Error(`Discovery method "${m.id}" uses unsupported HTTP method "${m.httpMethod}".`);
+  }
+  if (!isSafeApiPath(m.path)) {
+    throw new Error(`Discovery method "${m.id}" has an unsafe path.`);
   }
   const method: RestMethod = {
     id: m.id,
@@ -164,21 +221,24 @@ function normalizeMethod(raw: unknown): RestMethod | undefined {
   const mediaUpload = normalizeMediaUpload(m.mediaUpload);
   if (mediaUpload !== undefined) method.mediaUpload = mediaUpload;
   if (Array.isArray(m.scopes)) method.scopes = m.scopes.map(String);
+  if (!methodAllowedForService(service, method)) {
+    throw new Error(`Discovery method "${method.id}" failed catalog validation.`);
+  }
   return method;
 }
 
-function collectMethods(resources: unknown, methods: RestMethod[]): void {
+function collectMethods(service: RestServiceName, resources: unknown, methods: RestMethod[]): void {
   if (resources === null || typeof resources !== "object" || Array.isArray(resources)) return;
   for (const resource of Object.values(resources as Record<string, unknown>)) {
     if (resource === null || typeof resource !== "object" || Array.isArray(resource)) continue;
     const r = resource as Record<string, unknown>;
     if (r.methods !== null && typeof r.methods === "object" && !Array.isArray(r.methods)) {
       for (const raw of Object.values(r.methods as Record<string, unknown>)) {
-        const method = normalizeMethod(raw);
+        const method = normalizeMethod(service, raw);
         if (method !== undefined) methods.push(method);
       }
     }
-    collectMethods(r.resources, methods);
+    collectMethods(service, r.resources, methods);
   }
 }
 
@@ -198,15 +258,21 @@ export function normalizeDiscoveryDocument(
   if (typeof body.rootUrl !== "string" || typeof body.servicePath !== "string") {
     throw new Error("Google discovery document has no rootUrl or servicePath.");
   }
+  validateEndpoint(service, body.rootUrl, body.servicePath);
+  if (typeof body.version === "string" && body.version !== REST_SERVICES[service].version) {
+    throw new Error(
+      `Google discovery document version "${body.version}" does not match "${REST_SERVICES[service].version}".`,
+    );
+  }
   const methods: RestMethod[] = [];
-  collectMethods(body.resources, methods);
+  collectMethods(service, body.resources, methods);
   if (methods.length === 0) {
     throw new Error("Google discovery document lists no methods.");
   }
   methods.sort((a, b) => compareText(a.id, b.id));
   return {
     name: service,
-    version: typeof body.version === "string" ? body.version : REST_SERVICES[service].version,
+    version: REST_SERVICES[service].version,
     rootUrl: body.rootUrl,
     servicePath: body.servicePath,
     discoveryUrl: REST_SERVICES[service].discoveryUrl,
@@ -218,6 +284,74 @@ function cachePath(service: RestServiceName, dataDir: string): string {
   return join(dataDir, "discovery", `${service}.json`);
 }
 
+function isValidStoredMethod(service: RestServiceName, value: unknown): boolean {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const method = value as Record<string, unknown>;
+  if (
+    typeof method.id !== "string" ||
+    typeof method.httpMethod !== "string" ||
+    typeof method.path !== "string" ||
+    !Array.isArray(method.parameters)
+  ) {
+    return false;
+  }
+  if (!method.id.startsWith(`${service}.`)) return false;
+  if (!ALLOWED_HTTP_METHODS.has(method.httpMethod)) return false;
+  if (!isSafeApiPath(method.path)) return false;
+  for (const parameter of method.parameters) {
+    if (parameter === null || typeof parameter !== "object" || Array.isArray(parameter)) {
+      return false;
+    }
+    const entry = parameter as Record<string, unknown>;
+    if (
+      typeof entry.name !== "string" ||
+      (entry.location !== "path" && entry.location !== "query") ||
+      typeof entry.type !== "string"
+    ) {
+      return false;
+    }
+    if (entry.default !== undefined && typeof entry.default !== "string") return false;
+    if (
+      entry.enum !== undefined &&
+      (!Array.isArray(entry.enum) || !entry.enum.every((value) => typeof value === "string"))
+    ) {
+      return false;
+    }
+    if (entry.pattern !== undefined && typeof entry.pattern !== "string") return false;
+  }
+  const media = method.mediaUpload;
+  if (media !== undefined) {
+    if (media === null || typeof media !== "object" || Array.isArray(media)) return false;
+    const record = media as Record<string, unknown>;
+    const simplePath = record.simplePath;
+    if (
+      simplePath !== undefined &&
+      (typeof simplePath !== "string" || !isSafeApiPath(simplePath))
+    ) {
+      return false;
+    }
+    if (
+      record.accept !== undefined &&
+      (!Array.isArray(record.accept) || !record.accept.every((value) => typeof value === "string"))
+    ) {
+      return false;
+    }
+    if (record.maxSize !== undefined && typeof record.maxSize !== "string") return false;
+  }
+  return true;
+}
+
+function isValidStoredCatalog(service: RestServiceName, value: unknown): boolean {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const catalog = value as Record<string, unknown>;
+  if (catalog.name !== service) return false;
+  if (catalog.version !== REST_SERVICES[service].version) return false;
+  if (catalog.rootUrl !== REST_SERVICES[service].expectedRootUrl) return false;
+  if (catalog.servicePath !== REST_SERVICES[service].expectedServicePath) return false;
+  if (!Array.isArray(catalog.methods) || catalog.methods.length === 0) return false;
+  return catalog.methods.every((method) => isValidStoredMethod(service, method));
+}
+
 async function readCacheFile(
   service: RestServiceName,
   dataDir: string,
@@ -226,13 +360,21 @@ async function readCacheFile(
     const raw = JSON.parse(
       await readFile(cachePath(service, dataDir), "utf8"),
     ) as Partial<CacheRecord>;
-    if (raw.version !== CACHE_VERSION || typeof raw.fetchedAt !== "number") return undefined;
-    if (raw.catalog === undefined || raw.catalog.name !== service) return undefined;
-    if (!Array.isArray(raw.catalog.methods) || raw.catalog.methods.length === 0) return undefined;
-    if (typeof raw.catalog.rootUrl !== "string" || typeof raw.catalog.servicePath !== "string") {
+    if (
+      raw.version !== CACHE_VERSION ||
+      typeof raw.fetchedAt !== "number" ||
+      !Number.isFinite(raw.fetchedAt)
+    ) {
       return undefined;
     }
-    return raw as CacheRecord;
+    if (!isValidStoredCatalog(service, raw.catalog)) return undefined;
+    return {
+      ...raw,
+      catalog: {
+        ...(raw.catalog as RestServiceCatalog),
+        discoveryUrl: REST_SERVICES[service].discoveryUrl,
+      },
+    } as CacheRecord;
   } catch {
     return undefined;
   }
@@ -244,14 +386,18 @@ async function writeCacheFile(
   record: CacheRecord,
 ): Promise<void> {
   const target = cachePath(service, dataDir);
-  await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+  const directory = dirname(target);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await chmod(directory, 0o700).catch(() => undefined);
   const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(temporary, JSON.stringify(record), { encoding: "utf8", mode: 0o600 });
   await rename(temporary, target);
 }
 
 function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const text = error instanceof Error ? error.message : String(error);
+  const safe = redactText(text).replace(/[\r\n]+/g, " ");
+  return safe.length > MAX_WARNING_DETAIL ? `${safe.slice(0, MAX_WARNING_DETAIL)}...` : safe;
 }
 
 /**
@@ -279,6 +425,7 @@ export async function loadRestCatalog(
   } catch {
     cached = undefined;
   }
+  if (cached !== undefined && cached.fetchedAt > now + FUTURE_SKEW_MS) cached = undefined;
   if (!refresh && cached !== undefined && now - cached.fetchedAt < ttl) {
     const loaded: LoadedRestCatalog = {
       catalog: cached.catalog,

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resolveSavePath, saveRoot } from "../src/util/save-path.js";
+import { resolveSavePath, resolveUploadPath, saveRoot, uploadRoot } from "../src/util/save-path.js";
 
 let base: string;
 let root: string;
@@ -28,6 +28,32 @@ describe("saveRoot", () => {
   it("defaults to Downloads under the home directory", () => {
     vi.stubEnv("GOOGLE_MCP_SAVE_ROOT", "");
     expect(saveRoot()).toBe(join(process.env.HOME ?? "", "Downloads"));
+  });
+});
+
+describe("uploadRoot and resolveUploadPath", () => {
+  it("defaults to the save root and honors its own override", async () => {
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", "");
+    expect(uploadRoot()).toBe(root);
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    expect(uploadRoot()).toBe(uploads);
+    const file = join(uploads, "file.bin");
+    writeFileSync(file, "x");
+    expect(await resolveUploadPath(file)).toBe(file);
+  });
+
+  it("refuses upload paths outside the upload root and symlink escapes", async () => {
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    const outside = join(base, "outside.txt");
+    writeFileSync(outside, "x");
+    await expect(resolveUploadPath(outside)).rejects.toThrow(/upload\.path must stay inside/);
+    const link = join(uploads, "escape");
+    symlinkSync(outside, link);
+    await expect(resolveUploadPath(link)).rejects.toThrow(/upload\.path must stay inside/);
   });
 });
 

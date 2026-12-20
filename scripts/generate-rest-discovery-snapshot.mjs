@@ -25,19 +25,109 @@ async function withRetry(fn, attempts = 3) {
 }
 
 const SERVICES = [
-  ["gmail", "v1", "https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest"],
-  ["calendar", "v3", "https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest"],
-  ["drive", "v3", "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"],
-  ["people", "v1", "https://www.googleapis.com/discovery/v1/apis/people/v1/rest"],
-  ["tasks", "v1", "https://www.googleapis.com/discovery/v1/apis/tasks/v1/rest"],
-  ["sheets", "v4", "https://www.googleapis.com/discovery/v1/apis/sheets/v4/rest"],
-  ["docs", "v1", "https://www.googleapis.com/discovery/v1/apis/docs/v1/rest"],
-  ["slides", "v1", "https://www.googleapis.com/discovery/v1/apis/slides/v1/rest"],
-  ["chat", "v1", "https://www.googleapis.com/discovery/v1/apis/chat/v1/rest"],
-  ["youtube", "v3", "https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest"],
-  ["forms", "v1", "https://forms.googleapis.com/$discovery/rest?version=v1"],
-  ["meet", "v2", "https://meet.googleapis.com/$discovery/rest?version=v2"],
+  {
+    service: "gmail",
+    version: "v1",
+    url: "https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest",
+    expectedRootUrl: "https://gmail.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "calendar",
+    version: "v3",
+    url: "https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest",
+    expectedRootUrl: "https://www.googleapis.com/",
+    expectedServicePath: "calendar/v3/",
+  },
+  {
+    service: "drive",
+    version: "v3",
+    url: "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest",
+    expectedRootUrl: "https://www.googleapis.com/",
+    expectedServicePath: "drive/v3/",
+  },
+  {
+    service: "people",
+    version: "v1",
+    url: "https://www.googleapis.com/discovery/v1/apis/people/v1/rest",
+    expectedRootUrl: "https://people.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "tasks",
+    version: "v1",
+    url: "https://www.googleapis.com/discovery/v1/apis/tasks/v1/rest",
+    expectedRootUrl: "https://tasks.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "sheets",
+    version: "v4",
+    url: "https://www.googleapis.com/discovery/v1/apis/sheets/v4/rest",
+    expectedRootUrl: "https://sheets.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "docs",
+    version: "v1",
+    url: "https://www.googleapis.com/discovery/v1/apis/docs/v1/rest",
+    expectedRootUrl: "https://docs.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "slides",
+    version: "v1",
+    url: "https://www.googleapis.com/discovery/v1/apis/slides/v1/rest",
+    expectedRootUrl: "https://slides.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "chat",
+    version: "v1",
+    url: "https://www.googleapis.com/discovery/v1/apis/chat/v1/rest",
+    expectedRootUrl: "https://chat.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "youtube",
+    version: "v3",
+    url: "https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest",
+    expectedRootUrl: "https://youtube.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "forms",
+    version: "v1",
+    url: "https://forms.googleapis.com/$discovery/rest?version=v1",
+    expectedRootUrl: "https://forms.googleapis.com/",
+    expectedServicePath: "",
+  },
+  {
+    service: "meet",
+    version: "v2",
+    url: "https://meet.googleapis.com/$discovery/rest?version=v2",
+    expectedRootUrl: "https://meet.googleapis.com/",
+    expectedServicePath: "",
+  },
 ];
+
+const ALLOWED_HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+
+function hasControlChars(value) {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isSafeApiPath(value) {
+  if (value.length === 0 || value.includes("\\") || hasControlChars(value)) {
+    return false;
+  }
+  if (value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(value)) return false;
+  return !value.split("/").some((segment) => segment === "." || segment === "..");
+}
 
 function normalizeRef(ref) {
   if (!ref || typeof ref !== "object") return undefined;
@@ -64,6 +154,7 @@ function normalizeParameters(parameters) {
       if (p.repeated === true) out.repeated = true;
       if (p.default !== undefined) out.default = String(p.default);
       if (Array.isArray(p.enum)) out.enum = p.enum.map(String);
+      if (typeof p.pattern === "string") out.pattern = p.pattern;
       return out;
     });
 }
@@ -79,15 +170,26 @@ function normalizeMediaUpload(mediaUpload) {
   return out;
 }
 
-function collectMethods(resources, methods) {
+function collectMethods(service, resources, methods) {
   for (const resource of Object.values(resources ?? {})) {
     if (!resource || typeof resource !== "object") continue;
     for (const [name, method] of Object.entries(resource.methods ?? {})) {
       if (!method || typeof method !== "object") continue;
       const id = typeof method.id === "string" ? method.id : undefined;
       if (!id) throw new Error(`method without id: ${name}`);
+      if (!id.startsWith(`${service}.`)) {
+        throw new Error(`method ${id} does not belong to ${service}`);
+      }
       if (typeof method.httpMethod !== "string" || typeof method.path !== "string") {
         throw new Error(`method ${id} is missing httpMethod or path`);
+      }
+      if (!ALLOWED_HTTP_METHODS.has(method.httpMethod)) {
+        throw new Error(`method ${id} uses unsupported HTTP method ${method.httpMethod}`);
+      }
+      if (!isSafeApiPath(method.path)) throw new Error(`method ${id} has an unsafe path`);
+      const mediaUpload = normalizeMediaUpload(method.mediaUpload);
+      if (mediaUpload?.simplePath !== undefined && !isSafeApiPath(mediaUpload.simplePath)) {
+        throw new Error(`method ${id} has an unsafe upload path`);
       }
       const entry = {
         id,
@@ -103,11 +205,11 @@ function collectMethods(resources, methods) {
       if (response !== undefined) entry.response = response;
       if (method.supportsMediaUpload === true) entry.supportsMediaUpload = true;
       if (method.supportsMediaDownload === true) entry.supportsMediaDownload = true;
-      const mediaUpload = normalizeMediaUpload(method.mediaUpload);
       if (mediaUpload !== undefined) entry.mediaUpload = mediaUpload;
+      if (Array.isArray(method.scopes)) entry.scopes = method.scopes.map(String);
       methods.push(entry);
     }
-    collectMethods(resource.resources, methods);
+    collectMethods(service, resource.resources, methods);
   }
 }
 
@@ -120,7 +222,7 @@ async function fetchDiscovery(url) {
 }
 
 const snapshot = {};
-for (const [service, version, url] of SERVICES) {
+for (const { service, version, url, expectedRootUrl, expectedServicePath } of SERVICES) {
   const doc = await fetchDiscovery(url);
   if (doc.name !== service || doc.version !== version) {
     throw new Error(
@@ -130,8 +232,13 @@ for (const [service, version, url] of SERVICES) {
   if (typeof doc.rootUrl !== "string" || typeof doc.servicePath !== "string") {
     throw new Error(`${service} discovery document has no rootUrl/servicePath`);
   }
+  if (doc.rootUrl !== expectedRootUrl || doc.servicePath !== expectedServicePath) {
+    throw new Error(
+      `${service} discovery document uses an unexpected endpoint: ${doc.rootUrl} ${doc.servicePath}`,
+    );
+  }
   const methods = [];
-  collectMethods(doc.resources, methods);
+  collectMethods(service, doc.resources, methods);
   methods.sort((a, b) => a.id.localeCompare(b.id));
   snapshot[service] = {
     name: service,

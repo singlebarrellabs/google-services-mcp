@@ -151,6 +151,13 @@ describe("discovery snapshot", () => {
     expect(REST_DISCOVERY_SNAPSHOT.drive.methods.map((method) => method.id)).toContain(
       "drive.files.create",
     );
+    expect(download?.scopes?.length).toBeGreaterThan(0);
+
+    const parameters = REST_SERVICE_NAMES.flatMap((service) =>
+      REST_DISCOVERY_SNAPSHOT[service].methods.flatMap((method) => method.parameters),
+    );
+    expect(parameters.some((parameter) => parameter.pattern !== undefined)).toBe(true);
+    expect(parameters.some((parameter) => parameter.default !== undefined)).toBe(true);
   });
 });
 
@@ -284,6 +291,51 @@ describe("normalizeDiscoveryDocument", () => {
         resources: {},
       }),
     ).toThrow(/lists no methods/);
+  });
+
+  it("rejects discovery documents with foreign endpoints, verbs, ids, or paths", () => {
+    const base = liveGmailDoc();
+    expect(() =>
+      normalizeDiscoveryDocument("gmail", { ...base, rootUrl: "https://evil.example/" }),
+    ).toThrow(/unexpected endpoint/);
+    expect(() => normalizeDiscoveryDocument("gmail", { ...base, version: "v2" })).toThrow(
+      /version "v2" does not match/,
+    );
+
+    const withMethod = (method: Record<string, unknown>) => ({
+      ...base,
+      resources: { users: { methods: { watch: { ...method } } } },
+    });
+    expect(() =>
+      normalizeDiscoveryDocument(
+        "gmail",
+        withMethod({
+          id: "gmail.users.watch",
+          httpMethod: "TRACE",
+          path: "gmail/v1/users/{userId}/watch",
+        }),
+      ),
+    ).toThrow(/unsupported HTTP method "TRACE"/);
+    expect(() =>
+      normalizeDiscoveryDocument(
+        "gmail",
+        withMethod({
+          id: "calendar.events.delete",
+          httpMethod: "POST",
+          path: "gmail/v1/users/{userId}/watch",
+        }),
+      ),
+    ).toThrow(/does not belong to service "gmail"/);
+    expect(() =>
+      normalizeDiscoveryDocument(
+        "gmail",
+        withMethod({
+          id: "gmail.users.watch",
+          httpMethod: "POST",
+          path: "//evil.example/path",
+        }),
+      ),
+    ).toThrow(/unsafe path/);
   });
 });
 
@@ -461,6 +513,16 @@ describe("loadRestCatalog", () => {
     const loaded = await loadRestCatalog("gmail", { dataDir, fetchImpl: stub.impl });
     expect(loaded.source).toBe("snapshot");
     expect(loaded.warning).toContain('names "calendar", expected "gmail"');
+
+    const foreign = fetchStub({ ...liveGmailDoc(), rootUrl: "https://evil.example/" });
+    resetRestCatalogCache();
+    const loadedForeign = await loadRestCatalog("gmail", {
+      dataDir,
+      fetchImpl: foreign.impl,
+      refresh: true,
+    });
+    expect(loadedForeign.source).toBe("snapshot");
+    expect(loadedForeign.warning).toContain("unexpected endpoint");
   });
 
   it("ignores a corrupt cache file and fetches fresh metadata", async () => {
@@ -485,6 +547,94 @@ describe("loadRestCatalog", () => {
       fetchImpl: stub.impl,
     });
     expect(loaded.source).toBe("network");
+  });
+
+  it("ignores a cached catalog with a foreign endpoint or invalid method", async () => {
+    await mkdir(join(dataDir, "discovery"), { recursive: true });
+    const validMethod = {
+      id: "gmail.users.watch",
+      httpMethod: "POST",
+      path: "gmail/v1/users/{userId}/watch",
+      parameters: [],
+    };
+    const writeCache = async (catalog: Record<string, unknown>, fetchedAt = 1_000) => {
+      await writeFile(
+        join(dataDir, "discovery", "gmail.json"),
+        JSON.stringify({ version: 1, fetchedAt, catalog }),
+        "utf8",
+      );
+    };
+    const baseCatalog = {
+      name: "gmail",
+      version: "v1",
+      rootUrl: "https://gmail.googleapis.com/",
+      servicePath: "",
+      discoveryUrl: REST_SERVICES.gmail.discoveryUrl,
+      methods: [validMethod],
+    };
+
+    await writeCache({ ...baseCatalog, rootUrl: "https://evil.example/" });
+    resetRestCatalogCache();
+    const foreign = await loadRestCatalog("gmail", {
+      dataDir,
+      fetchImpl: failingFetch().impl,
+      now: () => 2_000,
+    });
+    expect(foreign.source).toBe("snapshot");
+
+    await writeCache({
+      ...baseCatalog,
+      methods: [{ ...validMethod, httpMethod: "TRACE" }],
+    });
+    resetRestCatalogCache();
+    const badVerb = await loadRestCatalog("gmail", {
+      dataDir,
+      fetchImpl: failingFetch().impl,
+      now: () => 2_000,
+    });
+    expect(badVerb.source).toBe("snapshot");
+
+    await writeCache({
+      ...baseCatalog,
+      methods: [{ ...validMethod, id: "calendar.events.delete" }],
+    });
+    resetRestCatalogCache();
+    const crossService = await loadRestCatalog("gmail", {
+      dataDir,
+      fetchImpl: failingFetch().impl,
+      now: () => 2_000,
+    });
+    expect(crossService.source).toBe("snapshot");
+  });
+
+  it("ignores a cache timestamp too far in the future", async () => {
+    await mkdir(join(dataDir, "discovery"), { recursive: true });
+    const catalog = normalizeDiscoveryDocument("gmail", liveGmailDoc());
+    await writeFile(
+      join(dataDir, "discovery", "gmail.json"),
+      JSON.stringify({ version: 1, fetchedAt: 10_000_000, catalog }),
+      "utf8",
+    );
+    const loaded = await loadRestCatalog("gmail", {
+      dataDir,
+      fetchImpl: failingFetch().impl,
+      now: () => 1_000,
+    });
+    expect(loaded.source).toBe("snapshot");
+  });
+
+  it("redacts and bounds fetch error messages in warnings", async () => {
+    const failing = async () => {
+      throw new Error(`Bearer ya29.SECRETTOKEN\n${"x".repeat(500)}`);
+    };
+    const loaded = await loadRestCatalog("gmail", {
+      dataDir,
+      fetchImpl: failing as unknown as typeof fetch,
+      refresh: true,
+    });
+    expect(loaded.warning).not.toContain("SECRETTOKEN");
+    expect(loaded.warning).not.toContain("\n");
+    expect(loaded.warning?.length).toBeLessThan(400);
   });
 });
 
