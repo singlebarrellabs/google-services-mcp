@@ -1,9 +1,17 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resolveSavePath, resolveUploadPath, saveRoot, uploadRoot } from "../src/util/save-path.js";
+import {
+  openSaveFile,
+  openUploadFile,
+  resolveSavePath,
+  resolveUploadPath,
+  saveRoot,
+  uploadRoot,
+} from "../src/util/save-path.js";
 
 let base: string;
 let root: string;
@@ -54,6 +62,34 @@ describe("uploadRoot and resolveUploadPath", () => {
     const link = join(uploads, "escape");
     symlinkSync(outside, link);
     await expect(resolveUploadPath(link)).rejects.toThrow(/upload\.path must stay inside/);
+  });
+
+  it("rejects FIFOs without blocking in upload and save open helpers", async () => {
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    const uploadPipe = join(uploads, "upload.fifo");
+    execFileSync("mkfifo", [uploadPipe]);
+    await expect(openUploadFile(uploadPipe)).rejects.toThrow(/regular file/);
+
+    const savePipe = join(root, "save.fifo");
+    execFileSync("mkfifo", [savePipe]);
+    await expect(openSaveFile(savePipe)).rejects.toThrow(/regular file/);
+  });
+
+  it("opens regular upload files and refuses swaps to another inode", async () => {
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    const file = join(uploads, "upload.bin");
+    writeFileSync(file, "content");
+    const handle = await openUploadFile(file);
+    expect((await handle.stat()).isFile()).toBe(true);
+    await handle.close();
+
+    const dir = join(uploads, "folder");
+    mkdirSync(dir);
+    await expect(openUploadFile(dir)).rejects.toThrow(/regular file/);
   });
 });
 

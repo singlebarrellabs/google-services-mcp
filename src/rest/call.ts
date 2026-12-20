@@ -724,11 +724,29 @@ function boundedDetail(detail: string): string {
   return safe.length > MAX_ERROR_DETAIL ? `${safe.slice(0, MAX_ERROR_DETAIL)}...` : safe;
 }
 
+function isTimeoutMarker(value: unknown): boolean {
+  if (typeof value === "string") {
+    return (
+      value === "TimeoutError" ||
+      value === "AbortError" ||
+      value === "ETIMEDOUT" ||
+      value === "ECONNABORTED" ||
+      value === "ABORT_ERR"
+    );
+  }
+  if (value !== null && typeof value === "object") {
+    const record = value as { name?: unknown; code?: unknown };
+    return isTimeoutMarker(record.name) || isTimeoutMarker(record.code);
+  }
+  return false;
+}
+
 /** One actionable error line for a failed REST invocation, with tokens redacted. */
 export function formatRestError(error: unknown): string {
   const candidate = error as {
     name?: unknown;
     code?: unknown;
+    cause?: unknown;
     message?: unknown;
     response?: { status?: unknown; data?: unknown };
   };
@@ -751,10 +769,9 @@ export function formatRestError(error: unknown): string {
     return `Google REST API returned HTTP ${status}: ${safeDetail}`;
   }
   if (
-    candidate?.name === "TimeoutError" ||
-    candidate?.name === "AbortError" ||
-    candidate?.code === "ECONNABORTED" ||
-    candidate?.code === "ETIMEDOUT"
+    isTimeoutMarker(candidate?.name) ||
+    isTimeoutMarker(candidate?.code) ||
+    isTimeoutMarker(candidate?.cause)
   ) {
     return "Google REST API did not answer before the request timeout. The request may still have completed: check the resource before retrying, or raise GOOGLE_MCP_REQUEST_TIMEOUT_MS.";
   }

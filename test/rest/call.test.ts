@@ -942,6 +942,34 @@ describe("formatRestError", () => {
     expect(formatRestError({ code: "ECONNABORTED", message: "timeout" })).toContain(
       "before the request timeout",
     );
+    const wrapped = Object.assign(new Error("Request aborted"), {
+      name: "Error",
+      cause: Object.assign(new Error("timed out"), { name: "TimeoutError" }),
+    });
+    expect(formatRestError(wrapped)).toContain("may still have completed");
+    expect(formatRestError(wrapped)).toContain("GOOGLE_MCP_REQUEST_TIMEOUT_MS");
+  });
+
+  it("rejects non-regular save destinations without blocking", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rest-save-special-"));
+    const previous = process.env.GOOGLE_MCP_SAVE_ROOT;
+    process.env.GOOGLE_MCP_SAVE_ROOT = root;
+    try {
+      const directory = join(root, "subdir");
+      await mkdir(directory);
+      await expect(
+        executeRestCall(
+          stubClient(jsonResponse({ ok: true })).client,
+          makeCatalog(),
+          makeMethod(),
+          { params: { userId: "me" }, saveToPath: directory },
+        ),
+      ).rejects.toThrow(/regular file/);
+    } finally {
+      if (previous === undefined) delete process.env.GOOGLE_MCP_SAVE_ROOT;
+      else process.env.GOOGLE_MCP_SAVE_ROOT = previous;
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("collapses newlines in error details to one line", () => {

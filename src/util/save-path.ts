@@ -127,14 +127,23 @@ export async function openUploadFile(target: string): Promise<FileHandle> {
     throw outsideError(root, "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
   }
   const expected = await stat(real);
+  if (!expected.isFile()) {
+    throw new Error("upload.path must be a regular file.");
+  }
   let handle: FileHandle;
   try {
-    handle = await open(real, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    handle = await open(
+      real,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
   } catch (error) {
     throw translateNoFollow(error, root, "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
   }
   try {
     const opened = await handle.stat();
+    if (!opened.isFile()) {
+      throw new Error("upload.path must be a regular file.");
+    }
     if (opened.dev !== expected.dev || opened.ino !== expected.ino) {
       throw outsideError(root, "upload.path", "GOOGLE_MCP_UPLOAD_ROOT", "read");
     }
@@ -170,15 +179,21 @@ export async function openSaveFile(target: string): Promise<FileHandle> {
     if (existing.isSymbolicLink()) {
       throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
     }
+    if (!existing.isFile()) {
+      throw new Error("saveToPath destination must be a regular file.");
+    }
     let handle: FileHandle;
     try {
-      handle = await open(abs, constants.O_WRONLY | noFollow);
+      handle = await open(abs, constants.O_WRONLY | noFollow | (constants.O_NONBLOCK ?? 0));
     } catch (error) {
       throw translateNoFollow(error, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
     }
     try {
       const opened = await handle.stat();
       const real = await realpathOrNull(abs);
+      if (!opened.isFile()) {
+        throw new Error("saveToPath destination must be a regular file.");
+      }
       if (
         opened.dev !== existing.dev ||
         opened.ino !== existing.ino ||
@@ -199,7 +214,11 @@ export async function openSaveFile(target: string): Promise<FileHandle> {
   try {
     handle = await open(
       abs,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow,
+      constants.O_WRONLY |
+        constants.O_CREAT |
+        constants.O_EXCL |
+        noFollow |
+        (constants.O_NONBLOCK ?? 0),
       0o600,
     );
   } catch (error) {
