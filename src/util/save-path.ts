@@ -195,10 +195,10 @@ async function assertSaveTarget(root: string, abs: string, realRoot: string): Pr
  */
 export async function reserveSavePath(target: string): Promise<SaveReservation> {
   const root = saveRoot();
-  let abs = await resolveContained(target, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
   await mkdir(root, { recursive: true, mode: 0o700 }).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   });
+  let abs = await resolveContained(target, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
   await mkdir(dirname(abs), { recursive: true, mode: 0o700 });
   abs = await resolveContained(target, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
   const realRoot = (await realpathOrNull(root)) ?? resolve(root);

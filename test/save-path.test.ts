@@ -87,6 +87,16 @@ describe("uploadRoot and resolveUploadPath", () => {
     expect(readFileSync(target, "utf8")).toBe("old");
   });
 
+  it("creates a missing save root before validating containment", async () => {
+    const missingRoot = join(base, "new-save-root");
+    vi.stubEnv("GOOGLE_MCP_SAVE_ROOT", missingRoot);
+    const target = join(missingRoot, "nested", "out.txt");
+    const reservation = await reserveSavePath(target);
+    await reservation.handle.writeFile("saved");
+    await reservation.commit();
+    expect(readFileSync(target, "utf8")).toBe("saved");
+  });
+
   it("opens regular upload files and refuses swaps to another inode", async () => {
     const uploads = join(base, "uploads");
     mkdirSync(uploads, { recursive: true });
