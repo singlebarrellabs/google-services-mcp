@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
-import { lstat, mkdir, open, realpath, stat, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, realpath, rename, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 /**
  * Writable root for `saveToPath`. Defaults to the user's Downloads folder so a
@@ -154,13 +155,45 @@ export async function openUploadFile(target: string): Promise<FileHandle> {
   }
 }
 
+export interface SaveReservation {
+  /** Final destination resolved inside the save root. */
+  absPath: string;
+  /** Temporary file in the destination directory until commit. */
+  tempPath: string;
+  /** Open descriptor for writing the response bytes. */
+  handle: FileHandle;
+  /** Close the descriptor and publish the temp file at absPath. */
+  commit(): Promise<void>;
+  /** Close the descriptor and remove the temp file, leaving the target intact. */
+  abort(): Promise<void>;
+}
+
+async function assertSaveTarget(root: string, abs: string, realRoot: string): Promise<void> {
+  const existing = await lstat(abs).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (existing === undefined) return;
+  if (existing.isSymbolicLink()) {
+    throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+  }
+  if (!existing.isFile()) {
+    throw new Error("saveToPath destination must be a regular file.");
+  }
+  const real = await realpathOrNull(abs);
+  if (real === null || !within(realRoot, real)) {
+    throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+  }
+}
+
 /**
- * Open a save destination inside the save root without following a final
- * symlink. Existing files are opened without truncation, checked against the
- * inode seen during validation, and only then truncated; new files are created
- * exclusively and checked against the root after opening.
+ * Preflight a save destination and reserve a hidden temporary file in the same
+ * directory before the API request runs. The destination type, containment,
+ * and writability are checked now; bytes go to the temp file and replace the
+ * target only after a complete response, leaving an existing target intact on
+ * any API or transfer failure.
  */
-export async function openSaveFile(target: string): Promise<FileHandle> {
+export async function reserveSavePath(target: string): Promise<SaveReservation> {
   const root = saveRoot();
   let abs = await resolveContained(target, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
   await mkdir(root, { recursive: true, mode: 0o700 }).catch((error: unknown) => {
@@ -169,71 +202,56 @@ export async function openSaveFile(target: string): Promise<FileHandle> {
   await mkdir(dirname(abs), { recursive: true, mode: 0o700 });
   abs = await resolveContained(target, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
   const realRoot = (await realpathOrNull(root)) ?? resolve(root);
+  await assertSaveTarget(root, abs, realRoot);
+
+  const tempPath = join(dirname(abs), `.${basename(abs)}.${randomUUID()}.tmp`);
   const noFollow = constants.O_NOFOLLOW ?? 0;
-  const existing = await lstat(abs).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  });
-
-  if (existing !== undefined) {
-    if (existing.isSymbolicLink()) {
-      throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
-    }
-    if (!existing.isFile()) {
-      throw new Error("saveToPath destination must be a regular file.");
-    }
-    let handle: FileHandle;
-    try {
-      handle = await open(abs, constants.O_WRONLY | noFollow | (constants.O_NONBLOCK ?? 0));
-    } catch (error) {
-      throw translateNoFollow(error, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
-    }
-    try {
-      const opened = await handle.stat();
-      const real = await realpathOrNull(abs);
-      if (!opened.isFile()) {
-        throw new Error("saveToPath destination must be a regular file.");
-      }
-      if (
-        opened.dev !== existing.dev ||
-        opened.ino !== existing.ino ||
-        real === null ||
-        !within(realRoot, real)
-      ) {
-        throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
-      }
-      await handle.truncate(0);
-      return handle;
-    } catch (error) {
-      await handle.close().catch(() => undefined);
-      throw error;
-    }
-  }
-
-  let handle: FileHandle;
-  try {
-    handle = await open(
-      abs,
-      constants.O_WRONLY |
-        constants.O_CREAT |
-        constants.O_EXCL |
-        noFollow |
-        (constants.O_NONBLOCK ?? 0),
-      0o600,
-    );
-  } catch (error) {
+  const handle = await open(
+    tempPath,
+    constants.O_WRONLY |
+      constants.O_CREAT |
+      constants.O_EXCL |
+      noFollow |
+      (constants.O_NONBLOCK ?? 0),
+    0o600,
+  ).catch((error: unknown) => {
     throw translateNoFollow(error, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
-  }
+  });
   try {
-    const real = await realpathOrNull(abs);
-    if (real === null || !within(realRoot, real)) {
-      await handle.close().catch(() => undefined);
-      await unlink(abs).catch(() => undefined);
+    const real = await realpathOrNull(tempPath);
+    const info = await handle.stat();
+    if (real === null || !within(realRoot, real) || !info.isFile()) {
       throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
     }
-    return handle;
   } catch (error) {
     await handle.close().catch(() => undefined);
+    await unlink(tempPath).catch(() => undefined);
     throw error;
   }
+
+  let settled = false;
+  return {
+    absPath: abs,
+    tempPath,
+    handle,
+    async commit(): Promise<void> {
+      if (settled) return;
+      settled = true;
+      try {
+        await handle.close();
+        await assertSaveTarget(root, abs, realRoot);
+        await rename(tempPath, abs);
+      } catch (error) {
+        await handle.close().catch(() => undefined);
+        await unlink(tempPath).catch(() => undefined);
+        throw error;
+      }
+    },
+    async abort(): Promise<void> {
+      if (settled) return;
+      settled = true;
+      await handle.close().catch(() => undefined);
+      await unlink(tempPath).catch(() => undefined);
+    },
+  };
 }

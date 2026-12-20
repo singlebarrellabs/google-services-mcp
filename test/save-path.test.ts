@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  openSaveFile,
   openUploadFile,
+  reserveSavePath,
   resolveSavePath,
   resolveUploadPath,
   saveRoot,
@@ -74,7 +74,17 @@ describe("uploadRoot and resolveUploadPath", () => {
 
     const savePipe = join(root, "save.fifo");
     execFileSync("mkfifo", [savePipe]);
-    await expect(openSaveFile(savePipe)).rejects.toThrow(/regular file/);
+    await expect(reserveSavePath(savePipe)).rejects.toThrow(/regular file/);
+  });
+
+  it("reserves a temp save file and leaves an existing target intact on abort", async () => {
+    const target = join(root, "keep.bin");
+    writeFileSync(target, "old");
+    const reservation = await reserveSavePath(target);
+    expect(reservation.absPath).toBe(target);
+    await reservation.handle.writeFile("new");
+    await reservation.abort();
+    expect(readFileSync(target, "utf8")).toBe("old");
   });
 
   it("opens regular upload files and refuses swaps to another inode", async () => {

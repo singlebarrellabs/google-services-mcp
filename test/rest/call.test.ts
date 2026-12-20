@@ -12,6 +12,8 @@ import {
   type RestHttpResponse,
   validateRestParams,
 } from "../../src/rest/call.js";
+import { REST_DISCOVERY_SNAPSHOT } from "../../src/rest/discovery-snapshot.js";
+import { REST_SERVICES, type RestServiceName } from "../../src/rest/services.js";
 import type { RestMethod, RestServiceCatalog } from "../../src/rest/types.js";
 
 function makeMethod(overrides: Partial<RestMethod> = {}): RestMethod {
@@ -950,26 +952,86 @@ describe("formatRestError", () => {
     expect(formatRestError(wrapped)).toContain("GOOGLE_MCP_REQUEST_TIMEOUT_MS");
   });
 
-  it("rejects non-regular save destinations without blocking", async () => {
+  it("rejects non-regular save destinations before sending the request", async () => {
     const root = await mkdtemp(join(tmpdir(), "rest-save-special-"));
     const previous = process.env.GOOGLE_MCP_SAVE_ROOT;
     process.env.GOOGLE_MCP_SAVE_ROOT = root;
     try {
       const directory = join(root, "subdir");
       await mkdir(directory);
+      const { client, request } = stubClient();
       await expect(
-        executeRestCall(
-          stubClient(jsonResponse({ ok: true })).client,
-          makeCatalog(),
-          makeMethod(),
-          { params: { userId: "me" }, saveToPath: directory },
-        ),
+        executeRestCall(client, makeCatalog(), makeMethod(), {
+          params: { userId: "me" },
+          saveToPath: directory,
+        }),
       ).rejects.toThrow(/regular file/);
+      expect(request).not.toHaveBeenCalled();
     } finally {
       if (previous === undefined) delete process.env.GOOGLE_MCP_SAVE_ROOT;
       else process.env.GOOGLE_MCP_SAVE_ROOT = previous;
       await rm(root, { recursive: true, force: true });
     }
+  });
+
+  it("leaves an existing save target intact when the API request fails", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rest-save-failure-"));
+    const previous = process.env.GOOGLE_MCP_SAVE_ROOT;
+    process.env.GOOGLE_MCP_SAVE_ROOT = root;
+    try {
+      const target = join(root, "keep.bin");
+      await writeFile(target, "existing");
+      const request = vi.fn(async () => {
+        throw {
+          response: { status: 500, data: Buffer.from('{"error":{"message":"boom"}}') },
+          message: "Request failed",
+        };
+      });
+      await expect(
+        executeRestCall({ request }, makeCatalog(), makeMethod(), {
+          params: { userId: "me" },
+          saveToPath: target,
+        }),
+      ).rejects.toThrow(/Request failed/);
+      expect(await readFile(target, "utf8")).toBe("existing");
+    } finally {
+      if (previous === undefined) delete process.env.GOOGLE_MCP_SAVE_ROOT;
+      else process.env.GOOGLE_MCP_SAVE_ROOT = previous;
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("joins Calendar and Drive service paths without duplicating them", async () => {
+    const snapshotCatalog = (service: RestServiceName): RestServiceCatalog => {
+      const snapshot = REST_DISCOVERY_SNAPSHOT[service];
+      return {
+        name: service,
+        version: snapshot.version,
+        rootUrl: snapshot.rootUrl,
+        servicePath: snapshot.servicePath,
+        discoveryUrl: REST_SERVICES[service].discoveryUrl,
+        methods: snapshot.methods,
+      };
+    };
+    const calendar = snapshotCatalog("calendar");
+    const calendarMethod = calendar.methods.find((entry) => entry.id === "calendar.calendars.get");
+    expect(calendarMethod).toBeDefined();
+    if (calendarMethod === undefined) return;
+    const calendarClient = stubClient(jsonResponse({ id: "primary" }));
+    await executeRestCall(calendarClient.client, calendar, calendarMethod, {
+      params: { calendarId: "primary" },
+    });
+    expect(calendarClient.requests[0]?.url).toBe(
+      "https://www.googleapis.com/calendar/v3/calendars/primary",
+    );
+
+    const drive = snapshotCatalog("drive");
+    const driveMethod = drive.methods.find((entry) => entry.id === "drive.about.get");
+    expect(driveMethod).toBeDefined();
+    if (driveMethod === undefined) return;
+    const driveClient = stubClient(jsonResponse({ user: {} }));
+    await executeRestCall(driveClient.client, drive, driveMethod, {});
+    expect(driveClient.requests[0]?.url).toBe("https://www.googleapis.com/drive/v3/about");
   });
 
   it("collapses newlines in error details to one line", () => {

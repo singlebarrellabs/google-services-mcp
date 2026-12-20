@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import { redactText } from "../bridge/errors.js";
-import { openSaveFile, openUploadFile, resolveSavePath } from "../util/save-path.js";
+import { openUploadFile, reserveSavePath } from "../util/save-path.js";
 import type { RestMethod, RestParameter, RestServiceCatalog } from "./types.js";
 
 export type RestScalar = string | number | boolean;
@@ -596,9 +596,6 @@ export async function executeRestCall(
   const timeoutMs = options.timeoutMs ?? configuredTimeoutMs();
   const maxUploadBytes = options.maxUploadBytes ?? configuredMaxUploadBytes();
   const maxInlineBytes = options.maxInlineResponseBytes ?? configuredMaxInlineResponseBytes();
-  // Resolve the save path before sending: a bad path must not let a write run.
-  const saveTarget =
-    input.saveToPath !== undefined ? await resolveSavePath(input.saveToPath) : undefined;
 
   if (input.body !== undefined && method.request === undefined) {
     throw new Error(`Method "${method.id}" does not accept a request body.`);
@@ -630,57 +627,61 @@ export async function executeRestCall(
   }
 
   const url = buildUrl(catalog, method, pathParams, queryEntries, input.upload !== undefined);
-  // Resolve the auth client only once the call is valid, so malformed requests
-  // cannot trigger a token refresh.
-  const httpClient = typeof client === "function" ? await client() : client;
-  let response: RestHttpResponse;
+  // Preflight and reserve the save destination before any request runs.
+  const reservation =
+    input.saveToPath !== undefined ? await reserveSavePath(input.saveToPath) : undefined;
   try {
-    response = await httpClient.request({
-      url,
-      method: method.httpMethod,
-      headers,
-      ...(data !== undefined ? { data } : {}),
-      timeout: timeoutMs,
-      responseType: "stream",
-    });
-  } catch (error) {
-    throw await captureErrorBody(error);
-  }
-  const contentType = headerValue(response.headers, "content-type");
-  const status = response.status;
-
-  if (saveTarget !== undefined) {
-    const stream = isNodeStream(response.data) ? response.data : undefined;
-    const bytes = stream === undefined ? await responseBuffer(response.data) : undefined;
-    if (stream === undefined && bytes === undefined) {
-      throw new Error("saveToPath can only write a raw HTTP response body.");
-    }
-    const handle = await openSaveFile(saveTarget);
-    let size: number;
+    // Resolve the auth client only once the call is valid, so malformed requests
+    // cannot trigger a token refresh.
+    const httpClient = typeof client === "function" ? await client() : client;
+    let response: RestHttpResponse;
     try {
+      response = await httpClient.request({
+        url,
+        method: method.httpMethod,
+        headers,
+        ...(data !== undefined ? { data } : {}),
+        timeout: timeoutMs,
+        responseType: "stream",
+      });
+    } catch (error) {
+      throw await captureErrorBody(error);
+    }
+    const contentType = headerValue(response.headers, "content-type");
+    const status = response.status;
+
+    if (reservation !== undefined) {
+      const stream = isNodeStream(response.data) ? response.data : undefined;
+      const bytes = stream === undefined ? await responseBuffer(response.data) : undefined;
+      if (stream === undefined && bytes === undefined) {
+        throw new Error("saveToPath can only write a raw HTTP response body.");
+      }
+      let size: number;
       if (stream !== undefined) {
-        size = await writeStreamToHandle(stream, handle);
+        size = await writeStreamToHandle(stream, reservation.handle);
       } else {
         const payload = bytes as Buffer;
-        await writeBufferToHandle(handle, payload);
+        await writeBufferToHandle(reservation.handle, payload);
         size = payload.length;
       }
-    } finally {
-      await handle.close();
+      await reservation.commit();
+      return {
+        savedTo: reservation.absPath,
+        contentType: contentType.split(";")[0]?.trim() || "application/octet-stream",
+        size,
+      };
     }
-    return {
-      savedTo: saveTarget,
-      contentType: contentType.split(";")[0]?.trim() || "application/octet-stream",
-      size,
-    };
-  }
 
-  const stream = isNodeStream(response.data) ? response.data : undefined;
-  if (stream !== undefined) {
-    const bytes = await collectBoundedStream(stream, maxInlineBytes);
-    return parseResponseBody(bytes, contentType, status, maxInlineBytes);
+    const stream = isNodeStream(response.data) ? response.data : undefined;
+    if (stream !== undefined) {
+      const bytes = await collectBoundedStream(stream, maxInlineBytes);
+      return parseResponseBody(bytes, contentType, status, maxInlineBytes);
+    }
+    return parseResponseBody(response.data, contentType, status, maxInlineBytes);
+  } catch (error) {
+    await reservation?.abort();
+    throw error;
   }
-  return parseResponseBody(response.data, contentType, status, maxInlineBytes);
 }
 
 function bytesOfErrorData(data: unknown): unknown {
