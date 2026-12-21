@@ -59,7 +59,9 @@ When an adapter serves the tool (`--mode auto` or `--mode google-mcp`),
 `executeBridgedTool` resolves the account token and calls the Google MCP
 endpoint instead; `backendFor` decides between REST, Google MCP, and absent.
 Default mode is `auto`: it exposes the union of REST-backed tools and
-Google-only MCP proxies and routes every tool with an adapter to Google MCP.
+Google-only MCP proxies and routes every tool with an adapter to Google MCP,
+except that a Gmail Spam-message refusal from Google MCP falls back to the
+tool's REST handler.
 `google-mcp` exposes only adapter-backed tools plus local `google_account_*`;
 `rest` is the 134 named REST tools plus the 2 discovery-backed generic tools
 (`google_rest_methods`, `google_rest_call`, 136 total). The generic tools also

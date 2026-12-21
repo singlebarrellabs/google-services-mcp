@@ -3,11 +3,13 @@
 // result; a Google-only adapter is a raw proxy. In `google-mcp` mode only
 // adapter-backed tools and local account tools register; in `auto` mode
 // every adapter routes to Google MCP and tools without one stay on REST.
+// The one exception is Google MCP's refusal of Gmail Spam messages, which
+// `auto` replays through the tool's REST handler.
 
 import { ok, text } from "../util/result.js";
 import type { BridgeClientPool } from "./client.js";
 import { type BridgeDomain, getEndpointUrl, type McpVariant } from "./endpoints.js";
-import { toToolError } from "./errors.js";
+import { isGmailSpamRefusal, toToolError } from "./errors.js";
 
 /** Upstream read tools a result adapter may call around a write. */
 export type BridgeFollowUpReadTool = "get_file_permissions" | "read_presentation";
@@ -88,6 +90,14 @@ export interface BridgeToolDeps {
   variant: McpVariant;
   /** Resolve the account named in `args.account`, or the default account. */
   resolveAccountName: (requested?: string) => Promise<string>;
+  /**
+   * Auto mode only: the tool's local REST handler. Run when Google MCP refuses
+   * a Gmail call because the message is in Spam, which the endpoint cannot act
+   * on but the Gmail REST API can.
+   */
+  restFallback?: (
+    args: Record<string, unknown>,
+  ) => Promise<{ content: { type: "text"; text: string }[] }>;
 }
 
 function parseContent(content: unknown): unknown {
@@ -149,6 +159,13 @@ export async function executeBridgedTool(
     if (typeof raw === "string") return text(raw);
     return ok(raw);
   } catch (error) {
+    if (
+      deps.restFallback !== undefined &&
+      adapter.domain === "gmail" &&
+      isGmailSpamRefusal(error)
+    ) {
+      return deps.restFallback(args);
+    }
     return toToolError(adapter.domain, error, { googleOnly: adapter.googleOnly === true });
   }
 }

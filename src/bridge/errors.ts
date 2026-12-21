@@ -50,6 +50,16 @@ export class BridgeToolError extends Error {
   }
 }
 
+// Google's Gmail MCP endpoint answers this when a call names a message that
+// carries the SPAM label. It is a capability limit of the endpoint, not a
+// confirmation gate, and the local REST handler can act on the message.
+const GMAIL_SPAM_REFUSAL = /^i can(?:'|’)?t use spam messages\.?$/i;
+
+/** True when Google MCP refused the call because the message is in Spam. */
+export function isGmailSpamRefusal(error: unknown): boolean {
+  return error instanceof BridgeToolError && GMAIL_SPAM_REFUSAL.test(error.upstreamText.trim());
+}
+
 /**
  * Google asked for confirmation through MCP elicitation, but the connected
  * client cannot render the request. Raised before the request reaches the

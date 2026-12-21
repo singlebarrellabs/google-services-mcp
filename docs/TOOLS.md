@@ -500,6 +500,13 @@ message by `messageId` and has no thread argument. An empty `threadId` is
 refused; a non-empty one that names a different thread is not checked, because
 the reply has no thread field to carry it.
 
+Google's Gmail MCP endpoint refuses any call that names a message carrying the
+`SPAM` label with "I can't use spam messages." In `auto` mode the bridge runs
+the tool's local REST handler for that refusal, so Gmail reads and writes work
+on Spam messages through the same tool names. Every other Google MCP failure
+still returns its error and is never retried on REST, and strict `google-mcp`
+mode keeps the refusal.
+
 The Gmail writes were audited against REST on 2026-12-15. The label create and
 update tools matched effect and result values after upstream visibility
 spellings were mapped back to the REST casing, so both are `exact`; an

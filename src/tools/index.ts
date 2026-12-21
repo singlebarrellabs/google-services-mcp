@@ -285,10 +285,22 @@ export function registerTools(
       }
       const adapter = getBridgedAdapter(name);
       if (adapter === undefined) return undefined;
+      const bridgedDeps =
+        mode === "auto" && typeof handler === "function"
+          ? {
+              ...bridgeDeps,
+              restFallback: (fallbackArgs: Record<string, unknown>) =>
+                (
+                  handler as (
+                    args: Record<string, unknown>,
+                  ) => Promise<{ content: { type: "text"; text: string }[] }>
+                )(fallbackArgs),
+            }
+          : bridgeDeps;
       return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
         name,
         definition,
-        (args: Record<string, unknown>) => executeBridgedTool(adapter, args ?? {}, bridgeDeps),
+        (args: Record<string, unknown>) => executeBridgedTool(adapter, args ?? {}, bridgedDeps),
       );
     }
 
