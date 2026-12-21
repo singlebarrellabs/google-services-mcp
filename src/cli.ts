@@ -42,7 +42,7 @@ Usage:
 Serve options:
   --services gmail,calendar           Register only the named tool families
                                       (rest selects the dynamic REST tools)
-  --mode rest|auto|google-mcp         Tool backend (default: rest)
+  --mode rest|auto|google-mcp         Tool backend (default: auto)
                                       auto exposes the REST + Google MCP union
                                       and routes every overlap to Google MCP
   --mcp-variant v1|v1self             Google MCP endpoint variant for

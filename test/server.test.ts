@@ -82,7 +82,7 @@ let client: Client;
 let serverSide: ReturnType<typeof createServer>;
 
 async function setup() {
-  serverSide = createServer();
+  serverSide = createServer({ mode: "rest" });
   client = new Client({ name: "test-client", version: "0.0.1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await serverSide.connect(a);

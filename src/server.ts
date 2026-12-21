@@ -26,9 +26,9 @@ const VERSION = ((): string => {
 export interface CreateServerOptions {
   /** Restrict registration to these tool families. Omitted means all of them. */
   services?: ReadonlySet<ServiceName>;
-  /** Tool backend. Defaults to `rest`, which is the pre-bridge surface. */
+  /** Tool backend. Defaults to `auto`, the REST and Google MCP union; `rest` keeps the pre-bridge surface. */
   mode?: ServerMode;
-  /** Google MCP endpoint variant; only meaningful when `mode` is `google-mcp`. */
+  /** Google MCP endpoint variant; only meaningful when `mode` is `auto` or `google-mcp`. */
   mcpVariant?: McpVariant;
   /** Caller-owned pool, so shutdown can close it. One is created when omitted. */
   bridgePool?: BridgeClientPool;
@@ -41,8 +41,9 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
     name: "google-services-mcp",
     version: VERSION,
   });
-  // `mode` and `mcpVariant` choose the tool backend. `rest` is the default and
-  // keeps the pre-bridge surface byte for byte.
+  // `mode` and `mcpVariant` choose the tool backend. `auto` is the default and
+  // registers the REST and Google MCP union; `--mode rest` keeps the
+  // pre-bridge surface byte for byte.
   registerTools(server, {
     services: options.services,
     mode: options.mode,

@@ -211,6 +211,7 @@ Current counts in [docs/TOOLS.md](../TOOLS.md): 74 bridged (24 read, 50 write),
 48 Google-only, 57 rest-only (55 named tools plus the 2 dynamic REST tools) and
 5 local = 184 tools in `auto`. All 102 `/mcp/v1` tools and all 80 `/mcp/v1self`
 tools are covered. Strict `--mode google-mcp` registers 127 tools on `v1` and
-105 on `v1self`.
+105 on `v1self`. The default serve mode is `auto`; `--mode rest` keeps the
+136-tool REST surface.
 
 [release-notes]: https://developers.google.com/workspace/release-notes

@@ -18,11 +18,11 @@ export const VALID_MODES = ["rest", "auto", "google-mcp"] as const;
 export type ServerMode = (typeof VALID_MODES)[number];
 
 /**
- * Pre-bridge behavior; keeping it the default is a compatibility guarantee.
  * `auto` registers the union of REST-backed tools and Google MCP tools and
- * routes every overlap to Google MCP.
+ * routes every overlap to Google MCP. `--mode rest` keeps the pre-bridge
+ * surface byte for byte.
  */
-export const DEFAULT_MODE: ServerMode = "rest";
+export const DEFAULT_MODE: ServerMode = "auto";
 
 export const VALID_MCP_VARIANTS = ["v1", "v1self"] as const satisfies readonly McpVariant[];
 
@@ -37,7 +37,7 @@ export const DEFAULT_MCP_VARIANT: McpVariant = "v1";
 export interface ServeArgs {
   services?: ReadonlySet<ServiceName>;
   mode: ServerMode;
-  /** Only set for `google-mcp`; REST has no endpoint variant. */
+  /** Only set for `auto` or `google-mcp`; REST has no endpoint variant. */
   mcpVariant?: McpVariant;
 }
 

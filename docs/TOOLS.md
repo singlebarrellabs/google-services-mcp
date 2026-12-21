@@ -73,11 +73,11 @@ the API or grant the method scope on 403, wait on 429).
 ## Bridge status
 
 The server exposes the union of REST-backed tools and Google's Model Context
-Protocol (MCP) tools. `--mode rest` registers the original REST surface plus
-the two dynamic REST tools (136 tools). `--mode auto` registers every
+Protocol (MCP) tools by default. `--mode auto` (the default) registers every
 REST-backed tool plus every Google MCP tool (184 tools on the default `v1`
-surface; 169 on `v1self`). `--mode google-mcp` registers only Google
-MCP-backed tools plus local account management (127 on `v1`; 105 on
+surface; 169 on `v1self`). `--mode rest` registers the original REST surface
+plus the two dynamic REST tools (136 tools). `--mode google-mcp` registers only
+Google MCP-backed tools plus local account management (127 on `v1`; 105 on
 `v1self`).
 
 Each tool has one status:
