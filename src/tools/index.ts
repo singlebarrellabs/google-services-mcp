@@ -3,7 +3,11 @@ import type { Auth } from "googleapis";
 import { z } from "zod";
 import { authManager } from "../auth/manager.js";
 import { backendFor } from "../backend.js";
-import { executeBridgedTool } from "../bridge/adapter.js";
+import {
+  type BridgeToolDeps,
+  executeBridgedTool,
+  GMAIL_SPAM_REST_FALLBACK_TOOLS,
+} from "../bridge/adapter.js";
 import { registerAllBridgeAdapters } from "../bridge/adapters/index.js";
 import { BridgeClientPool, type ElicitationHandler } from "../bridge/client.js";
 import { BridgeElicitationUnsupportedError } from "../bridge/errors.js";
@@ -182,6 +186,27 @@ async function withClient<T>(
  */
 type ToolRegistrar = Pick<McpServer, "registerTool"> & Partial<Pick<McpServer, "server">>;
 
+const SPAM_REST_FALLBACK_ENV = "GOOGLE_MCP_SPAM_REST_FALLBACK";
+const SPAM_REST_FALLBACK_OFF = new Set(["off", "false", "0", "no"]);
+const SPAM_REST_FALLBACK_ON = new Set(["on", "true", "1", "yes"]);
+
+/**
+ * Parse GOOGLE_MCP_SPAM_REST_FALLBACK once at server start. Unset or empty is
+ * enabled; any other value outside the two lists fails startup instead of
+ * silently enabling the fallback.
+ */
+function spamRestFallbackFromEnv(): boolean {
+  const raw = process.env[SPAM_REST_FALLBACK_ENV];
+  if (raw === undefined) return true;
+  const value = raw.trim().toLowerCase();
+  if (value === "") return true;
+  if (SPAM_REST_FALLBACK_OFF.has(value)) return false;
+  if (SPAM_REST_FALLBACK_ON.has(value)) return true;
+  throw new Error(
+    `${SPAM_REST_FALLBACK_ENV} must be one of on, true, 1, yes, off, false, 0, no, or unset`,
+  );
+}
+
 export interface RegisterToolsOptions {
   services?: ReadonlySet<ServiceName>;
   mode?: ServerMode;
@@ -236,12 +261,15 @@ export function registerTools(
     opts.onBridgePool?.(bridgePool);
   }
 
-  const bridgeDeps =
+  const spamRestFallbackEnabled = spamRestFallbackFromEnv();
+
+  const bridgeDeps: BridgeToolDeps | undefined =
     bridgePool === undefined
       ? undefined
       : {
           pool: bridgePool,
           variant: mcpVariant,
+          spamRestFallbackEnabled,
           resolveAccountName: async (requested?: string) =>
             (await authManager.resolveAccount(requested)).name,
         };
@@ -285,10 +313,29 @@ export function registerTools(
       }
       const adapter = getBridgedAdapter(name);
       if (adapter === undefined) return undefined;
+      const bridgedDeps: BridgeToolDeps =
+        mode === "auto" &&
+        typeof handler === "function" &&
+        spamRestFallbackEnabled &&
+        adapter.domain === "gmail" &&
+        adapter.readOnly === false &&
+        adapter.googleOnly !== true &&
+        GMAIL_SPAM_REST_FALLBACK_TOOLS.has(adapter.localName)
+          ? {
+              ...bridgeDeps,
+              restFallback: (fallbackArgs: Record<string, unknown>) =>
+                (
+                  handler as (args: Record<string, unknown>) => Promise<{
+                    content?: unknown;
+                    isError?: unknown;
+                  }>
+                )(fallbackArgs),
+            }
+          : bridgeDeps;
       return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
         name,
         definition,
-        (args: Record<string, unknown>) => executeBridgedTool(adapter, args ?? {}, bridgeDeps),
+        (args: Record<string, unknown>) => executeBridgedTool(adapter, args ?? {}, bridgedDeps),
       );
     }
 

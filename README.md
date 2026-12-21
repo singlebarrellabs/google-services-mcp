@@ -383,10 +383,16 @@ Parity labels (`exact`, `additive`, `partial`) and the audits behind them still
 document how faithfully an adapter matches REST; they no longer keep a tool off
 Google MCP in `auto`. Expected differences and refusals are in
 [docs/TOOLS.md](docs/TOOLS.md) and the audit records under `docs/research/`. A
-Google MCP failure returns that error and is never retried on REST. A
-confirmation prompt is relayed through MCP form elicitation; a client without
-that capability gets an error naming `--mode rest` (or `google_rest_call` for a
-Google-only proxy).
+Google MCP failure returns that error and is never retried on REST, with one
+scoped exception: in `auto`, when Google's Gmail MCP answers a primary call on
+an allowlisted Gmail write (`google_gmail_trash`, `google_gmail_untrash`,
+`google_gmail_modify`) with "I can't use spam messages." (observed 2026-12-21),
+the bridge runs that tool's local REST handler and returns only `{id,
+labelIds}`. Read adapters, Google-only tools, and other writes keep the
+refusal. `GOOGLE_MCP_SPAM_REST_FALLBACK=off` disables the fallback; an unknown
+value fails startup. A confirmation prompt is relayed through MCP form
+elicitation; a client without that capability gets an error naming `--mode
+rest` (or `google_rest_call` for a Google-only proxy).
 
 ```bash
 npx -y google-services-mcp serve --mode auto
@@ -502,6 +508,7 @@ GOOGLE_MCP_UPLOAD_ROOT=~/Downloads     # readable root for dynamic REST upload.p
 GOOGLE_MCP_MAX_UPLOAD_BYTES=134217728  # dynamic REST upload cap in bytes (default 128 MiB)
 GOOGLE_MCP_REQUEST_TIMEOUT_MS=300000   # dynamic REST request timeout in ms (default 5 min)
 GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES=6291456  # inline binary response cap (default 6 MiB)
+GOOGLE_MCP_SPAM_REST_FALLBACK=on  # Spam write fallback in auto (default on; off disables)
 # A client secret supplied through the environment is never written to
 # config.json; an invalid port fails at startup instead of binding a NaN port.
 # Full redirect URI override. Takes precedence over REDIRECT_PORT and must
