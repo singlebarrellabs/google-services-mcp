@@ -66,30 +66,16 @@ throwaway objects and were cleaned up afterwards.
 
 ## Elicitation
 
-Six confirmation-gated Chat tools observed during validation fail closed without
-form elicitation:
+Six confirmation-gated Chat tools fail closed without form elicitation:
 `google_chat_update_notification_settings`, `google_chat_mark_as_read`,
 `google_chat_mark_as_unread`, `google_chat_add_membership`,
-`google_chat_update_membership`, and `google_chat_remove_membership`. The error
-tells the caller to run with `--mode rest` or connect an elicitation-capable
-client.
+`google_chat_update_membership`, and `google_chat_remove_membership`.
 
 With an MCP SDK client that advertises `elicitation.form`, the prompts appeared
-and the same calls succeeded. OpenCode's `opencode-lazy-mcp` plugin 0.1.23
-connects downstream servers with `capabilities: {}` and does not relay
-elicitation requests, so these tools fail closed in the current OpenCode setup
-even though OpenCode itself supports form elicitation. This is an open blocker
-for making `auto` the default for OpenCode users unless the plugin relays
-elicitation, the server is connected without the lazy proxy, or the failure is
-accepted with `--mode rest` for those tools.
-
-A temporary project config connecting the server directly, without lazy-mcp,
-was run under `opencode run --standalone`. OpenCode received the confirmation
-request and cancelled it because a non-interactive run cannot answer:
-`Cancelled a request for input this run cannot answer: google-direct is
-requesting input`. The notification setting was unchanged. This confirms that
-OpenCode declares form elicitation and reaches the prompt when connected
-directly; interactive TUI rendering was not driven.
+and the same calls succeeded. OpenCode connected directly, without lazy-mcp,
+under `opencode run --standalone` received the confirmation request and
+cancelled it because a non-interactive run cannot answer; the notification
+setting was unchanged. Interactive TUI rendering was not driven.
 
 ## Blocked live paths
 
