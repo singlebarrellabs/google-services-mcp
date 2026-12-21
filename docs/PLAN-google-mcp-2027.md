@@ -57,10 +57,8 @@ Scope surfaces (133 tools): Gmail 28, Drive 15, Calendar 12, Sheets 13, Slides
   routing; every adapter still passes a live value-level audit (item sets,
   order, ids, values), never a key-name check. Confirmation prompts relay
   through MCP form elicitation, and a client that cannot render a prompt gets
-  an error naming `--mode rest` instead of a silent fallback. `--mode auto`
-  ships as an opt-in flag (`STORY-22`); `rest` stays the default until the
-  routed set is agreed, because a partial set does not deliver the single mode
-  it is meant to become.
+  an error naming `--mode rest` instead of a silent fallback. `--mode auto` is
+  the default; `--mode rest` and `--mode google-mcp` remain explicit modes.
 - **D9.** Google's surface wins conflicts. When a new Google MCP tool covers a
   function we serve only over REST, it becomes the preferred backend: add an
   adapter, run the value-level audit, and route it in `auto`. REST remains only
@@ -234,7 +232,8 @@ normalized back to the local field names.
   only on `v1`. Approval is per call and does not decide registration.
 - **B-5.** Done. `src/bridge/errors.ts` maps 401/403/429/timeout/JSON-RPC and
   redacts bearer tokens.
-- **B-6.** Done. `--mode google-mcp`, default `rest`.
+- **B-6.** Done 2026-12-11. `--mode google-mcp`. `rest` was the default at
+  build time; `auto` became the default later.
 - **B-7.** Done. 723 tests, all offline, including a separate-process stdio
   smoke test.
 - **B-8.** Documented in the README: per-product project quota, 5,000/day.

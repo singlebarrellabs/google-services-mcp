@@ -344,13 +344,14 @@ export async function listDrivePermissions(
 export async function deleteDrivePermission(
   client: Auth.OAuth2Client,
   opts: GetPermissionOptions,
-): Promise<void> {
+): Promise<{ deleted: true }> {
   const drive = google.drive({ version: "v3", auth: client });
   await drive.permissions.delete({
     fileId: opts.fileId,
     permissionId: opts.permissionId,
     ...SHARED_DRIVE,
   });
+  return { deleted: true };
 }
 
 function mapFile(f: drive_v3.Schema$File): DriveFile {

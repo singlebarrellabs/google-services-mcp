@@ -1,7 +1,12 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GOOGLE_ONLY_TOOLS, googleOnlyInputSchema } from "../../src/bridge/google-only.js";
+import { UNRECOGNIZED_TASK_ID_WARNING } from "../../src/bridge/adapters/tasks-ids.js";
+import {
+  GOOGLE_ONLY_TOOLS,
+  googleOnlyAdapters,
+  googleOnlyInputSchema,
+} from "../../src/bridge/google-only.js";
 import { createServer } from "../../src/server.js";
 import { type MockGoogleMcp, startMockGoogleMcp } from "../helpers/mock-google-mcp.js";
 
@@ -72,6 +77,58 @@ describe("Google-only proxy manifest", () => {
     const suggestShape = googleOnlyInputSchema(suggest);
     expect(suggestShape.durationMinutes?.safeParse(30).success).toBe(true);
     expect(suggestShape.durationMinutes?.safeParse(30.5).success).toBe(false);
+
+    const updateFormulas = GOOGLE_ONLY_TOOLS.find(
+      (tool) => tool.localName === "google_sheets_update_formulas",
+    );
+    if (updateFormulas === undefined) throw new Error("update_formulas proxy missing");
+    const formulasShape = googleOnlyInputSchema(updateFormulas);
+    expect(formulasShape.formulas.safeParse([["=1+1"]]).success).toBe(true);
+    expect(formulasShape.formulas.safeParse([[null]]).success).toBe(true);
+    expect(formulasShape.formulas.safeParse([[1]]).success).toBe(false);
+  });
+
+  it("normalizes Tasks proxy ids between local REST and upstream raw forms", () => {
+    const rest = "QU5kMkZzams0ZWwtclU3Tw";
+    const raw = "ANd2Fsjk4el-rU7O";
+    const adapters = googleOnlyAdapters();
+    const move = adapters.find((adapter) => adapter.localName === "google_tasks_move_task");
+    if (move === undefined) throw new Error("move_task proxy missing");
+    expect(
+      move.mapArgs({
+        taskId: rest,
+        precedingTaskId: rest,
+        destinationTaskListId: "@default",
+        account: "work",
+      }),
+    ).toEqual({ taskId: raw, precedingTaskId: raw, destinationTaskListId: "~default" });
+    expect(move.mapResult?.({ id: raw, taskListId: "~default", title: "t" }, {})).toEqual({
+      id: rest,
+      taskListId: "~default",
+      title: "t",
+    });
+
+    const get = adapters.find((adapter) => adapter.localName === "google_tasks_get_task");
+    if (get === undefined) throw new Error("get_task proxy missing");
+    expect(get.mapArgs({ taskId: rest })).toEqual({ taskId: raw });
+    expect(get.mapArgs({ taskId: raw })).toEqual({ taskId: raw });
+    expect(get.mapArgs({ taskId: "12345678901234567890:0:1" })).toEqual({
+      taskId: "12345678901234567890:0:1",
+    });
+    expect(get.mapResult?.({ id: "12345678901234567890:0:1", taskListId: "~default" }, {})).toEqual(
+      {
+        id: "12345678901234567890:0:1",
+        taskListId: "~default",
+        warning: UNRECOGNIZED_TASK_ID_WARNING,
+      },
+    );
+    expect(get.mapResult?.({ task: { id: raw, taskListId: "~default", title: "t" } }, {})).toEqual({
+      task: { id: rest, taskListId: "~default", title: "t" },
+    });
+
+    const forward = adapters.find((adapter) => adapter.localName === "google_gmail_forward");
+    if (forward === undefined) throw new Error("forward proxy missing");
+    expect(forward.mapArgs({ messageId: "m1" })).toEqual({ messageId: "m1" });
   });
 
   it("lists the union in auto mode and the strict surface in google-mcp mode", async () => {

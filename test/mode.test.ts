@@ -13,8 +13,8 @@ import {
 import { createServer } from "../src/server.js";
 
 describe("mode constants", () => {
-  it("keeps rest as the default mode", () => {
-    expect(DEFAULT_MODE).toBe("rest");
+  it("defaults to auto mode", () => {
+    expect(DEFAULT_MODE).toBe("auto");
     expect([...VALID_MODES]).toEqual(["rest", "auto", "google-mcp"]);
   });
 
@@ -60,18 +60,18 @@ describe("parseMcpVariant", () => {
 });
 
 describe("parseServeArgs", () => {
-  it("defaults to REST with every service and no variant", () => {
+  it("defaults to auto with every service and the v1 variant", () => {
     expect(parseServeArgs([])).toEqual({
       services: undefined,
-      mode: "rest",
-      mcpVariant: undefined,
+      mode: "auto",
+      mcpVariant: "v1",
     });
   });
 
   it("parses --services", () => {
     const options = parseServeArgs(["--services", "gmail,calendar"]);
     expect([...(options.services ?? [])]).toEqual(["gmail", "calendar"]);
-    expect(options.mode).toBe("rest");
+    expect(options.mode).toBe("auto");
   });
 
   it("applies the v1 default when google-mcp omits --mcp-variant", () => {
@@ -117,11 +117,14 @@ describe("parseServeArgs", () => {
     expect([...(options.services ?? [])]).toEqual(["gmail"]);
   });
 
+  it("applies --mcp-variant under the auto default", () => {
+    expect(parseServeArgs(["--mcp-variant", "v1self"]).mcpVariant).toBe("v1self");
+  });
+
   it("rejects --mcp-variant in REST mode and explains its scope", () => {
-    expect(() => parseServeArgs(["--mcp-variant", "v1self"])).toThrow(
+    expect(() => parseServeArgs(["--mode", "rest", "--mcp-variant", "v1"])).toThrow(
       /only applies to --mode auto or --mode google-mcp/,
     );
-    expect(() => parseServeArgs(["--mode", "rest", "--mcp-variant", "v1"])).toThrow(/rest/);
   });
 
   it("rejects unknown serve options", () => {
@@ -169,15 +172,20 @@ describe("serve defaults", () => {
     }
   }
 
-  it("registers all 136 tools when no flags are given", async () => {
+  it("registers all 184 tools when no flags are given", async () => {
     const defaults = await toolNames(parseServeArgs([]));
-    expect(defaults).toHaveLength(136);
+    expect(defaults).toHaveLength(184);
   });
 
-  it("registers the same tools for an omitted mode as for an explicit rest mode", async () => {
+  it("registers the same tools for an omitted mode as for an explicit auto mode", async () => {
     const defaults = await toolNames(parseServeArgs([]));
-    const rest = await toolNames(parseServeArgs(["--mode", "rest"]));
-    expect(rest).toEqual(defaults);
+    const auto = await toolNames(parseServeArgs(["--mode", "auto"]));
+    expect(auto).toEqual(defaults);
+  });
+
+  it("registers the 136 REST tools for an explicit rest mode", async () => {
+    const names = await toolNames(parseServeArgs(["--mode", "rest"]));
+    expect(names).toHaveLength(136);
   });
 
   it("still applies --services without a mode", async () => {

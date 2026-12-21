@@ -3,6 +3,7 @@ import {
   isRecognizedTasksId,
   mcpIdToRest,
   restIdToMcp,
+  restIdToMcpIfEncoded,
   UNRECOGNIZED_TASK_ID_WARNING,
 } from "../../src/bridge/adapters/tasks-ids.js";
 
@@ -72,5 +73,12 @@ describe("Tasks id conversion", () => {
 
   it("names the argument in the error", () => {
     expect(() => restIdToMcp("short", "tasklistId")).toThrow(/tasklistId/);
+  });
+
+  it("leniently converts a REST id and leaves raw or unrecognized ids alone", () => {
+    expect(restIdToMcpIfEncoded("QU5kMkZzams0ZWwtclU3Tw")).toBe("ANd2Fsjk4el-rU7O");
+    expect(restIdToMcpIfEncoded("ANd2Fsjk4el-rU7O")).toBe("ANd2Fsjk4el-rU7O");
+    expect(restIdToMcpIfEncoded("12345678901234567890:0:1")).toBe("12345678901234567890:0:1");
+    expect(restIdToMcpIfEncoded("~default")).toBe("~default");
   });
 });

@@ -178,6 +178,53 @@ describe("loadConfig / saveConfig", () => {
     await saveConfig({ clientId: "only-id", clientSecret: "", redirectPort: 8787 });
     expect(hasCredentials(await loadConfig())).toBe(false);
   });
+
+  it("upgrades a stored legacy default scope list to the current defaults", async () => {
+    const legacy = [
+      "https://www.googleapis.com/auth/calendar",
+      "https://www.googleapis.com/auth/contacts",
+      "https://www.googleapis.com/auth/documents",
+      "https://www.googleapis.com/auth/drive",
+      "https://www.googleapis.com/auth/forms",
+      "https://www.googleapis.com/auth/gmail.modify",
+      "https://www.googleapis.com/auth/gmail.settings.basic",
+      "https://www.googleapis.com/auth/presentations",
+      "https://www.googleapis.com/auth/spreadsheets",
+      "https://www.googleapis.com/auth/tasks",
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/youtube",
+      "https://www.googleapis.com/auth/youtube.force-ssl",
+    ];
+    await saveConfig({
+      clientId: "id-123",
+      clientSecret: "secret-abc",
+      redirectPort: 8787,
+      scopes: legacy,
+    });
+    const config = await loadConfig();
+    expect(config.scopes).toEqual(DEFAULT_SCOPES);
+  });
+
+  it("keeps a custom subset of the default scopes as an override", async () => {
+    const custom = ["https://www.googleapis.com/auth/gmail.modify"];
+    await saveConfig({
+      clientId: "id-123",
+      clientSecret: "secret-abc",
+      redirectPort: 8787,
+      scopes: custom,
+    });
+    expect((await loadConfig()).scopes).toEqual(custom);
+  });
+
+  it("rejects malformed stored scopes", async () => {
+    for (const scopes of [null, "gmail", {}, ["ok", 1]]) {
+      await fs.writeFile(
+        getConfigPath(),
+        JSON.stringify({ clientId: "id-123", clientSecret: "secret-abc", scopes }),
+      );
+      await expect(loadConfig()).rejects.toThrow(/config.json scopes/);
+    }
+  });
 });
 
 describe("ensureDirs", () => {

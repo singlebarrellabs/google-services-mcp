@@ -149,6 +149,6 @@ export async function executeBridgedTool(
     if (typeof raw === "string") return text(raw);
     return ok(raw);
   } catch (error) {
-    return toToolError(adapter.domain, error);
+    return toToolError(adapter.domain, error, { googleOnly: adapter.googleOnly === true });
   }
 }

@@ -192,4 +192,36 @@ describe("executeBridgedTool", () => {
     expect(result.content[0]?.text).toMatch(/^Error: /);
     expect(result.content[0]?.text).toMatch(/upstream refused/);
   });
+
+  it("points a Google-only proxy at google_rest_call when the client lacks elicitation", async () => {
+    mock = await startMockGoogleMcp({
+      tools: [
+        {
+          name: "update_notification_settings",
+          handler: () => ({ content: [] }),
+        },
+      ],
+      forceJsonRpcError: {
+        code: -32021,
+        message: "this client does not support form elicitation",
+      },
+    });
+    pool = new BridgeClientPool({ getAccessToken: async () => "token" });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ chat: mock.url });
+
+    const result = await executeBridgedTool(
+      adapter({
+        domain: "chat",
+        googleTool: "update_notification_settings",
+        googleOnly: true,
+        readOnly: false,
+      }),
+      {},
+      { pool, variant: "v1", resolveAccountName: async () => "acct" },
+    );
+
+    const text = result.content[0]?.text ?? "";
+    expect(text).toContain("google_rest_call");
+    expect(text).not.toContain("--mode rest for this tool");
+  });
 });

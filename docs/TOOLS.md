@@ -73,11 +73,11 @@ the API or grant the method scope on 403, wait on 429).
 ## Bridge status
 
 The server exposes the union of REST-backed tools and Google's Model Context
-Protocol (MCP) tools. `--mode rest` registers the original REST surface plus
-the two dynamic REST tools (136 tools). `--mode auto` registers every
+Protocol (MCP) tools by default. `--mode auto` (the default) registers every
 REST-backed tool plus every Google MCP tool (184 tools on the default `v1`
-surface; 169 on `v1self`). `--mode google-mcp` registers only Google
-MCP-backed tools plus local account management (127 on `v1`; 105 on
+surface; 169 on `v1self`). `--mode rest` registers the original REST surface
+plus the two dynamic REST tools (136 tools). `--mode google-mcp` registers only
+Google MCP-backed tools plus local account management (127 on `v1`; 105 on
 `v1self`).
 
 Each tool has one status:
@@ -123,9 +123,10 @@ whose source is not recorded, and it was not observed in the 2026-12-17 read
 audit (no prompts were recorded). The bridge relays any prompt to the connected
 client and returns its answer. A client that does not advertise form
 elicitation gets an error naming `--mode rest` instead of waiting for a prompt
-it cannot show. `auto` relays the same prompts; when a client cannot render one
-the tool fails closed with an error naming `--mode rest` and never falls back
-to REST silently.
+it cannot show; for a Google-only proxy, which has no named REST tool, the error
+names `google_rest_call` as the `--mode rest` path. `auto` relays the same
+prompts; when a client cannot render one the tool fails closed and never falls
+back to REST silently.
 
 `google_calendar_list_events` routes to Google MCP `list_events` in `auto` and
 is `partial`: upstream has no `singleEvents` switch, so a recurring series is
@@ -1770,11 +1771,16 @@ duplicates.
 
 These 48 tools forward directly to Google MCP tools that have no local
 REST-backed counterpart. The adapter passes arguments through unchanged except
-for the local `account` argument and returns Google's result unchanged. Titles,
-descriptions and argument schemas come from Google's live `tools/list` and are
-embedded in `src/bridge/google-only-tools.ts`. Each item below is local name →
-Google MCP tool (access, availability): `both` is on `v1` and `v1self`; `v1`
-is absent on `v1self`.
+for the local `account` argument and otherwise returns Google's result
+unchanged. The four Tasks proxies also translate recognized local base64url
+task and list ids into the raw ids Google MCP uses and translate result ids
+back. The `google_sheets_update_formulas` input schema accepts the formula
+strings the tool description and Sheets API require even though Google's live
+schema declares object items. Titles, descriptions and argument schemas come
+from Google's live `tools/list` and are embedded in
+`src/bridge/google-only-tools.ts`. Each item below is local name → Google MCP
+tool (access, availability): `both` is on `v1` and `v1self`; `v1` is absent on
+`v1self`.
 
 - `google_gmail_apply_sensitive_message_label` → `apply_sensitive_message_label` (write, `v1`)
 - `google_gmail_apply_sensitive_thread_label` → `apply_sensitive_thread_label` (write, `v1`)

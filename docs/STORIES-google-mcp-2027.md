@@ -66,7 +66,8 @@ Track D shipped with deviations from the story text: PR #279 made `--mode auto`
 route every adapter (parity labels are documentation, confirmation prompts
 relay through form elicitation and fail closed), added the 48 Google-only
 proxies, and made `v1` the default MCP variant. PR #280 added the two dynamic
-REST tools. Current counts are in `docs/TOOLS.md`.
+REST tools. `auto` is the default serve mode; `rest` remains available. Current
+counts are in `docs/TOOLS.md`.
 
 ## Worker guardrails (read before every story)
 
@@ -921,8 +922,9 @@ deletes a whole task list, so `google_tasks_delete_list` is rest-only. Record:
 
 **Shipped differently (PR #279):** `auto` registers every adapter and Google-only
 proxy and routes every adapter to Google MCP; parity labels are documentation
-and confirmation prompts relay through form elicitation. `rest` remains the
-default. See `docs/PLAN-google-mcp-2027.md` D8 and `docs/TOOLS.md`.
+and confirmation prompts relay through form elicitation. `auto` is the default
+serve mode; `rest` remains available. See `docs/PLAN-google-mcp-2027.md` D8
+and `docs/TOOLS.md`.
 
 - **Tier:** Flagship / standard model
 - **Blocked by:** STORY-14 merged. The routed set grows as STORY-15 and the

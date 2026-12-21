@@ -10,7 +10,7 @@ const mockYouTube = {
   playlistItems: { list: vi.fn(), insert: vi.fn(), delete: vi.fn() },
   subscriptions: { list: vi.fn() },
   channels: { list: vi.fn() },
-  commentThreads: { list: vi.fn() },
+  commentThreads: { list: vi.fn(), insert: vi.fn() },
   comments: { insert: vi.fn(), setModerationStatus: vi.fn(), markAsSpam: vi.fn() },
 };
 
@@ -344,15 +344,27 @@ describe("youtube service", () => {
   });
 
   it("insertComment posts a top-level comment", async () => {
-    mockYouTube.comments.insert.mockResolvedValue({ data: { id: "c1" } });
+    mockYouTube.commentThreads.insert.mockResolvedValue({
+      data: { snippet: { topLevelComment: { id: "c1" } } },
+    });
     const result = await insertComment(client, { videoId: "v1", text: "Great content" });
     expect(result.id).toBe("c1");
-    expect(mockYouTube.comments.insert).toHaveBeenCalledWith({
+    expect(mockYouTube.commentThreads.insert).toHaveBeenCalledWith({
       part: ["snippet"],
       requestBody: {
-        snippet: { videoId: "v1", textOriginal: "Great content" },
+        snippet: {
+          videoId: "v1",
+          topLevelComment: { snippet: { textOriginal: "Great content" } },
+        },
       },
     });
+  });
+
+  it("insertComment throws when YouTube returns no comment id", async () => {
+    mockYouTube.commentThreads.insert.mockResolvedValue({ data: { snippet: {} } });
+    await expect(insertComment(client, { videoId: "v1", text: "Great content" })).rejects.toThrow(
+      /no comment id/,
+    );
   });
 
   it("setCommentModeration sets moderation status", async () => {
