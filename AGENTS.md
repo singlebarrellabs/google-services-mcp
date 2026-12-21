@@ -60,8 +60,11 @@ When an adapter serves the tool (`--mode auto` or `--mode google-mcp`),
 endpoint instead; `backendFor` decides between REST, Google MCP, and absent.
 Default mode is `auto`: it exposes the union of REST-backed tools and
 Google-only MCP proxies and routes every tool with an adapter to Google MCP,
-except that a Gmail Spam-message refusal from Google MCP falls back to the
-tool's REST handler.
+except that a Gmail Spam-message refusal on an allowlisted Gmail write
+(`google_gmail_trash`, `google_gmail_untrash`, `google_gmail_modify`) falls
+back to the tool's REST handler and returns only `{id, labelIds}`. Reads,
+Google-only tools, and other writes keep the refusal; `GOOGLE_MCP_SPAM_REST_FALLBACK=off`
+disables the fallback.
 `google-mcp` exposes only adapter-backed tools plus local `google_account_*`;
 `rest` is the 134 named REST tools plus the 2 discovery-backed generic tools
 (`google_rest_methods`, `google_rest_call`, 136 total). The generic tools also

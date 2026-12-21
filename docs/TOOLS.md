@@ -502,11 +502,20 @@ the reply has no thread field to carry it.
 
 Google's Gmail MCP endpoint refused calls on messages in Spam during the
 2026-12-21 check with the tool error "I can't use spam messages."
-(`docs/research/gmail-spam-refusal-2026-12-21.md`). In `auto` mode the bridge
-runs the tool's local REST handler when a Gmail call fails with that refusal,
-so Gmail reads and writes work on Spam messages through the same tool names.
-Every other Google MCP failure still returns its error and is never retried on
-REST, and strict `google-mcp` mode keeps the refusal.
+(`docs/research/gmail-spam-refusal-2026-12-21.md`). In `auto` mode, three
+allowlisted Gmail writes (`google_gmail_trash`, `google_gmail_untrash`, and
+`google_gmail_modify`) run their local REST handler when the primary Google MCP
+call fails with that exact refusal and return only `{id, labelIds}` with no
+message content. Read adapters such as `google_gmail_get`, Google-only tools,
+and every other Gmail write keep the refusal. `google_gmail_modify` still
+refuses the `SPAM` label before any call, so unmarking Spam requires
+`--mode rest`. Setting `GOOGLE_MCP_SPAM_REST_FALLBACK=off` disables the
+fallback. Every other Google MCP failure still returns its error and is never
+retried on REST, and strict `google-mcp` mode keeps the refusal.
+
+`auto` mode already runs REST-only tools locally, so `google_gmail_list`,
+`google_gmail_get_attachment`, and `google_rest_call` can return Spam snippets
+or bodies regardless of this fallback.
 
 The Gmail writes were audited against REST on 2026-12-15. The label create and
 update tools matched effect and result values after upstream visibility
