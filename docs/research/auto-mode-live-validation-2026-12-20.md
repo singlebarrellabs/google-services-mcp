@@ -31,7 +31,9 @@ throwaway objects and were cleaned up afterwards.
   threads were permanently deleted. `google_gmail_delete` needs the broader
   `https://mail.google.com/` scope, which is not in the default list; the
   consumer validation token carried it, and the same call on a Workspace account
-  with the default scopes returned "insufficient authentication scopes".
+  with the default scopes returned "insufficient authentication scopes". After
+  validation, the owner set the rule that test email must not be permanently
+  deleted; leave test messages in Trash for the monthly cleanup.
 - Chat live pass: conversation search, message search, create conversation,
   list/search messages, notification settings, read/unread state, membership
   add/update/remove, reaction add, and notification/read-state updates through
@@ -39,6 +41,9 @@ throwaway objects and were cleaned up afterwards.
   Workspace internal space; the temporary space was deleted afterwards. On the
   consumer account the same tool returned "This tool can't send messages in
   external spaces", a Google-side restriction for external spaces.
+- Chat conversation search did not return a newly created Workspace space
+  immediately; the same query returned it after about 15 seconds. The temporary
+  space was deleted and no validation-named spaces remain on any account.
 - Shared drives: created a shared drive on a Workspace account, verified
   `google_drive_get_shared_drive_metadata` and `google_drive_list_shared_drives`,
   then deleted it.
@@ -77,6 +82,14 @@ even though OpenCode itself supports form elicitation. This is an open blocker
 for making `auto` the default for OpenCode users unless the plugin relays
 elicitation, the server is connected without the lazy proxy, or the failure is
 accepted with `--mode rest` for those tools.
+
+A temporary project config connecting the server directly, without lazy-mcp,
+was run under `opencode run --standalone`. OpenCode received the confirmation
+request and cancelled it because a non-interactive run cannot answer:
+`Cancelled a request for input this run cannot answer: google-direct is
+requesting input`. The notification setting was unchanged. This confirms that
+OpenCode declares form elicitation and reaches the prompt when connected
+directly; interactive TUI rendering was not driven.
 
 ## Blocked live paths
 
