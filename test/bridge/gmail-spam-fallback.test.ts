@@ -1,6 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type BridgedToolAdapter, executeBridgedTool } from "../../src/bridge/adapter.js";
+import { BridgeToolError, isGmailSpamRefusal } from "../../src/bridge/errors.js";
 import { resetBridgeRegistry } from "../../src/bridge/registry.js";
 import { createServer } from "../../src/server.js";
 import { type MockGoogleMcp, startMockGoogleMcp } from "../helpers/mock-google-mcp.js";
@@ -109,5 +111,67 @@ describe("Gmail Spam refusal fallback", () => {
     } finally {
       await client.close();
     }
+  });
+});
+
+describe("isGmailSpamRefusal", () => {
+  it.each([
+    "I can't use spam messages.",
+    "I can't use spam messages",
+    "I can’t use spam messages.",
+    "I CAN'T USE SPAM MESSAGES.",
+    "  I can't use spam messages.\n",
+  ])("accepts the refusal variant %j", (text) => {
+    expect(isGmailSpamRefusal(new BridgeToolError(text))).toBe(true);
+  });
+
+  it.each([
+    "I cant use spam messages.",
+    "I can't use spam messages. Please try again.",
+    "upstream unavailable",
+  ])("rejects the non-matching text %j", (text) => {
+    expect(isGmailSpamRefusal(new BridgeToolError(text))).toBe(false);
+  });
+
+  it("rejects a non-BridgeToolError carrying the same text", () => {
+    expect(isGmailSpamRefusal(new Error("I can't use spam messages."))).toBe(false);
+  });
+});
+
+describe("executeBridgedTool spam fallback gates", () => {
+  function fakeAdapter(domain: BridgedToolAdapter["domain"]): BridgedToolAdapter {
+    return {
+      localName: `google_${domain}_tool`,
+      domain,
+      googleTool: "any_tool",
+      readOnly: false,
+      parity: "partial",
+      mapArgs: (args) => args,
+    };
+  }
+
+  function deps(restFallback?: () => Promise<{ content: { type: string; text: string }[] }>) {
+    return {
+      pool: {
+        callTool: async () => {
+          throw new BridgeToolError("I can't use spam messages.");
+        },
+      } as never,
+      variant: "v1" as const,
+      resolveAccountName: async () => "default",
+      ...(restFallback === undefined ? {} : { restFallback }),
+    };
+  }
+
+  it("does not fall back outside the Gmail domain", async () => {
+    const restFallback = vi.fn();
+    const result = await executeBridgedTool(fakeAdapter("calendar"), {}, deps(restFallback));
+    expect(result.content[0]?.text).toContain("Error");
+    expect(restFallback).not.toHaveBeenCalled();
+  });
+
+  it("reports the refusal when no REST fallback is supplied", async () => {
+    const result = await executeBridgedTool(fakeAdapter("gmail"), {}, deps());
+    expect(result.content[0]?.text).toContain("spam messages");
   });
 });

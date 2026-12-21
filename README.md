@@ -384,8 +384,8 @@ document how faithfully an adapter matches REST; they no longer keep a tool off
 Google MCP in `auto`. Expected differences and refusals are in
 [docs/TOOLS.md](docs/TOOLS.md) and the audit records under `docs/research/`. A
 Google MCP failure returns that error and is never retried on REST, with one
-exception: when Google's Gmail MCP refuses a message that carries the `SPAM`
-label ("I can't use spam messages."), `auto` runs that tool's local REST
+exception: when Google's Gmail MCP answers a Spam-message call with "I can't
+use spam messages." (observed 2026-12-21), `auto` runs that tool's local REST
 handler because the endpoint cannot act on Spam messages. A confirmation prompt
 is relayed through MCP form elicitation; a client without that capability gets
 an error naming `--mode rest` (or `google_rest_call` for a Google-only proxy).
