@@ -65,7 +65,7 @@
     "@types/pdfkit": "^0.17.7",
     "markdownlint-cli2": "^0.24.2",
     "nock": "^15.0.7",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
