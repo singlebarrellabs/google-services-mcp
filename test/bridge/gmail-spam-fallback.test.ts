@@ -235,6 +235,25 @@ describe("Gmail Spam refusal fallback in auto mode", () => {
     },
   );
 
+  it.each(["on", " true ", "1", "yes"])(
+    "falls back in auto mode when GOOGLE_MCP_SPAM_REST_FALLBACK is %j",
+    async (value) => {
+      process.env.GOOGLE_MCP_SPAM_REST_FALLBACK = value;
+      await startRefusingMock("I can't use spam messages.");
+      const client = await connect({ mode: "auto", mcpVariant: "v1" });
+      try {
+        const result = await client.callTool({
+          name: "google_gmail_trash",
+          arguments: { id: "m1" },
+        });
+        expect(JSON.parse(resultText(result))).toEqual({ id: "m1", labelIds: ["TRASH"] });
+        expect(mocks.trash).toHaveBeenCalledWith({ userId: "me", id: "m1" });
+      } finally {
+        await client.close();
+      }
+    },
+  );
+
   it.each([undefined, "on", " true ", "1", "yes"])(
     "keeps strict google-mcp mode on the refusal with env %j",
     async (value) => {
@@ -387,6 +406,44 @@ describe("executeBridgedTool Spam fallback gates", () => {
       expect(result.content[0]?.text).toContain("spam messages");
       expect(fallback).not.toHaveBeenCalled();
     }
+  });
+
+  it("does not fall back when beforeWrite raises the refusal", async () => {
+    const fallback = vi.fn(async () => successResult(JSON.stringify({ id: "m1" })));
+    const pool = vi.fn();
+    const adapter = makeAdapter({
+      beforeWrite: async () => {
+        throw new BridgeToolError("I can't use spam messages.");
+      },
+    });
+    const result = await executeBridgedTool(
+      adapter,
+      {},
+      {
+        pool: { callTool: pool } as never,
+        variant: "v1",
+        resolveAccountName: async () => "default",
+        restFallback: fallback,
+        spamRestFallbackEnabled: true,
+      },
+    );
+    expect(result.content[0]?.text).toContain("spam messages");
+    expect(pool).not.toHaveBeenCalled();
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("returns a redacted error when the REST fallback rejects", async () => {
+    const { deps } = makeDeps({
+      fallback: async () => {
+        throw new Error("REST failed Bearer SECRETTOKEN");
+      },
+      enabled: true,
+    });
+    const result = await executeBridgedTool(makeAdapter(), {}, deps);
+    const text = result.content[0]?.text ?? "";
+    expect(text).toMatch(/^Error:/);
+    expect(text).not.toContain("SECRETTOKEN");
+    expect(text).not.toContain('"id"');
   });
 
   it("does not fall back when the error comes from mapResult after the upstream call", async () => {

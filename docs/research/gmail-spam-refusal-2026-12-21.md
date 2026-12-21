@@ -27,8 +27,9 @@ a primary Google MCP call's refusal on the tool's local REST handler. The
 result is reduced to `{id, labelIds}` so no Spam content reaches the model.
 Eligibility also requires `auto` mode, the Gmail domain, a non-read, non-Google-only
 adapter, and `spamRestFallbackEnabled` (the parsed
-`GOOGLE_MCP_SPAM_REST_FALLBACK` value; unset or empty is enabled, `off`/`false`/`0`/`no`
-disable it, other values fail startup).
+`GOOGLE_MCP_SPAM_REST_FALLBACK` value; unset or empty is enabled,
+`on`/`true`/`1`/`yes` enable it, `off`/`false`/`0`/`no` disable it, other values
+fail startup).
 
 Read adapters such as `google_gmail_get`, Google-only tools, and every other
 Gmail write keep the refusal. `google_gmail_modify` still refuses the `SPAM`
