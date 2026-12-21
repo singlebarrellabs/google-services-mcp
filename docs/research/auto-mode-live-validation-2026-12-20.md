@@ -44,6 +44,10 @@ throwaway objects and were cleaned up afterwards.
 - Local account tools: `google_account_set_default` to the same value passed;
   `google_account_add` refused an existing name; `google_account_remove`
   reported a missing name as not found.
+- Workspace accounts: all three stored accounts were re-authorized with the
+  27-scope default. Directory search passed on both Workspace accounts (one
+  returned the signed-in profile, the other an empty result); Chat MCP reads
+  passed on both.
 - Upgrade path: a temporary `config.json` holding the 13-scope legacy default
   loaded as the 27 current scopes; a custom two-scope subset stayed unchanged;
   a non-array `scopes` value failed with
@@ -73,15 +77,12 @@ accepted with `--mode rest` for those tools.
 
 - `google_workspace_search_corpus`: HTTP 403; the Cloud project must be enrolled
   in Google Workspace Developer Preview.
-- `google_contacts_search_directory_people`: personal account returns "Must be
-  a G Suite domain user"; Workspace accounts return HTTP 403 under the admin
-  policy. The People API is enabled.
-- Chat MCP on Workspace accounts: HTTP 403 under the Workspace admin policy.
-  The consumer account works after enabling the Chat APIs and configuring the
-  Chat app in the Cloud project.
-- Workspace account re-authorization was not completed; existing Workspace
-  tokens predate the Chat and directory scopes, and the Workspace Chat and
-  directory paths are policy-blocked regardless.
+- `google_contacts_search_directory_people`: the consumer account returns "Must
+  be a G Suite domain user". Workspace accounts pass after re-authorization.
+- `google_chat_send_message`: the consumer account is rejected for external
+  spaces. It was not retested on a Workspace internal space because neither
+  Workspace account had an existing regular space and the default scopes cannot
+  delete a newly created one.
 
 ## Defects fixed during validation
 
