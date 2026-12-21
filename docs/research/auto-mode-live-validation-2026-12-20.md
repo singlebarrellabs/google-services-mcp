@@ -14,7 +14,10 @@ throwaway objects and were cleaned up afterwards.
 
 ## Result
 
-- All 184 tools were invoked at least once against live Google services.
+- All 184 tools were invoked at least once against live Google services; 183
+  returned at least one successful live call. `google_workspace_search_corpus`
+  is the only tool without a successful call because the Cloud project is not
+  enrolled in Google Workspace Developer Preview.
 - Read sweep: all bridged reads, REST-only reads, local account reads, and
   Google-only read proxies passed, except the paths listed under "Blocked".
 - Write audit: Sheets, Docs, Slides, Drive, Contacts, Calendar, Forms, Tasks
@@ -27,14 +30,15 @@ throwaway objects and were cleaned up afterwards.
   proxies, spam/unspam, trash/untrash, and permanent delete. The two test
   threads were permanently deleted. `google_gmail_delete` needs the broader
   `https://mail.google.com/` scope, which is not in the default list; the
-  validation token carried it.
+  consumer validation token carried it, and the same call on a Workspace account
+  with the default scopes returned "insufficient authentication scopes".
 - Chat live pass: conversation search, message search, create conversation,
   list/search messages, notification settings, read/unread state, membership
   add/update/remove, reaction add, and notification/read-state updates through
-  an elicitation-capable client. Message creation was verified through
-  `chat.spaces.messages.create`; `google_chat_send_message` (Chat MCP) returned
-  "This tool can't send messages in external spaces" for the consumer
-  account's space, a Google-side restriction for external spaces.
+  an elicitation-capable client. `google_chat_send_message` passed on a
+  Workspace internal space; the temporary space was deleted afterwards. On the
+  consumer account the same tool returned "This tool can't send messages in
+  external spaces", a Google-side restriction for external spaces.
 - Shared drives: created a shared drive on a Workspace account, verified
   `google_drive_get_shared_drive_metadata` and `google_drive_list_shared_drives`,
   then deleted it.
@@ -42,8 +46,9 @@ throwaway objects and were cleaned up afterwards.
   moderation to held, published, and rejected, marked the comment as spam, then
   deleted the video.
 - Local account tools: `google_account_set_default` to the same value passed;
-  `google_account_add` refused an existing name; `google_account_remove`
-  reported a missing name as not found.
+  `google_account_add` added a temporary account, which `google_account_remove`
+  then removed; a duplicate name was refused and a missing name reported as not
+  found.
 - Workspace accounts: all three stored accounts were re-authorized with the
   27-scope default. Directory search passed on both Workspace accounts (one
   returned the signed-in profile, the other an empty result); Chat MCP reads
@@ -79,10 +84,14 @@ accepted with `--mode rest` for those tools.
   in Google Workspace Developer Preview.
 - `google_contacts_search_directory_people`: the consumer account returns "Must
   be a G Suite domain user". Workspace accounts pass after re-authorization.
-- `google_chat_send_message`: the consumer account is rejected for external
-  spaces. It was not retested on a Workspace internal space because neither
-  Workspace account had an existing regular space and the default scopes cannot
-  delete a newly created one.
+- `google_chat_send_message` on the consumer account: Google rejects messages in
+  external spaces. It passes on a Workspace internal space. Cleanup of the
+  temporary Workspace space needed a one-off `chat.delete` grant because that
+  scope is not in the default list; the space was deleted and the account's
+  space list returned to its prior state.
+- `google_gmail_delete`: needs `https://mail.google.com/`, which is not in the
+  default scope list; a Workspace account with the default scopes returned
+  "insufficient authentication scopes".
 
 ## Defects fixed during validation
 
