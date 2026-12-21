@@ -118,7 +118,9 @@ Commit `10c5c75` on PR #282:
 - `google_drive_delete_permission` returns `{deleted: true}`.
 - `google_youtube_insert_comment` uses `commentThreads.insert` and throws when
   no comment id is returned.
+- Google-only proxy elicitation errors now point at `google_rest_call` under
+  `--mode rest` instead of a named REST tool that rest mode does not register.
 
 Checks after the fixes: `npm run typecheck` passed, `npx vitest run` passed 53
-files and 992 tests, and `npm run lint` passed with the two pre-existing Biome
+files and 994 tests, and `npm run lint` passed with the two pre-existing Biome
 informational notes.

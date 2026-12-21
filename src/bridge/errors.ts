@@ -109,7 +109,14 @@ function serviceName(domain: BridgeDomain): string {
 /** Google's JSON-RPC code when the client did not declare form elicitation. */
 const MISSING_ELICITATION_CAPABILITY = -32021;
 
-function elicitationUnsupported(domain: BridgeDomain): string {
+function elicitationUnsupported(domain: BridgeDomain, googleOnly = false): string {
+  if (googleOnly) {
+    return (
+      `Google ${domain} MCP needs confirmation before this call can complete, but the connected client ` +
+      "does not support MCP form elicitation. Connect a client that can show the prompt, or run with " +
+      "--mode rest and call the REST method through google_rest_call."
+    );
+  }
   return (
     `Google ${domain} MCP needs confirmation before this call can complete, but the connected client ` +
     "does not support MCP form elicitation. Run with --mode rest for this tool, or connect a client " +
@@ -132,7 +139,16 @@ function looksLikeTimeout(error: unknown): boolean {
  * One line a user can act on. Never includes the bearer token, whatever the
  * upstream put in its message.
  */
-export function formatBridgeError(domain: BridgeDomain, error: unknown): string {
+export interface BridgeErrorOptions {
+  /** True for a raw Google-only proxy, which has no named REST tool to fall back to. */
+  googleOnly?: boolean;
+}
+
+export function formatBridgeError(
+  domain: BridgeDomain,
+  error: unknown,
+  options: BridgeErrorOptions = {},
+): string {
   if (error instanceof BridgeHttpError) {
     switch (error.status) {
       case 401:
@@ -173,7 +189,7 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
   }
 
   if (error instanceof BridgeElicitationUnsupportedError) {
-    const advice = elicitationUnsupported(domain);
+    const advice = elicitationUnsupported(domain, options.googleOnly === true);
     return error.indeterminate
       ? `${advice} The call was already in flight, so it may have completed; check before retrying.`
       : advice;
@@ -182,7 +198,9 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
   if (error instanceof BridgeJsonRpcError) {
     // Google refuses before returning the form when the client did not
     // declare the capability. Same remedy as a refused relay.
-    if (error.code === MISSING_ELICITATION_CAPABILITY) return elicitationUnsupported(domain);
+    if (error.code === MISSING_ELICITATION_CAPABILITY) {
+      return elicitationUnsupported(domain, options.googleOnly === true);
+    }
     return redact(
       `Google ${domain} MCP rejected the request (JSON-RPC ${error.code}): ${error.message}`,
     );
@@ -200,6 +218,7 @@ export function formatBridgeError(domain: BridgeDomain, error: unknown): string 
 export function toToolError(
   domain: BridgeDomain,
   error: unknown,
+  options: BridgeErrorOptions = {},
 ): { content: { type: "text"; text: string }[] } {
-  return err(formatBridgeError(domain, error));
+  return err(formatBridgeError(domain, error, options));
 }

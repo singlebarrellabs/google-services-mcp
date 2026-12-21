@@ -68,6 +68,17 @@ describe("formatBridgeError", () => {
     expect(message).toMatch(/form elicitation/);
   });
 
+  it("points Google-only proxies at google_rest_call instead of a missing rest tool", () => {
+    const message = formatBridgeError(
+      "chat",
+      new BridgeJsonRpcError(-32021, "this client does not support form elicitation"),
+      { googleOnly: true },
+    );
+    expect(message).toContain("--mode rest");
+    expect(message).toContain("google_rest_call");
+    expect(message).not.toContain("--mode rest for this tool");
+  });
+
   it("passes upstream tool errors through with the domain named", () => {
     const message = formatBridgeError("gmail", new BridgeToolError("label not found"));
     expect(message).toMatch(/label not found/);

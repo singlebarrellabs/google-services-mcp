@@ -334,8 +334,9 @@ Together they cover all 102 Google MCP tools on `/mcp/v1` (80 on
 A call can ask for confirmation; gated writes relay the prompt to the client
 as MCP form elicitation (a prompt the server sends to the client for the user's
 answer) when the client advertises that capability. A client that does not
-advertise form elicitation gets an error naming `--mode rest` instead of
-waiting for a prompt it cannot show. Partial adapters refuse an argument they
+advertise form elicitation gets an error naming `--mode rest` (or
+`google_rest_call` for a Google-only proxy) instead of waiting for a prompt it
+cannot show. Partial adapters refuse an argument they
 cannot honor instead of dropping it. There is no silent REST fallback: a tool
 that cannot run on the current variant is absent from `tools/list`.
 
@@ -384,7 +385,8 @@ Google MCP in `auto`. Expected differences and refusals are in
 [docs/TOOLS.md](docs/TOOLS.md) and the audit records under `docs/research/`. A
 Google MCP failure returns that error and is never retried on REST. A
 confirmation prompt is relayed through MCP form elicitation; a client without
-that capability gets an error naming `--mode rest`.
+that capability gets an error naming `--mode rest` (or `google_rest_call` for a
+Google-only proxy).
 
 ```bash
 npx -y google-services-mcp serve --mode auto

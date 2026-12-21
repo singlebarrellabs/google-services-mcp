@@ -123,9 +123,10 @@ whose source is not recorded, and it was not observed in the 2026-12-17 read
 audit (no prompts were recorded). The bridge relays any prompt to the connected
 client and returns its answer. A client that does not advertise form
 elicitation gets an error naming `--mode rest` instead of waiting for a prompt
-it cannot show. `auto` relays the same prompts; when a client cannot render one
-the tool fails closed with an error naming `--mode rest` and never falls back
-to REST silently.
+it cannot show; for a Google-only proxy, which has no named REST tool, the error
+names `google_rest_call` as the `--mode rest` path. `auto` relays the same
+prompts; when a client cannot render one the tool fails closed and never falls
+back to REST silently.
 
 `google_calendar_list_events` routes to Google MCP `list_events` in `auto` and
 is `partial`: upstream has no `singleEvents` switch, so a recurring series is
