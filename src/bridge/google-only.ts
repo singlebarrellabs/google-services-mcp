@@ -5,6 +5,12 @@
 
 import { z } from "zod";
 import type { BridgedToolAdapter } from "./adapter.js";
+import {
+  isRecognizedTasksId,
+  mcpIdToRest,
+  restIdToMcpIfEncoded,
+  UNRECOGNIZED_TASK_ID_WARNING,
+} from "./adapters/tasks-ids.js";
 import type { BridgeDomain } from "./endpoints.js";
 import { GOOGLE_ONLY_TOOLS } from "./google-only-tools.js";
 
@@ -77,11 +83,75 @@ function schemaToZod(spec: GoogleJsonSchema): z.ZodTypeAny {
   return schema;
 }
 
+/**
+ * Correct known defects in the upstream JSON schema before converting it to
+ * Zod. Google's live `update_formulas` schema declares `formulas` items as
+ * objects even though the tool description and the Sheets API take strings.
+ */
+function normalizeInputSchema(spec: GoogleOnlyToolSpec): GoogleJsonSchema {
+  if (spec.localName !== "google_sheets_update_formulas") return spec.inputSchema;
+  const properties = { ...spec.inputSchema.properties };
+  const formulas = properties.formulas;
+  if (formulas !== undefined) {
+    properties.formulas = {
+      ...formulas,
+      items: { type: "array", items: { type: "string", nullable: true } },
+    };
+  }
+  return { ...spec.inputSchema, properties };
+}
+
 /** The MCP input shape for one Google-only tool, including the local account arg. */
 export function googleOnlyInputSchema(spec: GoogleOnlyToolSpec): Record<string, z.ZodTypeAny> {
-  const shape = objectShape(spec.inputSchema);
+  const shape = objectShape(normalizeInputSchema(spec));
   shape.account = z.string().optional().describe("Account nickname to use.");
   return shape;
+}
+
+/** Task-proxy fields that carry a task or list id across the REST/MCP boundary. */
+const TASKS_PROXY_ID_ARGS = new Set(["taskId", "precedingTaskId", "destinationTaskListId"]);
+
+function mapTasksProxyArg(name: string, value: unknown): unknown {
+  if (!TASKS_PROXY_ID_ARGS.has(name) || typeof value !== "string") return value;
+  if (name === "destinationTaskListId" && (value === "@default" || value === "~default")) {
+    return "~default";
+  }
+  return restIdToMcpIfEncoded(value);
+}
+
+function normalizeTasksProxyRecord(record: Record<string, unknown>): {
+  out: Record<string, unknown>;
+  unrecognized: boolean;
+} {
+  const out: Record<string, unknown> = { ...record };
+  let unrecognized = false;
+  const convert = (field: string, sentinel?: string): void => {
+    const value = out[field];
+    if (typeof value !== "string") return;
+    if (sentinel !== undefined && value === sentinel) return;
+    if (!isRecognizedTasksId(value)) unrecognized = true;
+    out[field] = mcpIdToRest(value);
+  };
+  convert("id");
+  convert("taskListId", "~default");
+  convert("parent");
+  convert("parentTaskId");
+  return { out, unrecognized };
+}
+
+function normalizeTasksProxyResult(raw: unknown): unknown {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const record = raw as Record<string, unknown>;
+  const nested = record.task;
+  if (nested !== null && typeof nested === "object" && !Array.isArray(nested)) {
+    const inner = normalizeTasksProxyRecord(nested as Record<string, unknown>);
+    const out: Record<string, unknown> = { ...record, task: inner.out };
+    if (inner.unrecognized) out.warning = UNRECOGNIZED_TASK_ID_WARNING;
+    return out;
+  }
+  const { out, unrecognized } = normalizeTasksProxyRecord(record);
+  if (unrecognized) out.warning = UNRECOGNIZED_TASK_ID_WARNING;
+  return out;
 }
 
 /** One passthrough adapter per Google-only tool. */
@@ -96,9 +166,13 @@ export function googleOnlyAdapters(): BridgedToolAdapter[] {
     mapArgs: (args) => {
       const upstream: Record<string, unknown> = {};
       for (const [name, value] of Object.entries(args)) {
-        if (name !== "account") upstream[name] = value;
+        if (name === "account") continue;
+        upstream[name] = spec.domain === "tasks" ? mapTasksProxyArg(name, value) : value;
       }
       return upstream;
     },
+    ...(spec.domain === "tasks"
+      ? { mapResult: (raw: unknown) => normalizeTasksProxyResult(raw) }
+      : {}),
   }));
 }

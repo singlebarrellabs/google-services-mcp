@@ -51,6 +51,21 @@ export function restIdToMcp(encoded: string, label: string): string {
 }
 
 /**
+ * Convert a local REST-encoded Tasks id to the raw id Google's MCP tools take,
+ * leaving a value that is not a recognized REST encoding unchanged. Use this
+ * where the same field also accepts an upstream raw id, such as a Google-only
+ * proxy whose caller may pass an id from either surface.
+ */
+export function restIdToMcpIfEncoded(encoded: string): string {
+  if (!BASE64URL.test(encoded)) return encoded;
+  const raw = Buffer.from(encoded, "base64url").toString("utf8");
+  if (!isRecognizedTasksId(raw) || Buffer.from(raw, "utf8").toString("base64url") !== encoded) {
+    return encoded;
+  }
+  return raw;
+}
+
+/**
  * Convert a raw id from Google's MCP tools to the REST id local tools use.
  * Returns an unrecognized id unchanged; callers flag it with
  * `UNRECOGNIZED_TASK_ID_WARNING`.

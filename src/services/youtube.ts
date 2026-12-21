@@ -347,11 +347,18 @@ export async function insertComment(
   { videoId, text }: InsertCommentArgs,
 ): Promise<{ id: string }> {
   const yt = google.youtube({ version: "v3", auth: client });
-  const res = await yt.comments.insert({
+  const res = await yt.commentThreads.insert({
     part: ["snippet"],
-    requestBody: { snippet: { videoId, textOriginal: text } },
+    requestBody: {
+      snippet: {
+        videoId,
+        topLevelComment: { snippet: { textOriginal: text } },
+      },
+    },
   });
-  return { id: res.data.id ?? "" };
+  const id = res.data.snippet?.topLevelComment?.id;
+  if (!id) throw new Error(`YouTube returned no comment id for video ${videoId}`);
+  return { id };
 }
 
 export interface SetCommentModerationArgs {

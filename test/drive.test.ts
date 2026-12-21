@@ -518,7 +518,8 @@ describe("listDrivePermissions", () => {
 describe("deleteDrivePermission", () => {
   it("deletes a permission by id", async () => {
     mockPermissions.delete.mockResolvedValue({ data: {} });
-    await deleteDrivePermission(client, { fileId: "f1", permissionId: "p1" });
+    const result = await deleteDrivePermission(client, { fileId: "f1", permissionId: "p1" });
+    expect(result).toEqual({ deleted: true });
     expect(mockPermissions.delete).toHaveBeenCalledWith({
       fileId: "f1",
       permissionId: "p1",

@@ -1770,11 +1770,16 @@ duplicates.
 
 These 48 tools forward directly to Google MCP tools that have no local
 REST-backed counterpart. The adapter passes arguments through unchanged except
-for the local `account` argument and returns Google's result unchanged. Titles,
-descriptions and argument schemas come from Google's live `tools/list` and are
-embedded in `src/bridge/google-only-tools.ts`. Each item below is local name →
-Google MCP tool (access, availability): `both` is on `v1` and `v1self`; `v1`
-is absent on `v1self`.
+for the local `account` argument and otherwise returns Google's result
+unchanged. The four Tasks proxies also translate recognized local base64url
+task and list ids into the raw ids Google MCP uses and translate result ids
+back. The `google_sheets_update_formulas` input schema accepts the formula
+strings the tool description and Sheets API require even though Google's live
+schema declares object items. Titles, descriptions and argument schemas come
+from Google's live `tools/list` and are embedded in
+`src/bridge/google-only-tools.ts`. Each item below is local name → Google MCP
+tool (access, availability): `both` is on `v1` and `v1self`; `v1` is absent on
+`v1self`.
 
 - `google_gmail_apply_sensitive_message_label` → `apply_sensitive_message_label` (write, `v1`)
 - `google_gmail_apply_sensitive_thread_label` → `apply_sensitive_thread_label` (write, `v1`)

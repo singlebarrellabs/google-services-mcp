@@ -86,7 +86,11 @@ export interface Config {
   redirectUri?: string;
   /** Account used when tools are called without an explicit `account`. */
   defaultAccount?: string;
-  /** Override the scope list requested at authorization time. */
+  /**
+   * Override the scope list requested at authorization time. A stored list
+   * that exactly matches a legacy default set is upgraded to DEFAULT_SCOPES
+   * on load; any other list, including a subset of the defaults, is kept.
+   */
   scopes?: string[];
 }
 
@@ -174,9 +178,66 @@ export async function loadConfig(): Promise<Config> {
     redirectPort,
     redirectUri: envUri || file.redirectUri || undefined,
     defaultAccount: file.defaultAccount,
-    scopes: file.scopes || DEFAULT_SCOPES,
+    scopes: resolveScopes(requireScopes((file as { scopes?: unknown }).scopes)),
   };
   return config;
+}
+
+/** Validate a stored scope list like the redirect port; malformed JSON fails closed. */
+function requireScopes(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every((scope) => typeof scope === "string")) {
+    throw new Error("config.json scopes must be an array of strings.");
+  }
+  return value;
+}
+
+/**
+ * Default scope sets that older releases wrote into config.json. A stored
+ * list that exactly matches one of these is a stale default, not a custom
+ * override; with no version marker it cannot be distinguished otherwise.
+ */
+const COMMON_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.modify",
+  "https://www.googleapis.com/auth/calendar",
+  "https://www.googleapis.com/auth/drive",
+  "https://www.googleapis.com/auth/contacts",
+  "https://www.googleapis.com/auth/tasks",
+  "https://www.googleapis.com/auth/spreadsheets",
+  "https://www.googleapis.com/auth/documents",
+  "https://www.googleapis.com/auth/presentations",
+  "https://www.googleapis.com/auth/youtube",
+  "https://www.googleapis.com/auth/forms",
+  "https://www.googleapis.com/auth/userinfo.email",
+];
+
+const LEGACY_DEFAULT_SCOPES: readonly (readonly string[])[] = [
+  COMMON_SCOPES,
+  [...COMMON_SCOPES, "https://www.googleapis.com/auth/gmail.settings.basic"],
+  [
+    ...COMMON_SCOPES,
+    "https://www.googleapis.com/auth/gmail.settings.basic",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
+  ],
+];
+
+function matchesScopeSet(stored: readonly string[], expected: readonly string[]): boolean {
+  if (stored.length !== expected.length) return false;
+  const set = new Set(stored);
+  return expected.every((scope) => set.has(scope));
+}
+
+/**
+ * A stored scope list that exactly matches an older default set is upgraded
+ * to the current defaults so an upgrade asks for scopes added since. Any
+ * other list is kept as a deliberate override, including a custom subset of
+ * the defaults.
+ */
+function resolveScopes(stored: string[] | undefined): string[] {
+  if (stored === undefined || stored.length === 0) return DEFAULT_SCOPES;
+  return LEGACY_DEFAULT_SCOPES.some((legacy) => matchesScopeSet(stored, legacy))
+    ? DEFAULT_SCOPES
+    : stored;
 }
 
 export async function saveConfig(config: Config): Promise<void> {

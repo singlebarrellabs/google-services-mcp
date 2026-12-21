@@ -524,7 +524,10 @@ before the Gmail settings scope was added must be re-added before
 `google_gmail_filters_create` or `google_gmail_filters_delete` will work.
 Accounts authorized before Chat, People directory/profile and Universal Search
 support must be re-added before the Chat tools, the directory/profile tools or
-`google_workspace_search_corpus` will work.
+`google_workspace_search_corpus` will work. A stored `scopes` list in
+`config.json` that exactly matches an older default set is upgraded to the
+current default list on load, so `add <name>` asks for the new scopes; any
+other list, including a custom subset of the defaults, is kept as an override.
 
 ## CLI reference
 
