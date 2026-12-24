@@ -100,6 +100,12 @@ them alone. Default MCP variant is `v1`.
 - **Unhandled rejections in tests**: attach the `expect(promise).rejects...`
   assertion BEFORE the triggering `await fetch(...)` call, then `await` the
   assertion.
+- **Confirmation bypasses are opt-in**: a path that skips a Google MCP
+  confirmation prompt or refusal in `auto` must default off, require an
+  explicit environment opt-in, and leave strict `google-mcp` unchanged.
+- **Gmail untrash live checks**: `google_gmail_untrash` removes `TRASH` but
+  does not re-add `INBOX`; after a live trash test, restore any prior `INBOX`
+  label with `google_gmail_modify` and confirm the labels match.
 
 ## Secret scrubber (IMPORTANT)
 
@@ -186,6 +192,10 @@ All publishing happens from GitHub Actions via npm **trusted publishing**
     `latest`.
   - manual dispatch → bump to next `-beta.X` prerelease (no git change),
     publish `beta` (staging build from `main`)
+
+After a release, move the personal account's npm publish emails out of the
+inbox (`in:inbox from:npmjs.com`) with `google_gmail_trash` (recoverable, not
+permanent delete) and keep the npm inbox at 0.
 
 ### Force pushes never publish
 
