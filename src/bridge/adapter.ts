@@ -1,85 +1,15 @@
 // Adapters link local tool names to Google's MCP tools. A REST-overlap adapter
 // shapes the arguments a local tool accepts and optionally reshapes the
 // result; a Google-only adapter is a raw proxy. In `google-mcp` mode only
-// adapter-backed tools and local account tools register; in `auto` mode
-// every adapter routes to Google MCP and tools without one stay on REST.
-// In `auto`, three allowlisted Gmail message writes replay Google MCP's Spam
-// refusal through their REST handler and return only `{id, labelIds}`.
+// adapter-backed tools and local account tools register; in `auto` mode every
+// adapter routes to Google MCP, except adapters marked `restInAuto` (the
+// recoverable Gmail writes) when the operator opts in, which use their local
+// REST handler. Tools without an adapter stay on REST.
 
-import { err, ok, text } from "../util/result.js";
+import { ok, text } from "../util/result.js";
 import type { BridgeClientPool } from "./client.js";
 import { type BridgeDomain, getEndpointUrl, type McpVariant } from "./endpoints.js";
-import { isGmailSpamRefusal, redactText, toToolError } from "./errors.js";
-
-/**
- * Gmail write tools allowed to replay a Google MCP Spam-message refusal on
- * their local REST handler in `auto` mode. Only message-targeted writes whose
- * result is `{id, labelIds}` are listed; reads, Google-only tools, and send-like
- * writes stay on the Google MCP refusal.
- */
-export const GMAIL_SPAM_REST_FALLBACK_TOOLS: ReadonlySet<string> = new Set([
-  "google_gmail_trash",
-  "google_gmail_untrash",
-  "google_gmail_modify",
-]);
-
-const GENERIC_SPAM_FALLBACK_ERROR = "The Gmail Spam write fallback returned an unexpected result.";
-
-/** Whether a Gmail adapter and deps may replay the Google MCP Spam refusal on REST. */
-export function isSpamRestFallbackEligible(
-  adapter: Pick<BridgedToolAdapter, "localName" | "domain" | "readOnly" | "googleOnly">,
-  deps: Pick<BridgeToolDeps, "spamRestFallbackEnabled" | "restFallback">,
-): boolean {
-  return (
-    deps.spamRestFallbackEnabled === true &&
-    deps.restFallback !== undefined &&
-    adapter.domain === "gmail" &&
-    adapter.readOnly === false &&
-    adapter.googleOnly !== true &&
-    GMAIL_SPAM_REST_FALLBACK_TOOLS.has(adapter.localName)
-  );
-}
-
-function spamFallbackResult(result: { content?: unknown; isError?: unknown } | undefined): {
-  content: { type: "text"; text: string }[];
-} {
-  const content = result?.content;
-  if (result?.isError === true) {
-    const raw =
-      Array.isArray(content) && typeof content[0]?.text === "string" ? content[0].text : "";
-    return err(redactText(raw));
-  }
-  if (!Array.isArray(content) || content.length !== 1) return err(GENERIC_SPAM_FALLBACK_ERROR);
-  const block = content[0];
-  if (
-    block === null ||
-    typeof block !== "object" ||
-    block.type !== "text" ||
-    typeof block.text !== "string"
-  ) {
-    return err(GENERIC_SPAM_FALLBACK_ERROR);
-  }
-  const value = block.text;
-  if (/^Error:\s*/.test(value)) return err(redactText(value.replace(/^Error:\s*/, "")));
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    return err(GENERIC_SPAM_FALLBACK_ERROR);
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return err(GENERIC_SPAM_FALLBACK_ERROR);
-  }
-  const record = parsed as Record<string, unknown>;
-  if (typeof record.id !== "string" || record.id.length === 0) {
-    return err(GENERIC_SPAM_FALLBACK_ERROR);
-  }
-  const out: { id: string; labelIds?: string[] } = { id: record.id };
-  if (Array.isArray(record.labelIds) && record.labelIds.every((v) => typeof v === "string")) {
-    out.labelIds = record.labelIds as string[];
-  }
-  return ok(out);
-}
+import { toToolError } from "./errors.js";
 
 /** Upstream read tools a result adapter may call around a write. */
 export type BridgeFollowUpReadTool = "get_file_permissions" | "read_presentation";
@@ -116,6 +46,14 @@ export interface BridgedToolAdapter {
   v1Only?: boolean;
   /** True for a raw proxy of a Google MCP tool with no local REST tool. */
   googleOnly?: boolean;
+  /**
+   * Run the local REST handler in `auto` mode instead of routing to Google
+   * MCP. Used for the three recoverable Gmail message writes when the
+   * operator opts in: the Gmail MCP endpoint refuses Spam messages and its
+   * `trash_message` prompted a per-call approval observed on 2026-12-21
+   * (docs/research/gmail-spam-refusal-2026-12-21.md).
+   */
+  restInAuto?: boolean;
   /**
    * How closely a REST-overlap adapter matches the REST result; the parity
    * levels and value-level audit are defined in docs/TOOLS.md under "Bridge
@@ -160,17 +98,6 @@ export interface BridgeToolDeps {
   variant: McpVariant;
   /** Resolve the account named in `args.account`, or the default account. */
   resolveAccountName: (requested?: string) => Promise<string>;
-  /**
-   * Auto mode only: the tool's local REST handler. Run when Google MCP refuses
-   * an allowlisted Gmail write because the message is in Spam, which the
-   * endpoint cannot act on but the Gmail REST API can.
-   */
-  restFallback?: (args: Record<string, unknown>) => Promise<{
-    content?: unknown;
-    isError?: unknown;
-  }>;
-  /** Parsed GOOGLE_MCP_SPAM_REST_FALLBACK setting; must be exactly true to fall back. */
-  spamRestFallbackEnabled?: boolean;
 }
 
 function parseContent(content: unknown): unknown {
@@ -224,15 +151,7 @@ export async function executeBridgedTool(
     };
     const prepared =
       adapter.beforeWrite === undefined ? undefined : await adapter.beforeWrite(args, context);
-    let result: Awaited<ReturnType<BridgeClientPool["callTool"]>>;
-    try {
-      result = await deps.pool.callTool(accountName, endpointUrl, upstreamName, mappedArgs);
-    } catch (error) {
-      if (isSpamRestFallbackEligible(adapter, deps) && isGmailSpamRefusal(error)) {
-        return spamFallbackResult(await deps.restFallback?.(args));
-      }
-      throw error;
-    }
+    const result = await deps.pool.callTool(accountName, endpointUrl, upstreamName, mappedArgs);
     const raw = parseContent(result.content);
     if (adapter.mapResult !== undefined) {
       return ok(await adapter.mapResult(raw, args, context, prepared));

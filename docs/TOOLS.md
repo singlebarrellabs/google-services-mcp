@@ -84,10 +84,13 @@ Each tool has one status:
 
 - **bridged-read** — a local REST-backed read whose backend is Google's MCP
   tool. The adapter shapes arguments and results to the local contract.
-- **bridged-write** — a local REST-backed write served by Google's MCP tool. A
-  `v1`-only write is absent from `v1self`. Confirmation-gated writes relay
-  Google's MCP form elicitation (a prompt the server sends to the client for
-  the user's answer).
+- **bridged-write** — a local REST-backed write whose backend is Google's MCP
+  tool. A `v1`-only write is absent from `v1self`. Confirmation-gated writes
+  relay Google's MCP form elicitation (a prompt the server sends to the client
+  for the user's answer). With `GOOGLE_MCP_GMAIL_REST_WRITES=on`, the three
+  recoverable Gmail writes (`google_gmail_trash`, `google_gmail_untrash`,
+  `google_gmail_modify`) run their local REST handler in `auto` instead; the
+  switch defaults off and keeps them on Google MCP.
 - **google-only** — a raw proxy of a Google MCP tool with no local REST
   counterpart. Registered in `auto` and `google-mcp`; absent in `rest`.
 - **rest-only** — no Google MCP equivalent, or only one that cannot honor the
@@ -107,9 +110,10 @@ record read back over REST after the write).
 Counts against the 2026-12-18 Google surface: 74 bridged (24 read, 50 write),
 48 google-only, 57 rest-only (55 named tools plus the 2 dynamic REST tools)
 and 5 local = 184 tools. In `auto`, every bridged and google-only tool routes
-to Google MCP; `rest-only` tools use REST and `local` tools run in-process.
-Google's `/mcp/v1` has 102 tools and `/mcp/v1self` has 80; every one is
-covered by an adapter or raw proxy.
+to Google MCP; with `GOOGLE_MCP_GMAIL_REST_WRITES=on`, the three Gmail writes
+marked `restInAuto` use their local REST handler instead, `rest-only` tools
+use REST and `local` tools run in-process. Google's `/mcp/v1` has 102 tools
+and `/mcp/v1self` has 80; every one is covered by an adapter or raw proxy.
 
 Default `--mcp-variant` is `v1`. On explicit `v1self`, 15 google-only proxies
 whose upstream exists only on `v1` are absent, and 7 bridged local tools whose
@@ -169,9 +173,9 @@ not expanded into occurrences the way the REST handler does.
 | `google_gmail_labels_create` | bridged-write |
 | `google_gmail_labels_update` | bridged-write |
 | `google_gmail_filters_create` | bridged-write |
-| `google_gmail_trash` | bridged-write |
-| `google_gmail_untrash` | bridged-write |
-| `google_gmail_modify` | bridged-write |
+| `google_gmail_trash` | bridged-write (REST opt-in) |
+| `google_gmail_untrash` | bridged-write (REST opt-in) |
+| `google_gmail_modify` | bridged-write (REST opt-in) |
 | `google_gmail_delete` | rest-only |
 | `google_calendar_create_event` | bridged-write |
 | `google_calendar_create_meet` | rest-only |
@@ -492,9 +496,12 @@ audit, and are `exact`. No upstream tool deletes a whole task list, so
 `google_tasks_delete_list` stays on REST.
 
 The Gmail writes refuse local attachments, Drive file ids, `from`, `replyTo`,
-and a `threadId` on a draft update (upstream has no field for them). They also
-refuse `TRASH` through `google_gmail_modify` (use the trash or untrash tool) and
-`SPAM` (no bridged tool sets it; use `--mode rest`). `google_gmail_reply` does
+and a `threadId` on a draft update (upstream has no field for them). The
+bridged `google_gmail_modify` also refuses `TRASH` (use the trash or untrash
+tool) and `SPAM` (no bridged tool sets it; use `--mode rest`); with
+`GOOGLE_MCP_GMAIL_REST_WRITES=on` in `auto`, that tool runs its REST handler
+and the upstream label guard does not apply, so the REST API handles the
+labels directly. `google_gmail_reply` does
 not forward its required `threadId`: the upstream `reply` tool addresses the
 message by `messageId` and has no thread argument. An empty `threadId` is
 refused; a non-empty one that names a different thread is not checked, because
@@ -502,28 +509,36 @@ the reply has no thread field to carry it.
 
 Google's Gmail MCP endpoint refused calls on messages in Spam during the
 2026-12-21 check with the tool error "I can't use spam messages."
-(`docs/research/gmail-spam-refusal-2026-12-21.md`). In `auto` mode, three
-allowlisted Gmail writes (`google_gmail_trash`, `google_gmail_untrash`, and
-`google_gmail_modify`) run their local REST handler when the primary Google MCP
-call fails with that exact refusal and return only `{id, labelIds}` with no
-message content. Read adapters such as `google_gmail_get`, Google-only tools,
-and every other Gmail write keep the refusal. `google_gmail_modify` still
-refuses the `SPAM` label before any call, so unmarking Spam requires
-`--mode rest`. Setting `GOOGLE_MCP_SPAM_REST_FALLBACK=off` disables the
-fallback. Every other Google MCP failure still returns its error and is never
-retried on REST, and strict `google-mcp` mode keeps the refusal.
+(`docs/research/gmail-spam-refusal-2026-12-21.md`). With
+`GOOGLE_MCP_GMAIL_REST_WRITES=on`, `google_gmail_trash`,
+`google_gmail_untrash`, and `google_gmail_modify` run their local REST handler
+in `auto` instead of calling Google MCP, so they avoid the Spam refusal and
+the per-call `trash_message` approval observed on 2026-12-21 (no saved
+approval option appeared in that form; see the research note). Their local
+REST handlers return only `{id, labelIds}` in `auto` and `rest`, with no
+message content. The switch defaults off, keeping all three on Google MCP;
+an unknown value fails startup. The former `GOOGLE_MCP_SPAM_REST_FALLBACK`
+name is honored when the new name is unset or empty. Read adapters such as
+`google_gmail_get`, Google-only tools, and every other Gmail write stay on
+Google MCP (or REST when they have no adapter) and keep the Spam refusal.
+Strict `google-mcp` mode routes all three to Google MCP, where Spam messages
+keep the refusal and `google_gmail_modify` refuses `TRASH`/`SPAM` labels
+before any call. Every other Google MCP failure returns its error and is never
+retried on REST.
 
 `auto` mode already runs REST-only tools locally, so `google_gmail_list`,
 `google_gmail_get_attachment`, and `google_rest_call` can return Spam snippets
-or bodies regardless of this fallback.
+or bodies regardless of this routing.
 
 The Gmail writes were audited against REST on 2026-12-15. The label create and
 update tools matched effect and result values after upstream visibility
 spellings were mapped back to the REST casing, so both are `exact`; an
 unrecognized upstream visibility spelling is omitted from the result. Draft
 create and update matched for supported arguments but keep their attachment
-and header refusals. Send, reply, and draft send omit REST's `labelIds`; trash
-and untrash omit `threadId` and `labelIds`; modify omits `threadId`. Filter
+and header refusals. Send, reply, and draft send omit REST's `labelIds`;
+bridged trash and untrash omit `labelIds`. When routed locally (in `rest`, or
+in `auto` with the opt-in), the local REST handlers for trash, untrash, and
+modify return only `{id, labelIds}`. Filter
 creation stays `partial` because the upstream tool stores
 `criteria.excludeChats: true` where REST omits it, and it has no
 `criteria.negatedQuery`, `criteria.excludeChats` or `action.forward` field, so

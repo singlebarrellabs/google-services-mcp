@@ -59,12 +59,13 @@ When an adapter serves the tool (`--mode auto` or `--mode google-mcp`),
 `executeBridgedTool` resolves the account token and calls the Google MCP
 endpoint instead; `backendFor` decides between REST, Google MCP, and absent.
 Default mode is `auto`: it exposes the union of REST-backed tools and
-Google-only MCP proxies and routes every tool with an adapter to Google MCP,
-except that a Gmail Spam-message refusal on an allowlisted Gmail write
-(`google_gmail_trash`, `google_gmail_untrash`, `google_gmail_modify`) falls
-back to the tool's REST handler and returns only `{id, labelIds}`. Reads,
-Google-only tools, and other writes keep the refusal; `GOOGLE_MCP_SPAM_REST_FALLBACK=off`
-disables the fallback.
+Google-only MCP proxies and routes every tool with an adapter to Google MCP.
+With `GOOGLE_MCP_GMAIL_REST_WRITES=on`, the three recoverable Gmail writes
+(`google_gmail_trash`, `google_gmail_untrash`, `google_gmail_modify`) marked
+`restInAuto` run their local REST handler instead and return only
+`{id, labelIds}`. The switch is off by default; an unknown value fails
+startup. Reads, Google-only tools, and other writes stay on Google MCP (the
+Gmail endpoint refuses Spam messages) or REST when they lack an adapter.
 `google-mcp` exposes only adapter-backed tools plus local `google_account_*`;
 `rest` is the 134 named REST tools plus the 2 discovery-backed generic tools
 (`google_rest_methods`, `google_rest_call`, 136 total). The generic tools also
