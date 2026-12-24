@@ -38,11 +38,20 @@ describe("backendFor", () => {
     expect(backendFor("google_chat_list_messages", "rest", "v1")).toBe("absent");
   });
 
-  it("routes every REST-overlap adapter to Google MCP in auto mode on v1", () => {
+  it("routes every REST-overlap adapter to Google MCP in auto mode by default", () => {
     for (const name of names) {
       const adapter = getBridgedAdapter(name);
       const expected: ToolBackend = adapter === undefined ? "rest" : "google-mcp";
       expect(backendFor(name, "auto", "v1"), name).toBe(expected);
+    }
+    const optIn = { gmailRestWrites: true };
+    expect(backendFor("google_gmail_trash", "auto", "v1", optIn)).toBe("rest");
+    expect(backendFor("google_gmail_untrash", "auto", "v1", optIn)).toBe("rest");
+    expect(backendFor("google_gmail_modify", "auto", "v1", optIn)).toBe("rest");
+    expect(backendFor("google_gmail_trash", "auto", "v1self", optIn)).toBe("rest");
+    for (const name of ["google_gmail_trash", "google_gmail_untrash", "google_gmail_modify"]) {
+      expect(backendFor(name, "auto", "v1"), name).toBe("google-mcp");
+      expect(backendFor(name, "auto", "v1", { gmailRestWrites: false }), name).toBe("google-mcp");
     }
     expect(backendFor("google_gmail_get", "auto", "v1")).toBe("google-mcp");
     expect(backendFor("google_docs_batch_update", "auto", "v1")).toBe("google-mcp");

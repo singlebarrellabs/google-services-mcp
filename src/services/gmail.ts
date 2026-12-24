@@ -798,7 +798,8 @@ export async function modifyGmailMessage(client: Auth.OAuth2Client, opts: Modify
       removeLabelIds: opts.removeLabels ?? [],
     },
   });
-  return res.data as { id: string; labelIds: string[] };
+  const data = res.data as { id?: string | null; labelIds?: string[] | null };
+  return { id: data.id ?? opts.id, labelIds: data.labelIds ?? [] };
 }
 
 /** Reply to an existing message inside its thread, using proper In-Reply-To/References. */
@@ -1629,14 +1630,16 @@ export async function deleteGmailFilter(
 export async function trashGmailMessage(client: Auth.OAuth2Client, opts: GetGmailOptions) {
   const gmail = google.gmail({ version: "v1", auth: client });
   const res = await gmail.users.messages.trash({ userId: "me", id: opts.id });
-  return res.data as { id: string; labelIds: string[] };
+  const data = res.data as { id?: string | null; labelIds?: string[] | null };
+  return { id: data.id ?? opts.id, labelIds: data.labelIds ?? [] };
 }
 
 /** Restore a message from trash. */
 export async function untrashGmailMessage(client: Auth.OAuth2Client, opts: GetGmailOptions) {
   const gmail = google.gmail({ version: "v1", auth: client });
   const res = await gmail.users.messages.untrash({ userId: "me", id: opts.id });
-  return res.data as { id: string; labelIds: string[] };
+  const data = res.data as { id?: string | null; labelIds?: string[] | null };
+  return { id: data.id ?? opts.id, labelIds: data.labelIds ?? [] };
 }
 
 /** Permanently delete a message. */

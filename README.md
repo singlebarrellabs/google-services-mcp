@@ -1,6 +1,6 @@
 # google-services-mcp
 
-_Vendor policy reviewed 2026-12-18; next review January 2027 before
+_Vendor policy reviewed 2026-12-21; next review January 2027 before
 2027-02-01. See
 [Google Workspace API changes](#google-workspace-api-changes-20262027)._
 
@@ -101,9 +101,12 @@ What that means for this server:
   organizational users and not shared externally, can raise quotas without
   Scaled Tier. The default `--mode auto` registers all 184 tools in the union
   (122 Google MCP-backed, 57 REST-only and 5 local) and routes every Google
-  MCP-backed tool to Google MCP. `--mode google-mcp` is the strict Google MCP
-  path: 122 tools covering all 102 Google MCP tools plus the 5 local account
-  tools on the default `v1` variant (127 total; 105 on `v1self`).
+  MCP-backed tool to Google MCP. With the explicit
+  `GOOGLE_MCP_GMAIL_REST_WRITES=on` opt-in, the three recoverable Gmail writes
+  (`google_gmail_trash`, `google_gmail_untrash`, `google_gmail_modify`) run
+  their local REST handlers instead. `--mode google-mcp` is the strict Google
+  MCP path: 122 tools covering all 102 Google MCP tools plus the 5 local
+  account tools on the default `v1` variant (127 total; 105 on `v1self`).
 - **Gmail send is covered on Google's side.** The live `gmailmcp` endpoint
   exposes `send_message`, `reply`, `forward`, `update_draft`, labels and
   filters. Gmail attachments are the exception: Google exposes no attachment
@@ -128,8 +131,9 @@ What that means for this server:
 Sources: [usage tiers and quotas][tiers], [API and MCP pricing][pricing],
 [MCP server tools reference][tools-ref], [configure the MCP servers][configure-mcp],
 [Universal Search MCP][universal-search] and the
-[Workspace AI Tools Addendum][addendum]. This section was last reviewed on
-2026-12-18; the next review is due in January 2027 before 2027-02-01.
+[Workspace AI Tools Addendum][addendum] (updated 2026-12-21). This section
+was last reviewed on 2026-12-21; the next review is due in January 2027 before
+2027-02-01.
 
 [tiers]: https://developers.google.com/workspace/guides/quota-usage-tiers
 [pricing]: https://developers.google.com/workspace/guides/quota-pricing
@@ -372,7 +376,15 @@ Google MCP counterpart uses Google MCP:
 
 - 74 bridged adapters (24 reads and 50 writes) keep the existing local tool
   names and route to Google MCP, including adapters whose parity is `partial`
-  or that ask for confirmation.
+  or that ask for confirmation. Set `GOOGLE_MCP_GMAIL_REST_WRITES=on` (or the
+  former `GOOGLE_MCP_SPAM_REST_FALLBACK` when the new name is unset or empty)
+  to route three recoverable Gmail writes (`google_gmail_trash`,
+  `google_gmail_untrash`, `google_gmail_modify`) to their local REST handlers
+  in `auto` instead. This opt-in avoids the Gmail MCP Spam refusal and the
+  per-call `trash_message` approval observed on 2026-12-21
+  (`docs/research/gmail-spam-refusal-2026-12-21.md`). It is off by default;
+  an unknown value fails startup. Their local REST handlers return only
+  `{id, labelIds}` in both `auto` and `rest`.
 - 48 Google-only proxies route to Google MCP and expose the remaining Google
   MCP tools.
 - 57 rest-only tools stay on REST because Google has no compatible tool,
@@ -382,17 +394,15 @@ Google MCP counterpart uses Google MCP:
 Parity labels (`exact`, `additive`, `partial`) and the audits behind them still
 document how faithfully an adapter matches REST; they no longer keep a tool off
 Google MCP in `auto`. Expected differences and refusals are in
-[docs/TOOLS.md](docs/TOOLS.md) and the audit records under `docs/research/`. A
-Google MCP failure returns that error and is never retried on REST, with one
-scoped exception: in `auto`, when Google's Gmail MCP answers a primary call on
-an allowlisted Gmail write (`google_gmail_trash`, `google_gmail_untrash`,
-`google_gmail_modify`) with "I can't use spam messages." (observed 2026-12-21),
-the bridge runs that tool's local REST handler and returns only `{id,
-labelIds}`. Read adapters, Google-only tools, and other writes keep the
-refusal. `GOOGLE_MCP_SPAM_REST_FALLBACK=off` disables the fallback; an unknown
-value fails startup. A confirmation prompt is relayed through MCP form
-elicitation; a client without that capability gets an error naming `--mode
-rest` (or `google_rest_call` for a Google-only proxy).
+[docs/TOOLS.md](docs/TOOLS.md) and the audit records under `docs/research/`.
+Google's Gmail MCP endpoint refuses Spam messages with "I can't use spam
+messages." (observed 2026-12-21); when enabled, the three REST-routed writes
+avoid that refusal, while read adapters, Google-only tools, and other writes
+keep it.
+Other Google MCP failures return their error and are not retried on REST. A
+confirmation prompt is relayed through MCP form elicitation; a client without
+that capability gets an error naming `--mode rest` (or `google_rest_call` for a
+Google-only proxy).
 
 ```bash
 npx -y google-services-mcp serve --mode auto
@@ -508,7 +518,7 @@ GOOGLE_MCP_UPLOAD_ROOT=~/Downloads     # readable root for dynamic REST upload.p
 GOOGLE_MCP_MAX_UPLOAD_BYTES=134217728  # dynamic REST upload cap in bytes (default 128 MiB)
 GOOGLE_MCP_REQUEST_TIMEOUT_MS=300000   # dynamic REST request timeout in ms (default 5 min)
 GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES=6291456  # inline binary response cap (default 6 MiB)
-GOOGLE_MCP_SPAM_REST_FALLBACK=on  # Spam write fallback in auto (default on; off disables)
+GOOGLE_MCP_GMAIL_REST_WRITES=on  # opt in to Gmail trash/untrash/modify on REST in auto (default off)
 # A client secret supplied through the environment is never written to
 # config.json; an invalid port fails at startup instead of binding a NaN port.
 # Full redirect URI override. Takes precedence over REDIRECT_PORT and must

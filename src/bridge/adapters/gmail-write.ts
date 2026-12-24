@@ -398,6 +398,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "trash_message",
     readOnly: false,
+    restInAuto: true,
     parity: "partial",
     mapArgs: (args) => ({ messageId: args.id }),
     mapResult: (raw, args) => messageSummary(raw, args),
@@ -407,6 +408,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "untrash_message",
     readOnly: false,
+    restInAuto: true,
     parity: "partial",
     mapArgs: (args) => ({ messageId: args.id }),
     mapResult: (raw, args) => messageSummary(raw, args),
@@ -416,6 +418,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     domain: "gmail",
     googleTool: "update_message_labels",
     readOnly: false,
+    restInAuto: true,
     parity: "partial",
     mapArgs: (args) => {
       rejectGatedLabels(args, "addLabels");
