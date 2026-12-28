@@ -44,7 +44,6 @@
 // the upstream tool has no `negatedQuery`, `excludeChats` or `forward` field,
 // which now fail closed.
 
-import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import {
   GMAIL_MAX_ATTACHMENT_BYTES,
@@ -54,6 +53,7 @@ import {
   sanitizeMimeType,
   splitAddressList,
 } from "../../services/gmail.js";
+import { readLocalFileBounded } from "../../util/read-local-file.js";
 import type { BridgedToolAdapter } from "../adapter.js";
 import { restLabelVisibility } from "./gmail-normalize.js";
 import { compact, recordFrom } from "./wire-shape.js";
@@ -118,26 +118,15 @@ async function mapAttachments(attachments: unknown[]): Promise<Record<string, un
           "no cid field. Reference cid:attN in htmlBody, or use --mode rest for a custom cid.",
       );
     }
-    const tooLarge = (size: number) =>
-      new Error(
-        `Attachment ${path} is ${size} bytes, over the ${GMAIL_MAX_ATTACHMENT_BYTES}-byte ` +
-          "single-attachment limit.",
-      );
-    let info: Awaited<ReturnType<typeof stat>>;
-    try {
-      info = await stat(path);
-    } catch {
-      throw new Error(`Attachment not found or unreadable: ${path}`);
-    }
-    if (!info.isFile()) throw new Error(`Attachment must be a regular file: ${path}`);
-    if (info.size > GMAIL_MAX_ATTACHMENT_BYTES) throw tooLarge(info.size);
-    let bytes: Buffer;
-    try {
-      bytes = await readFile(path);
-    } catch {
-      throw new Error(`Attachment not found or unreadable: ${path}`);
-    }
-    if (bytes.length > GMAIL_MAX_ATTACHMENT_BYTES) throw tooLarge(bytes.length);
+    const bytes = await readLocalFileBounded(path, GMAIL_MAX_ATTACHMENT_BYTES, {
+      notFound: (target) => new Error(`Attachment not found or unreadable: ${target}`),
+      notRegular: (target) => new Error(`Attachment must be a regular file: ${target}`),
+      tooLarge: (target, size) =>
+        new Error(
+          `Attachment ${target} is ${size} bytes, over the ${GMAIL_MAX_ATTACHMENT_BYTES}-byte ` +
+            "single-attachment limit.",
+        ),
+    });
     const requestedName =
       typeof att.filename === "string" && att.filename.length > 0 ? att.filename : basename(path);
     const filename = sanitizeFilename(requestedName);

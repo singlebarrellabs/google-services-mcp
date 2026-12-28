@@ -28,7 +28,7 @@
 // google_drive_update is refused on v1self, because the upstream tool it needs
 // is not served there.
 
-import { readFile, stat } from "node:fs/promises";
+import { readLocalFileBounded } from "../../util/read-local-file.js";
 import { configuredMaxUploadBytes } from "../../util/upload-limit.js";
 import type { BridgeCallContext, BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom, stripOuid } from "./wire-shape.js";
@@ -61,23 +61,11 @@ async function readUploadPath(path: unknown): Promise<Buffer> {
         "values.",
     );
   }
-  let info: Awaited<ReturnType<typeof stat>>;
-  try {
-    info = await stat(path);
-  } catch {
-    throw new Error(`Upload file not found or unreadable: ${path}`);
-  }
-  if (!info.isFile()) throw new Error(`Upload path must be a regular file: ${path}`);
-  const limit = configuredMaxUploadBytes();
-  if (info.size > limit) throw uploadTooLarge(path, info.size, limit);
-  let bytes: Buffer;
-  try {
-    bytes = await readFile(path);
-  } catch {
-    throw new Error(`Upload file not found or unreadable: ${path}`);
-  }
-  if (bytes.length > limit) throw uploadTooLarge(path, bytes.length, limit);
-  return bytes;
+  return readLocalFileBounded(path, configuredMaxUploadBytes(), {
+    notFound: (target) => new Error(`Upload file not found or unreadable: ${target}`),
+    notRegular: (target) => new Error(`Upload path must be a regular file: ${target}`),
+    tooLarge: uploadTooLarge,
+  });
 }
 
 async function uploadWithPath(args: Args): Promise<Args> {
