@@ -63,7 +63,7 @@
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^24.19.5",
     "@types/pdfkit": "^0.17.7",
-    "markdownlint-cli2": "^0.24.2",
+    "markdownlint-cli2": "^0.25.0",
     "nock": "^15.0.7",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
