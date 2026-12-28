@@ -28,7 +28,8 @@
 // google_drive_update is refused on v1self, because the upstream tool it needs
 // is not served there.
 
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
+import { configuredMaxUploadBytes } from "../../util/upload-limit.js";
 import type { BridgeCallContext, BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom, stripOuid } from "./wire-shape.js";
 
@@ -46,6 +47,13 @@ function isGoogleNative(mimeType: unknown): boolean {
   );
 }
 
+function uploadTooLarge(path: string, size: number, limit: number): Error {
+  return new Error(
+    `Upload file ${path} is ${size} bytes, over the ${limit}-byte bridge upload limit. ` +
+      "Use --mode rest to stream a larger file or raise GOOGLE_MCP_MAX_UPLOAD_BYTES.",
+  );
+}
+
 async function readUploadPath(path: unknown): Promise<Buffer> {
   if (typeof path !== "string" || path.length === 0) {
     throw new Error(
@@ -53,11 +61,23 @@ async function readUploadPath(path: unknown): Promise<Buffer> {
         "values.",
     );
   }
+  let info: Awaited<ReturnType<typeof stat>>;
   try {
-    return await readFile(path);
+    info = await stat(path);
   } catch {
     throw new Error(`Upload file not found or unreadable: ${path}`);
   }
+  if (!info.isFile()) throw new Error(`Upload path must be a regular file: ${path}`);
+  const limit = configuredMaxUploadBytes();
+  if (info.size > limit) throw uploadTooLarge(path, info.size, limit);
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(path);
+  } catch {
+    throw new Error(`Upload file not found or unreadable: ${path}`);
+  }
+  if (bytes.length > limit) throw uploadTooLarge(path, bytes.length, limit);
+  return bytes;
 }
 
 async function uploadWithPath(args: Args): Promise<Args> {

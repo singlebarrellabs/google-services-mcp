@@ -313,7 +313,7 @@ function encodeSubject(subject: string): string {
   return words.join(`${CRLF} `);
 }
 
-function sanitizeFilename(name: string): string {
+export function sanitizeFilename(name: string): string {
   return name.replace(/["\r\n]/g, "").trim() || "attachment";
 }
 
@@ -340,7 +340,7 @@ function cidFromFilename(filename: string): string {
 }
 
 /** Reject CR/LF and other control characters that would break headers. */
-function sanitizeMimeType(mimeType: string): string {
+export function sanitizeMimeType(mimeType: string): string {
   return MIME_TYPE_RE.test(mimeType) ? mimeType : "";
 }
 

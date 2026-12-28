@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import { redactText } from "../bridge/errors.js";
 import { openUploadFile, reserveSavePath } from "../util/save-path.js";
+import { configuredMaxUploadBytes } from "../util/upload-limit.js";
 import type { RestMethod, RestParameter, RestServiceCatalog } from "./types.js";
 
 export type RestScalar = string | number | boolean;
@@ -58,7 +59,6 @@ const STANDARD_QUERY_PARAMS: ReadonlyMap<string, string> = new Map([
 
 const MAX_ERROR_DETAIL = 600;
 const DEFAULT_REQUEST_TIMEOUT_MS = 300_000;
-const DEFAULT_MAX_UPLOAD_BYTES = 128 * 1024 * 1024;
 const DEFAULT_MAX_INLINE_RESPONSE_BYTES = 6 * 1024 * 1024;
 const MIME_TYPE_PATTERN = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/;
 
@@ -71,10 +71,6 @@ function positiveEnvInt(name: string, fallback: number): number {
 
 function configuredTimeoutMs(): number {
   return positiveEnvInt("GOOGLE_MCP_REQUEST_TIMEOUT_MS", DEFAULT_REQUEST_TIMEOUT_MS);
-}
-
-function configuredMaxUploadBytes(): number {
-  return positiveEnvInt("GOOGLE_MCP_MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES);
 }
 
 function configuredMaxInlineResponseBytes(): number {

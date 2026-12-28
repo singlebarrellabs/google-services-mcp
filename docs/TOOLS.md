@@ -376,13 +376,16 @@ Meet link, but its result carries no conference data, so the local tool's
 `hangoutLink` cannot be returned.
 
 The Drive writes upload inline text, a local file `path` (read as bytes and
-sent as base64 content with type conversion disabled), or blank native files,
-rename, replace a blob's content, copy, trash and create folders. They refuse
-a combined rename and content replacement, a type-only change, non-empty
-content or a local `path` on a Google-native type named by the `mimeType`
-argument (empty content is treated as omitted), an empty non-Google-native
-upload (content and path omitted or content empty), and an empty content
-replacement, each naming `--mode rest`. A content replacement uses a `v1`-only
+sent as base64 content, with type conversion disabled on create), or blank
+native files, rename, replace a blob's content, copy, trash and create
+folders. A local `path` over `GOOGLE_MCP_MAX_UPLOAD_BYTES` (default 128 MiB)
+is refused before reading, naming `--mode rest` to stream a larger file. They
+refuse a combined rename and content replacement, a type-only change,
+non-empty content or a local `path` on a Google-native type named by the
+`mimeType` argument (empty content is treated as omitted), an empty
+non-Google-native upload (content and path omitted or content empty), and an
+empty content replacement, each naming `--mode rest`. A content replacement
+uses a `v1`-only
 upstream tool and is refused on `v1self`. A content replacement on an existing
 Google-native file without a `mimeType` argument is not pre-checked; upstream
 rejects it where REST accepts the call. A content update's result carries only

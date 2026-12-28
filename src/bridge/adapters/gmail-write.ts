@@ -36,19 +36,22 @@
 // `google_gmail_labels_update` matched REST effect and result values once
 // upstream visibility spellings were mapped back to the REST casing, so both
 // are `exact` (checked on `v1` and `v1self`). Draft creation and
-// update matched for supported arguments but keep their attachment and header
-// refusals. Send, reply and draft send omit REST's `labelIds`; trash and
-// untrash omit `threadId` and `labelIds`; modify omits `threadId`. Filter
+// update matched for supported arguments but keep their custom `cid`, Drive
+// file id and header refusals. Send, reply and draft send omit REST's
+// `labelIds`; trash and untrash omit `threadId` and `labelIds`; modify omits
+// `threadId`. Filter
 // creation persists `criteria.excludeChats: true` where REST omits it, and
 // the upstream tool has no `negatedQuery`, `excludeChats` or `forward` field,
 // which now fail closed.
 
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import {
   GMAIL_MAX_ATTACHMENT_BYTES,
   guessMimeType,
   plainTextToHtml,
+  sanitizeFilename,
+  sanitizeMimeType,
   splitAddressList,
 } from "../../services/gmail.js";
 import type { BridgedToolAdapter } from "../adapter.js";
@@ -115,24 +118,32 @@ async function mapAttachments(attachments: unknown[]): Promise<Record<string, un
           "no cid field. Reference cid:attN in htmlBody, or use --mode rest for a custom cid.",
       );
     }
+    const tooLarge = (size: number) =>
+      new Error(
+        `Attachment ${path} is ${size} bytes, over the ${GMAIL_MAX_ATTACHMENT_BYTES}-byte ` +
+          "single-attachment limit.",
+      );
+    let info: Awaited<ReturnType<typeof stat>>;
+    try {
+      info = await stat(path);
+    } catch {
+      throw new Error(`Attachment not found or unreadable: ${path}`);
+    }
+    if (!info.isFile()) throw new Error(`Attachment must be a regular file: ${path}`);
+    if (info.size > GMAIL_MAX_ATTACHMENT_BYTES) throw tooLarge(info.size);
     let bytes: Buffer;
     try {
       bytes = await readFile(path);
     } catch {
       throw new Error(`Attachment not found or unreadable: ${path}`);
     }
-    if (bytes.length > GMAIL_MAX_ATTACHMENT_BYTES) {
-      throw new Error(
-        `Attachment ${path} is ${bytes.length} bytes, over the ${GMAIL_MAX_ATTACHMENT_BYTES}-byte ` +
-          "single-attachment limit.",
-      );
-    }
-    const filename =
+    if (bytes.length > GMAIL_MAX_ATTACHMENT_BYTES) throw tooLarge(bytes.length);
+    const requestedName =
       typeof att.filename === "string" && att.filename.length > 0 ? att.filename : basename(path);
+    const filename = sanitizeFilename(requestedName);
+    const requestedMime = typeof att.mimeType === "string" ? att.mimeType : "";
     const mimeType =
-      typeof att.mimeType === "string" && att.mimeType.length > 0
-        ? att.mimeType
-        : guessMimeType(filename);
+      sanitizeMimeType(requestedMime || guessMimeType(filename)) || guessMimeType(filename);
     mapped.push({
       content: bytes.toString("base64"),
       filename,
