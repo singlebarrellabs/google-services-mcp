@@ -730,6 +730,29 @@ describe("executeRestCall", () => {
       }
     });
 
+    it("resolves a relative upload path against the upload root", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "rest-upload-relative-"));
+      const previousUploadRoot = process.env.GOOGLE_MCP_UPLOAD_ROOT;
+      process.env.GOOGLE_MCP_UPLOAD_ROOT = dir;
+      try {
+        const bytes = Buffer.from("relative-bytes");
+        await writeFile(join(dir, "thumb.png"), bytes);
+        const { client, requests } = stubClient(jsonResponse({ id: "thumb" }));
+        await executeRestCall(client, youtubeCatalog, uploadMethod, {
+          params: { part: "snippet" },
+          upload: { path: "thumb.png", mimeType: "image/png" },
+        });
+        const raw = requests[0]?.data;
+        expect(Buffer.isBuffer(raw)).toBe(true);
+        if (!Buffer.isBuffer(raw)) return;
+        expect(raw.toString("utf8")).toContain(bytes.toString("utf8"));
+      } finally {
+        if (previousUploadRoot === undefined) delete process.env.GOOGLE_MCP_UPLOAD_ROOT;
+        else process.env.GOOGLE_MCP_UPLOAD_ROOT = previousUploadRoot;
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
     it("rejects upload paths outside the upload root before reading or sending", async () => {
       const root = await mkdtemp(join(tmpdir(), "rest-upload-root-"));
       const outside = await mkdtemp(join(tmpdir(), "rest-upload-outside-"));

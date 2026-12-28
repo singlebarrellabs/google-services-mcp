@@ -1,7 +1,11 @@
+import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type BridgedToolAdapter, executeBridgedTool } from "../../src/bridge/adapter.js";
 import { GmailWriteAdapters } from "../../src/bridge/adapters/gmail-write.js";
 import { BridgeClientPool } from "../../src/bridge/client.js";
+import { GMAIL_MAX_ATTACHMENT_BYTES } from "../../src/services/gmail.js";
 import { type MockGoogleMcp, startMockGoogleMcp } from "../helpers/mock-google-mcp.js";
 
 function byLocalName(localName: string): BridgedToolAdapter {
@@ -118,15 +122,146 @@ describe("Gmail write adapters", () => {
     expect(() => draftsUpdate.mapArgs({ threadId: "" })).toThrow(/thread field/);
   });
 
-  it("refuses local attachments and header overrides the upstream schema lacks", () => {
+  it("maps local attachments to inline base64 content with metadata", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gmail-bridge-attach-"));
+    try {
+      const file = join(dir, "report.xlsx");
+      const bytes = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
+      await writeFile(file, bytes);
+      const draft = await draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: file, disposition: "inline" }],
+      });
+      expect(draft).toMatchObject({
+        attachments: [
+          {
+            content: bytes.toString("base64"),
+            filename: "report.xlsx",
+            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            inline: true,
+          },
+        ],
+      });
+      const sent = await send.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: file, filename: "renamed.dat", mimeType: "application/x-custom" }],
+      });
+      expect(sent).toMatchObject({
+        attachments: [
+          {
+            content: bytes.toString("base64"),
+            filename: "renamed.dat",
+            mimeType: "application/x-custom",
+          },
+        ],
+      });
+      expect((sent.attachments as Record<string, unknown>[])[0]).not.toHaveProperty("inline");
+      const updated = await draftsUpdate.mapArgs({
+        id: "d1",
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: file }],
+      });
+      expect(updated).toMatchObject({
+        attachments: [{ content: bytes.toString("base64"), filename: "report.xlsx" }],
+      });
+      const replied = await reply.mapArgs({
+        threadId: "t1",
+        messageId: "m1",
+        body: "b",
+        bodyType: "text",
+        attachments: [{ path: file }],
+      });
+      expect(replied).toMatchObject({
+        attachments: [{ content: bytes.toString("base64"), filename: "report.xlsx" }],
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("sanitizes attachment filename and MIME type like the REST resolver", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gmail-bridge-sanitize-"));
+    try {
+      const file = join(dir, "report.bin");
+      await writeFile(file, "x");
+      const mapped = await draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [
+          {
+            path: file,
+            filename: 'ev"il\r\nname.pdf',
+            mimeType: "text/plain\r\nX-Injected: yes",
+          },
+        ],
+      });
+      expect(mapped).toMatchObject({
+        attachments: [{ filename: "evilname.pdf", mimeType: "application/pdf" }],
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses an over-limit attachment before reading and a non-array attachments", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gmail-bridge-cap-"));
+    try {
+      const huge = join(dir, "huge.bin");
+      await writeFile(huge, "");
+      await truncate(huge, GMAIL_MAX_ATTACHMENT_BYTES + 1);
+      await expect(
+        draftsCreate.mapArgs({
+          to: "a@example.com",
+          subject: "s",
+          body: "b",
+          attachments: [{ path: huge }],
+        }),
+      ).rejects.toThrow(/single-attachment limit/);
+      expect(() =>
+        draftsCreate.mapArgs({
+          to: "a@example.com",
+          subject: "s",
+          body: "b",
+          attachments: "not-an-array",
+        }),
+      ).toThrow(/must be an array/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses attachment cid, unreadable paths, drive ids and header overrides", async () => {
+    await expect(
+      draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: "/tmp/file.pdf", cid: "logo@mcp" }],
+      }),
+    ).rejects.toThrow(/cid/);
+    await expect(
+      draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: "/tmp/does-not-exist-google-services-mcp.pdf" }],
+      }),
+    ).rejects.toThrow(/not found or unreadable/);
     expect(() =>
       draftsCreate.mapArgs({
         to: "a@example.com",
         subject: "s",
         body: "b",
-        attachments: [{ path: "/tmp/file.pdf" }],
+        driveFileIds: ["d"],
       }),
-    ).toThrow(/attachments/);
+    ).toThrow(/driveFileIds/);
     expect(() =>
       draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "b", from: "x@example.com" }),
     ).toThrow(/from/);
@@ -138,9 +273,6 @@ describe("Gmail write adapters", () => {
         replyTo: "r@example.com",
       }),
     ).toThrow(/replyTo/);
-    expect(() =>
-      draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "b", driveFileIds: ["d"] }),
-    ).toThrow(/driveFileIds/);
   });
 
   it("refuses a draft thread change upstream cannot apply", () => {
@@ -361,5 +493,53 @@ describe("Gmail write dispatch", () => {
       messageListVisibility: "show",
       labelListVisibility: "labelShow",
     });
+  });
+
+  it("sends mapped local attachments through executeBridgedTool", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gmail-bridge-dispatch-"));
+    try {
+      const file = join(dir, "report.bin");
+      const bytes = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
+      await writeFile(file, bytes);
+      mock = await startMockGoogleMcp({
+        tools: [
+          {
+            name: "create_draft",
+            handler: () => ({
+              content: [{ type: "text", text: JSON.stringify(DRAFT) }],
+            }),
+          },
+        ],
+      });
+      pool = new BridgeClientPool({ getAccessToken: async () => "token" });
+      process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });
+      await executeBridgedTool(
+        draftsCreate,
+        {
+          to: "a@example.com",
+          subject: "s",
+          body: "b",
+          bodyType: "text",
+          attachments: [{ path: file }],
+          account: "acct",
+        },
+        { pool, variant: "v1", resolveAccountName: async () => "acct" },
+      );
+      expect(mock.calls[0]?.name).toBe("create_draft");
+      expect(mock.calls[0]?.args).toMatchObject({
+        to: ["a@example.com"],
+        subject: "s",
+        body: "b",
+        attachments: [
+          {
+            content: bytes.toString("base64"),
+            filename: "report.bin",
+            mimeType: "application/octet-stream",
+          },
+        ],
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

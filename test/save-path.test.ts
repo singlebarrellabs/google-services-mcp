@@ -52,6 +52,21 @@ describe("uploadRoot and resolveUploadPath", () => {
     expect(await resolveUploadPath(file)).toBe(file);
   });
 
+  it("resolves a relative upload path against the upload root", async () => {
+    const uploads = join(base, "uploads");
+    mkdirSync(uploads, { recursive: true });
+    vi.stubEnv("GOOGLE_MCP_UPLOAD_ROOT", uploads);
+    const file = join(uploads, "relative.bin");
+    writeFileSync(file, "relative");
+    expect(await resolveUploadPath("relative.bin")).toBe(file);
+    const handle = await openUploadFile("relative.bin");
+    expect((await handle.stat()).size).toBe(8);
+    await handle.close();
+    await expect(resolveUploadPath("../outside.txt")).rejects.toThrow(
+      /upload\.path must stay inside/,
+    );
+  });
+
   it("refuses upload paths outside the upload root and symlink escapes", async () => {
     const uploads = join(base, "uploads");
     mkdirSync(uploads, { recursive: true });
@@ -125,6 +140,11 @@ describe("resolveSavePath", () => {
     expect(await resolveSavePath("~/Downloads/file.bin")).toBe(
       join(process.env.HOME ?? "", "Downloads", "file.bin"),
     );
+  });
+
+  it("resolves a relative save path against the save root", async () => {
+    expect(await resolveSavePath("nested/file.bin")).toBe(join(root, "nested", "file.bin"));
+    await expect(resolveSavePath("../outside.bin")).rejects.toThrow(/saveToPath must stay inside/);
   });
 
   it("refuses a path outside the root", async () => {

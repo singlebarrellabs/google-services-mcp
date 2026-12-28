@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
-import type { BridgedToolAdapter } from "../../src/bridge/adapter.js";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { type BridgedToolAdapter, executeBridgedTool } from "../../src/bridge/adapter.js";
 import { DriveWriteAdapters } from "../../src/bridge/adapters/drive-write.js";
+import { BridgeClientPool } from "../../src/bridge/client.js";
+import { type MockGoogleMcp, startMockGoogleMcp } from "../helpers/mock-google-mcp.js";
 
 function byLocalName(localName: string): BridgedToolAdapter {
   const found = DriveWriteAdapters.find((candidate) => candidate.localName === localName);
@@ -174,11 +179,110 @@ describe("Drive write adapters", () => {
     ).toThrow(/no uploaded content/);
   });
 
-  it("refuses a local path because upstream takes inline content", () => {
-    expect(() =>
-      upload.mapArgs({ name: "x", mimeType: "text/plain", path: "/tmp/file.txt" }),
-    ).toThrow(/inline content/);
-    expect(() => update.mapArgs({ fileId: "f1", path: "/tmp/file.txt" })).toThrow(/inline content/);
+  it("reads a local file path for upload and update as base64 content", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drive-bridge-upload-"));
+    try {
+      const file = join(dir, "sheet.bin");
+      const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff]);
+      await writeFile(file, bytes);
+      await expect(
+        upload.mapArgs({
+          name: "sheet.bin",
+          mimeType: "application/octet-stream",
+          path: file,
+          parentFolderId: "folder-1",
+        }),
+      ).resolves.toEqual({
+        title: "sheet.bin",
+        mimeType: "application/octet-stream",
+        base64Content: bytes.toString("base64"),
+        contentMimeType: "application/octet-stream",
+        disableConversionToGoogleType: true,
+        parentId: "folder-1",
+      });
+      await expect(
+        update.mapArgs({
+          fileId: "f1",
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          path: file,
+        }),
+      ).resolves.toEqual({
+        fileId: "f1",
+        base64Content: bytes.toString("base64"),
+        contentMimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      expect(toolName(update, { fileId: "f1", path: file })).toBe("upload_file_revision");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a local path on a Google-native type and in v1self replacements", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drive-bridge-upload-"));
+    try {
+      const file = join(dir, "sheet.bin");
+      await writeFile(file, "x");
+      await expect(
+        upload.mapArgs({
+          name: "Doc",
+          mimeType: "application/vnd.google-apps.document",
+          path: file,
+        }),
+      ).rejects.toThrow(/no uploaded content/);
+      await expect(
+        update.mapArgs({ fileId: "f1", path: file }, { variant: "v1self" }),
+      ).rejects.toThrow(/only on v1/);
+      await expect(upload.mapArgs({ name: "x", mimeType: "text/plain", path: 5 })).rejects.toThrow(
+        /local file path/,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a missing path and an over-limit path before reading it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drive-bridge-limit-"));
+    const previous = process.env.GOOGLE_MCP_MAX_UPLOAD_BYTES;
+    process.env.GOOGLE_MCP_MAX_UPLOAD_BYTES = "4";
+    try {
+      await expect(
+        upload.mapArgs({ name: "x", mimeType: "text/plain", path: join(dir, "missing.bin") }),
+      ).rejects.toThrow(/not found or unreadable/);
+      const large = join(dir, "large.bin");
+      await writeFile(large, "12345");
+      await expect(
+        upload.mapArgs({ name: "x", mimeType: "text/plain", path: large }),
+      ).rejects.toThrow(/over the 4-byte bridge upload limit/);
+    } finally {
+      if (previous === undefined) delete process.env.GOOGLE_MCP_MAX_UPLOAD_BYTES;
+      else process.env.GOOGLE_MCP_MAX_UPLOAD_BYTES = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses path updates that rename, set a native type, or name a directory", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drive-bridge-update-"));
+    try {
+      const file = join(dir, "file.bin");
+      await writeFile(file, "x");
+      const folder = join(dir, "folder");
+      await mkdir(folder);
+      await expect(update.mapArgs({ fileId: "f1", name: "Renamed", path: file })).rejects.toThrow(
+        /two calls/,
+      );
+      await expect(
+        update.mapArgs({
+          fileId: "f1",
+          mimeType: "application/vnd.google-apps.document",
+          path: file,
+        }),
+      ).rejects.toThrow(/no uploaded content/);
+      await expect(
+        upload.mapArgs({ name: "x", mimeType: "text/plain", path: folder }),
+      ).rejects.toThrow(/regular file/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("routes a content replacement to the revision tool", () => {
@@ -395,5 +499,60 @@ describe("Drive write adapters", () => {
     ).toMatchObject({
       webViewLink: "https://docs.google.com/document/d/f1/edit?usp=drivesdk",
     });
+  });
+});
+
+describe("Drive upload dispatch with a local path", () => {
+  let mock: MockGoogleMcp | undefined;
+  let pool: BridgeClientPool | undefined;
+
+  afterEach(async () => {
+    delete process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES;
+    await pool?.closeAll();
+    await mock?.close();
+    pool = undefined;
+    mock = undefined;
+  });
+
+  it("awaits the path read and sends base64Content upstream", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drive-bridge-dispatch-"));
+    try {
+      const file = join(dir, "sheet.xlsx");
+      const bytes = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
+      await writeFile(file, bytes);
+      mock = await startMockGoogleMcp({
+        tools: [
+          {
+            name: "create_file",
+            handler: () => ({
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({ id: "f1", title: "sheet.xlsx", mimeType: "text/plain" }),
+                },
+              ],
+            }),
+          },
+        ],
+      });
+      pool = new BridgeClientPool({ getAccessToken: async () => "token" });
+      process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ drive: mock.url });
+      const result = await executeBridgedTool(
+        upload,
+        { name: "sheet.xlsx", mimeType: "text/plain", path: file, account: "acct" },
+        { pool, variant: "v1", resolveAccountName: async () => "acct" },
+      );
+      expect(mock.calls[0]?.name).toBe("create_file");
+      expect(mock.calls[0]?.args).toMatchObject({
+        title: "sheet.xlsx",
+        mimeType: "text/plain",
+        base64Content: bytes.toString("base64"),
+        contentMimeType: "text/plain",
+        disableConversionToGoogleType: true,
+      });
+      expect(JSON.parse(result.content[0]?.text ?? "")).toMatchObject({ id: "f1" });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

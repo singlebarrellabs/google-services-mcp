@@ -93,7 +93,9 @@ them alone. Default MCP variant is `v1`.
 - **Local file I/O**: `path` reads a local file; `saveToPath` writes bytes to
   one and returns `{ savedTo }` instead of the inline payload. New byte-returning
   tools follow this pair. Dynamic REST `upload.path` is confined to
-  `GOOGLE_MCP_UPLOAD_ROOT` (default save root) with the same symlink checks.
+  `GOOGLE_MCP_UPLOAD_ROOT` (default save root) with the same symlink checks;
+  relative upload and save paths resolve against their root. Bridged Drive and
+  Gmail writes read a local `path` and send base64 content upstream.
 - **Vitest**: import `{ describe, expect, it, vi, beforeEach }` explicitly.
   Mock `googleapis` at module level with `vi.mock` factory and `vi.hoisted()`
   mocks.

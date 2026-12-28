@@ -64,7 +64,8 @@ async function resolveContained(
   envName: string,
   verb: string,
 ): Promise<string> {
-  const abs = resolve(expandHome(target));
+  const expanded = expandHome(target);
+  const abs = isAbsolute(expanded) ? resolve(expanded) : resolve(root, expanded);
   if (!within(root, abs)) throw outsideError(root, label, envName, verb);
 
   const realRoot = (await realpathOrNull(root)) ?? root;

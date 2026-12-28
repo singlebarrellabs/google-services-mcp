@@ -1,8 +1,8 @@
 // Drive write adapters. All but create_folder are partial: upstream names File
-// fields `title`, `fileSize`, `parentId` and `viewUrl`, takes inline content
-// instead of local paths, and moves a file by replacing its parent rather than
-// adding one. create_folder matched REST result, readback and link in the
-// 2026-12-17 audit and is exact.
+// fields `title`, `fileSize`, `parentId` and `viewUrl`, takes content inline or
+// base64-encoded (a local `path` is read and sent as `base64Content`), and
+// moves a file by replacing its parent rather than adding one. create_folder
+// matched REST result, readback and link in the 2026-12-17 audit and is exact.
 //
 // Measured 2026-12-13 with an authenticated `tools/list` and live calls on the
 // personal account:
@@ -28,18 +28,93 @@
 // google_drive_update is refused on v1self, because the upstream tool it needs
 // is not served there.
 
+import { readLocalFileBounded } from "../../util/read-local-file.js";
+import { configuredMaxUploadBytes } from "../../util/upload-limit.js";
 import type { BridgeCallContext, BridgedToolAdapter } from "../adapter.js";
 import { compact, recordFrom, stripOuid } from "./wire-shape.js";
 
 type Args = Record<string, unknown>;
 
-function rejectLocalPath(args: Args): void {
-  if (args.path !== undefined) {
+const GOOGLE_NATIVE_CONTENT_ERROR =
+  "A Google-native file takes no uploaded content; create it blank and write to it " +
+  "with google_docs_batch_update, google_sheets_batch_update or google_slides_batch_update, " +
+  "or use --mode rest.";
+
+function isGoogleNative(mimeType: unknown): boolean {
+  return (
+    typeof mimeType === "string" &&
+    mimeType.trim().toLowerCase().startsWith("application/vnd.google-apps.")
+  );
+}
+
+function uploadTooLarge(path: string, size: number, limit: number): Error {
+  return new Error(
+    `Upload file ${path} is ${size} bytes, over the ${limit}-byte bridge upload limit. ` +
+      "Use --mode rest to stream a larger file or raise GOOGLE_MCP_MAX_UPLOAD_BYTES.",
+  );
+}
+
+async function readUploadPath(path: unknown): Promise<Buffer> {
+  if (typeof path !== "string" || path.length === 0) {
     throw new Error(
-      "Google's Drive MCP takes inline content, not a local file path. " +
-        "Use --mode rest to upload a file from disk.",
+      "Google's Drive MCP takes path as a local file path string. Use --mode rest for other " +
+        "values.",
     );
   }
+  return readLocalFileBounded(path, configuredMaxUploadBytes(), {
+    notFound: (target) => new Error(`Upload file not found or unreadable: ${target}`),
+    notRegular: (target) => new Error(`Upload path must be a regular file: ${target}`),
+    tooLarge: uploadTooLarge,
+  });
+}
+
+async function uploadWithPath(args: Args): Promise<Args> {
+  if (isGoogleNative(args.mimeType)) {
+    throw new Error(GOOGLE_NATIVE_CONTENT_ERROR);
+  }
+  const bytes = await readUploadPath(args.path);
+  const mapped: Args = {
+    title: args.name,
+    mimeType: args.mimeType,
+    base64Content: bytes.toString("base64"),
+    contentMimeType: args.mimeType,
+    // Keep a blob a blob, matching the inline-text mapping.
+    disableConversionToGoogleType: true,
+  };
+  if (typeof args.parentFolderId === "string" && args.parentFolderId.length > 0) {
+    mapped.parentId = args.parentFolderId;
+  }
+  return mapped;
+}
+
+async function updateWithPath(args: Args, context?: { variant: "v1" | "v1self" }): Promise<Args> {
+  if (context?.variant === "v1self") {
+    throw new Error(
+      "A content replacement uses upload_file_revision, which Google serves only on v1. " +
+        "Rename on v1self, or use --mcp-variant v1.",
+    );
+  }
+  if (args.name !== undefined) {
+    throw new Error(
+      "Google splits a rename and a content replacement into two calls, so they cannot be " +
+        "combined here. Do them separately, or use --mode rest.",
+    );
+  }
+  if (isGoogleNative(args.mimeType)) {
+    throw new Error(
+      "A Google-native file takes no uploaded content, so its type cannot be set with a " +
+        "content replacement. Use --mode rest.",
+    );
+  }
+  const bytes = await readUploadPath(args.path);
+  return {
+    fileId: args.fileId,
+    base64Content: bytes.toString("base64"),
+    contentMimeType:
+      typeof args.mimeType === "string" && args.mimeType.length > 0
+        ? args.mimeType
+        : "application/octet-stream",
+  };
 }
 
 /** The local tools return a Drive file record; upstream renames several keys. */
@@ -127,24 +202,18 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     readOnly: false,
     parity: "partial",
     mapArgs: (args) => {
-      rejectLocalPath(args);
       if (args.parentFolderId !== undefined && typeof args.parentFolderId !== "string") {
         throw new Error(
           "Google's Drive MCP takes parentFolderId as a string. Use --mode rest for other " +
             "values.",
         );
       }
-      const isNativeMime =
-        typeof args.mimeType === "string" &&
-        args.mimeType.trim().toLowerCase().startsWith("application/vnd.google-apps.");
+      if (args.path !== undefined) return uploadWithPath(args);
+      const isNativeMime = isGoogleNative(args.mimeType);
       const hasContent = typeof args.content === "string" && args.content.length > 0;
       const hasAnyContent = args.content !== undefined && args.content !== "";
       if (isNativeMime && hasAnyContent) {
-        throw new Error(
-          "A Google-native file takes no uploaded content; create it blank and write to it " +
-            "with google_docs_batch_update, google_sheets_batch_update or " +
-            "google_slides_batch_update, or use --mode rest.",
-        );
+        throw new Error(GOOGLE_NATIVE_CONTENT_ERROR);
       }
       if (!isNativeMime) {
         if (args.content !== undefined && typeof args.content !== "string") {
@@ -186,7 +255,7 @@ export const DriveWriteAdapters: BridgedToolAdapter[] = [
     readOnly: false,
     parity: "partial",
     mapArgs: (args, context) => {
-      rejectLocalPath(args);
+      if (args.path !== undefined) return updateWithPath(args, context);
       if (args.content !== undefined && typeof args.content !== "string") {
         throw new Error(
           "Google's Drive MCP takes inline content as a string. Use --mode rest to send " +

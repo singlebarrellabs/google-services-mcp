@@ -279,7 +279,8 @@ tool wraps:
   `contentBase64` plus `mimeType`; `alt: "media"` with `saveToPath` writes a
   download inside the save root instead of returning it inline. `upload.path`
   must be a regular file inside `GOOGLE_MCP_UPLOAD_ROOT` (defaults to the save
-  root). Uploads are bounded by the method's discovery `maxSize` and
+  root); a relative path resolves against that root. Uploads are bounded by
+  the method's discovery `maxSize` and
   `GOOGLE_MCP_MAX_UPLOAD_BYTES` (default 128 MiB); binary responses over
   `GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES` (default 6 MiB) require `saveToPath`;
   requests time out after `GOOGLE_MCP_REQUEST_TIMEOUT_MS` (default 5 minutes).
@@ -515,7 +516,7 @@ GOOGLE_MCP_DIR=~/.google-services-mcp   # where config and tokens live (default 
 GOOGLE_MCP_REDIRECT_PORT=8787          # local loopback port for OAuth (default 8787)
 GOOGLE_MCP_DISCOVERY_TTL_MS=86400000   # discovery cache lifetime in ms (default 24h)
 GOOGLE_MCP_UPLOAD_ROOT=~/Downloads     # readable root for dynamic REST upload.path (default save root)
-GOOGLE_MCP_MAX_UPLOAD_BYTES=134217728  # dynamic REST upload cap in bytes (default 128 MiB)
+GOOGLE_MCP_MAX_UPLOAD_BYTES=134217728  # buffered upload cap in bytes (default 128 MiB)
 GOOGLE_MCP_REQUEST_TIMEOUT_MS=300000   # dynamic REST request timeout in ms (default 5 min)
 GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES=6291456  # inline binary response cap (default 6 MiB)
 GOOGLE_MCP_GMAIL_REST_WRITES=on  # opt in to Gmail trash/untrash/modify on REST in auto (default off)
