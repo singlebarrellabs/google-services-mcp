@@ -75,7 +75,7 @@ export interface BridgedToolAdapter {
   mapArgs: (
     args: Record<string, unknown>,
     context?: { variant: McpVariant },
-  ) => Record<string, unknown>;
+  ) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /**
    * Optional read-only preparation before the upstream write, for tools whose
    * result can only be confirmed against pre-write state. Its return value is
@@ -135,7 +135,7 @@ export async function executeBridgedTool(
       typeof adapter.googleTool === "function"
         ? adapter.googleTool(args, { variant: deps.variant })
         : adapter.googleTool;
-    const mappedArgs = adapter.mapArgs(args, { variant: deps.variant });
+    const mappedArgs = await adapter.mapArgs(args, { variant: deps.variant });
     const context: BridgeCallContext = {
       callTool: async (googleTool, toolArgs) => {
         if (!BRIDGE_FOLLOW_UP_READ_TOOLS.has(googleTool)) {

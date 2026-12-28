@@ -279,7 +279,8 @@ tool wraps:
   `contentBase64` plus `mimeType`; `alt: "media"` with `saveToPath` writes a
   download inside the save root instead of returning it inline. `upload.path`
   must be a regular file inside `GOOGLE_MCP_UPLOAD_ROOT` (defaults to the save
-  root). Uploads are bounded by the method's discovery `maxSize` and
+  root); a relative path resolves against that root. Uploads are bounded by
+  the method's discovery `maxSize` and
   `GOOGLE_MCP_MAX_UPLOAD_BYTES` (default 128 MiB); binary responses over
   `GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES` (default 6 MiB) require `saveToPath`;
   requests time out after `GOOGLE_MCP_REQUEST_TIMEOUT_MS` (default 5 minutes).

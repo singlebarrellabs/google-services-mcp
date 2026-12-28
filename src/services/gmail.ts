@@ -103,7 +103,8 @@ const CRLF = "\r\n";
 const GMAIL_MESSAGE_LIMIT_BYTES = 25 * 1024 * 1024;
 
 /** A per-attachment cap so a single huge file fails with a clear error. */
-const MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024;
+export const GMAIL_MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = GMAIL_MAX_ATTACHMENT_BYTES;
 
 const MIME_TYPE_RE = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/;
 
@@ -349,7 +350,7 @@ function sanitizeHeaderValue(value: string | undefined): string {
 }
 
 /** Best-effort MIME type guess by extension; binary fallback when unknown. */
-function guessMimeType(filename: string): string {
+export function guessMimeType(filename: string): string {
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
   const table: Record<string, string> = {
     txt: "text/plain",

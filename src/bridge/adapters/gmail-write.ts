@@ -1,6 +1,7 @@
 // Gmail write adapters. All are partial: the upstream tools take structured
-// fields and arrays of addresses, while the local tools accept local attachment
-// paths, a send-as `from`, and a `Reply-To` header the upstream schema does not
+// fields, arrays of addresses and inline base64 attachments (a local path is
+// read and sent as `content`), while the local tools accept a send-as `from`,
+// a `Reply-To` header and a custom inline `cid` the upstream schema does not
 // expose. Those arguments fail closed. Results are normalized to the local
 // summary shapes measured against the REST service.
 //
@@ -42,7 +43,14 @@
 // the upstream tool has no `negatedQuery`, `excludeChats` or `forward` field,
 // which now fail closed.
 
-import { plainTextToHtml, splitAddressList } from "../../services/gmail.js";
+import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
+import {
+  GMAIL_MAX_ATTACHMENT_BYTES,
+  guessMimeType,
+  plainTextToHtml,
+  splitAddressList,
+} from "../../services/gmail.js";
 import type { BridgedToolAdapter } from "../adapter.js";
 import { restLabelVisibility } from "./gmail-normalize.js";
 import { compact, recordFrom } from "./wire-shape.js";
@@ -92,14 +100,68 @@ function bodyFields(args: Record<string, unknown>): { body?: string; htmlBody?: 
   return { htmlBody: plainTextToHtml(body) };
 }
 
-function rejectAttachments(args: Record<string, unknown>): void {
-  const attachments = args.attachments;
-  if (Array.isArray(attachments) && attachments.length > 0) {
-    throw new Error(
-      "Google's Gmail MCP takes inline base64 attachments, not local paths, so this bridge cannot attach them. " +
-        "Remove attachments, or use --mode rest to attach local files.",
-    );
+/** Upstream takes inline base64 attachments; read each local path into one. */
+async function mapAttachments(attachments: unknown[]): Promise<Record<string, unknown>[]> {
+  const mapped: Record<string, unknown>[] = [];
+  for (const entry of attachments) {
+    const att = recordFrom(entry);
+    const path = att.path;
+    if (typeof path !== "string" || path.length === 0) {
+      throw new Error("Each attachment needs a local path string.");
+    }
+    if (att.cid !== undefined) {
+      throw new Error(
+        "Google's Gmail MCP addresses inline attachments as cid:attN by list position and has " +
+          "no cid field. Reference cid:attN in htmlBody, or use --mode rest for a custom cid.",
+      );
+    }
+    let bytes: Buffer;
+    try {
+      bytes = await readFile(path);
+    } catch {
+      throw new Error(`Attachment not found or unreadable: ${path}`);
+    }
+    if (bytes.length > GMAIL_MAX_ATTACHMENT_BYTES) {
+      throw new Error(
+        `Attachment ${path} is ${bytes.length} bytes, over the ${GMAIL_MAX_ATTACHMENT_BYTES}-byte ` +
+          "single-attachment limit.",
+      );
+    }
+    const filename =
+      typeof att.filename === "string" && att.filename.length > 0 ? att.filename : basename(path);
+    const mimeType =
+      typeof att.mimeType === "string" && att.mimeType.length > 0
+        ? att.mimeType
+        : guessMimeType(filename);
+    mapped.push({
+      content: bytes.toString("base64"),
+      filename,
+      mimeType,
+      ...(att.disposition === "inline" ? { inline: true } : {}),
+    });
   }
+  return mapped;
+}
+
+/**
+ * Add mapped attachments to the upstream arguments. Stays synchronous when
+ * there is no attachment array so existing argument mapping remains direct.
+ */
+function withAttachments(
+  mapped: Record<string, unknown>,
+  args: Record<string, unknown>,
+): Record<string, unknown> | Promise<Record<string, unknown>> {
+  rejectUnsupportedAttachments(args);
+  const attachments = args.attachments;
+  if (attachments === undefined) return mapped;
+  if (!Array.isArray(attachments)) {
+    throw new Error("attachments must be an array.");
+  }
+  if (attachments.length === 0) return mapped;
+  return mapAttachments(attachments).then((items) => ({ ...mapped, attachments: items }));
+}
+
+function rejectUnsupportedAttachments(args: Record<string, unknown>): void {
   const driveFileIds = args.driveFileIds;
   if (Array.isArray(driveFileIds) && driveFileIds.length > 0) {
     throw new Error(
@@ -202,7 +264,6 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     readOnly: false,
     parity: "partial",
     mapArgs: (args) => {
-      rejectAttachments(args);
       rejectHeaderOverrides(args);
       const mapped: Record<string, unknown> = {
         subject: args.subject,
@@ -214,7 +275,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       if (cc !== undefined) mapped.cc = cc;
       const bcc = addresses(args.bcc);
       if (bcc !== undefined) mapped.bcc = bcc;
-      return mapped;
+      return withAttachments(mapped, args);
     },
     mapResult: (raw) => draftSummary(raw),
   },
@@ -225,7 +286,6 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     readOnly: false,
     parity: "partial",
     mapArgs: (args) => {
-      rejectAttachments(args);
       rejectHeaderOverrides(args);
       // Upstream's update_draft has no thread field. Refuse rather than drop:
       // the caller asked for a thread association this backend cannot apply,
@@ -247,7 +307,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       if (cc !== undefined) mapped.cc = cc;
       const bcc = addresses(args.bcc);
       if (bcc !== undefined) mapped.bcc = bcc;
-      return mapped;
+      return withAttachments(mapped, args);
     },
     mapResult: (raw) => draftSummary(raw),
   },
@@ -259,7 +319,6 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     v1Only: true,
     parity: "partial",
     mapArgs: (args) => {
-      rejectAttachments(args);
       rejectHeaderOverrides(args);
       const mapped: Record<string, unknown> = {
         subject: args.subject,
@@ -273,7 +332,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       if (bcc !== undefined) mapped.bcc = bcc;
       const threadId = suppliedThreadId(args);
       if (threadId !== undefined) mapped.replyThreadId = threadId;
-      return mapped;
+      return withAttachments(mapped, args);
     },
     mapResult: (raw) => sentSummary(raw),
   },
@@ -285,7 +344,6 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
     v1Only: true,
     parity: "partial",
     mapArgs: (args) => {
-      rejectAttachments(args);
       rejectHeaderOverrides(args);
       const mapped: Record<string, unknown> = {
         messageId: args.messageId,
@@ -301,7 +359,7 @@ export const GmailWriteAdapters: BridgedToolAdapter[] = [
       // that names a different thread cannot be checked here, and the reply
       // still lands in the message's own thread.
       suppliedThreadId(args);
-      return mapped;
+      return withAttachments(mapped, args);
     },
     mapResult: (raw) => sentSummary(raw),
   },

@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { BridgedToolAdapter } from "../../src/bridge/adapter.js";
 import { DriveWriteAdapters } from "../../src/bridge/adapters/drive-write.js";
@@ -174,11 +177,65 @@ describe("Drive write adapters", () => {
     ).toThrow(/no uploaded content/);
   });
 
-  it("refuses a local path because upstream takes inline content", () => {
-    expect(() =>
-      upload.mapArgs({ name: "x", mimeType: "text/plain", path: "/tmp/file.txt" }),
-    ).toThrow(/inline content/);
-    expect(() => update.mapArgs({ fileId: "f1", path: "/tmp/file.txt" })).toThrow(/inline content/);
+  it("reads a local file path for upload and update as base64 content", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drive-bridge-upload-"));
+    try {
+      const file = join(dir, "sheet.bin");
+      const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff]);
+      await writeFile(file, bytes);
+      await expect(
+        upload.mapArgs({
+          name: "sheet.bin",
+          mimeType: "application/octet-stream",
+          path: file,
+          parentFolderId: "folder-1",
+        }),
+      ).resolves.toEqual({
+        title: "sheet.bin",
+        mimeType: "application/octet-stream",
+        base64Content: bytes.toString("base64"),
+        contentMimeType: "application/octet-stream",
+        disableConversionToGoogleType: true,
+        parentId: "folder-1",
+      });
+      await expect(
+        update.mapArgs({
+          fileId: "f1",
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          path: file,
+        }),
+      ).resolves.toEqual({
+        fileId: "f1",
+        base64Content: bytes.toString("base64"),
+        contentMimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      expect(toolName(update, { fileId: "f1", path: file })).toBe("upload_file_revision");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a local path on a Google-native type and in v1self replacements", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drive-bridge-upload-"));
+    try {
+      const file = join(dir, "sheet.bin");
+      await writeFile(file, "x");
+      await expect(
+        upload.mapArgs({
+          name: "Doc",
+          mimeType: "application/vnd.google-apps.document",
+          path: file,
+        }),
+      ).rejects.toThrow(/no uploaded content/);
+      await expect(
+        update.mapArgs({ fileId: "f1", path: file }, { variant: "v1self" }),
+      ).rejects.toThrow(/only on v1/);
+      await expect(upload.mapArgs({ name: "x", mimeType: "text/plain", path: 5 })).rejects.toThrow(
+        /local file path/,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("routes a content replacement to the revision tool", () => {

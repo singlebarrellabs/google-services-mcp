@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type BridgedToolAdapter, executeBridgedTool } from "../../src/bridge/adapter.js";
 import { GmailWriteAdapters } from "../../src/bridge/adapters/gmail-write.js";
@@ -118,15 +121,94 @@ describe("Gmail write adapters", () => {
     expect(() => draftsUpdate.mapArgs({ threadId: "" })).toThrow(/thread field/);
   });
 
-  it("refuses local attachments and header overrides the upstream schema lacks", () => {
+  it("maps local attachments to inline base64 content with metadata", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gmail-bridge-attach-"));
+    try {
+      const file = join(dir, "report.xlsx");
+      const bytes = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
+      await writeFile(file, bytes);
+      const draft = await draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: file, disposition: "inline" }],
+      });
+      expect(draft).toMatchObject({
+        attachments: [
+          {
+            content: bytes.toString("base64"),
+            filename: "report.xlsx",
+            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            inline: true,
+          },
+        ],
+      });
+      const sent = await send.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: file, filename: "renamed.dat", mimeType: "application/x-custom" }],
+      });
+      expect(sent).toMatchObject({
+        attachments: [
+          {
+            content: bytes.toString("base64"),
+            filename: "renamed.dat",
+            mimeType: "application/x-custom",
+          },
+        ],
+      });
+      expect((sent.attachments as Record<string, unknown>[])[0]).not.toHaveProperty("inline");
+      const updated = await draftsUpdate.mapArgs({
+        id: "d1",
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: file }],
+      });
+      expect(updated).toMatchObject({
+        attachments: [{ content: bytes.toString("base64"), filename: "report.xlsx" }],
+      });
+      const replied = await reply.mapArgs({
+        threadId: "t1",
+        messageId: "m1",
+        body: "b",
+        bodyType: "text",
+        attachments: [{ path: file }],
+      });
+      expect(replied).toMatchObject({
+        attachments: [{ content: bytes.toString("base64"), filename: "report.xlsx" }],
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses attachment cid, unreadable paths, drive ids and header overrides", async () => {
+    await expect(
+      draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: "/tmp/file.pdf", cid: "logo@mcp" }],
+      }),
+    ).rejects.toThrow(/cid/);
+    await expect(
+      draftsCreate.mapArgs({
+        to: "a@example.com",
+        subject: "s",
+        body: "b",
+        attachments: [{ path: "/tmp/does-not-exist-google-services-mcp.pdf" }],
+      }),
+    ).rejects.toThrow(/not found or unreadable/);
     expect(() =>
       draftsCreate.mapArgs({
         to: "a@example.com",
         subject: "s",
         body: "b",
-        attachments: [{ path: "/tmp/file.pdf" }],
+        driveFileIds: ["d"],
       }),
-    ).toThrow(/attachments/);
+    ).toThrow(/driveFileIds/);
     expect(() =>
       draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "b", from: "x@example.com" }),
     ).toThrow(/from/);
@@ -138,9 +220,6 @@ describe("Gmail write adapters", () => {
         replyTo: "r@example.com",
       }),
     ).toThrow(/replyTo/);
-    expect(() =>
-      draftsCreate.mapArgs({ to: "a@example.com", subject: "s", body: "b", driveFileIds: ["d"] }),
-    ).toThrow(/driveFileIds/);
   });
 
   it("refuses a draft thread change upstream cannot apply", () => {

@@ -53,10 +53,12 @@ with `node scripts/generate-rest-discovery-snapshot.mjs`.
 - `upload` (object, optional) — `path` or `contentBase64`, plus `mimeType`, for
   methods with `supportsMediaUpload`; sent as `multipart/related` with `body`
   as the JSON metadata part. `path` must be a regular file inside
-  `GOOGLE_MCP_UPLOAD_ROOT` (defaults to the save root); named attachment and
-  upload tools keep their existing unrestricted local-path behavior.
+  `GOOGLE_MCP_UPLOAD_ROOT` (defaults to the save root); a relative path
+  resolves against that root. Named attachment and upload tools keep their
+  existing unrestricted local-path behavior.
 - `saveToPath` (string, optional) — write the raw response bytes to a path
-  inside the save root instead of returning them inline.
+  inside the save root instead of returning them inline; a relative path
+  resolves against the save root.
 - `account` (string, optional) — account nickname to use.
 
 Uploads are bounded by the method's discovery `maxSize` and
@@ -373,12 +375,13 @@ organizer entry instead of the account attendee. The record is
 Meet link, but its result carries no conference data, so the local tool's
 `hangoutLink` cannot be returned.
 
-The Drive writes upload inline text or blank native files, rename, replace a
-blob's content, copy, trash and create folders. They refuse a local `path`
-(upstream takes inline content), a combined rename and content replacement, a
-type-only change, non-empty content on a Google-native type named by the
-`mimeType` argument (empty content is treated as omitted), an empty
-non-Google-native upload (content omitted or empty), and an empty content
+The Drive writes upload inline text, a local file `path` (read as bytes and
+sent as base64 content with type conversion disabled), or blank native files,
+rename, replace a blob's content, copy, trash and create folders. They refuse
+a combined rename and content replacement, a type-only change, non-empty
+content or a local `path` on a Google-native type named by the `mimeType`
+argument (empty content is treated as omitted), an empty non-Google-native
+upload (content and path omitted or content empty), and an empty content
 replacement, each naming `--mode rest`. A content replacement uses a `v1`-only
 upstream tool and is refused on `v1self`. A content replacement on an existing
 Google-native file without a `mimeType` argument is not pre-checked; upstream
@@ -495,8 +498,11 @@ writes are bridged, matched REST result and list readback in the 2026-12-18
 audit, and are `exact`. No upstream tool deletes a whole task list, so
 `google_tasks_delete_list` stays on REST.
 
-The Gmail writes refuse local attachments, Drive file ids, `from`, `replyTo`,
-and a `threadId` on a draft update (upstream has no field for them). The
+The Gmail writes read local attachment paths and send them as inline base64
+content with filename and MIME type; a custom `cid` is refused because upstream
+addresses inline attachments as `cid:attN` by list position. They also refuse
+Drive file ids, `from`, `replyTo`, and a `threadId` on a draft update (upstream
+has no field for them). The
 bridged `google_gmail_modify` also refuses `TRASH` (use the trash or untrash
 tool) and `SPAM` (no bridged tool sets it; use `--mode rest`); with
 `GOOGLE_MCP_GMAIL_REST_WRITES=on` in `auto`, that tool runs its REST handler
@@ -534,8 +540,9 @@ The Gmail writes were audited against REST on 2026-12-15. The label create and
 update tools matched effect and result values after upstream visibility
 spellings were mapped back to the REST casing, so both are `exact`; an
 unrecognized upstream visibility spelling is omitted from the result. Draft
-create and update matched for supported arguments but keep their attachment
-and header refusals. Send, reply, and draft send omit REST's `labelIds`;
+create and update matched for supported arguments but keep their custom `cid`,
+Drive file id, and header refusals. Send, reply, and draft send omit REST's
+`labelIds`;
 bridged trash and untrash omit `labelIds`. When routed locally (in `rest`, or
 in `auto` with the opt-in), the local REST handlers for trash, untrash, and
 modify return only `{id, labelIds}`. Filter
