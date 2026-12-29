@@ -364,22 +364,44 @@ export function registerTools(
     const driveIds = Array.isArray(args.driveFileIds) ? args.driveFileIds : [];
     for (const raw of driveIds) {
       const id = String(raw);
-      let label = `Drive file id ${id}`;
-      if (client !== undefined) {
+      if (client === undefined) {
+        throw new SendNotConfirmedError(
+          `Email was not sent: could not read Drive attachment ${id} for confirmation (no authenticated client for this account).`,
+        );
+      }
+      let file: Awaited<ReturnType<typeof getDriveAttachmentIdentity>>;
+      try {
+        file = await getDriveAttachmentIdentity(client, id);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new SendNotConfirmedError(
+          `Email was not sent: could not read Drive attachment ${id} for confirmation (${detail}).`,
+        );
+      }
+      let approvedDigest: string;
+      let shownDigest: string;
+      if (file.md5Checksum !== undefined) {
+        approvedDigest = `md5:${file.md5Checksum}`;
+        shownDigest = `md5 ${file.md5Checksum}`;
+      } else {
+        // Drive reports no checksum (for example a file it has not hashed),
+        // so download the bytes and hash them here; any failure refuses.
         try {
-          const file = await getDriveAttachmentIdentity(client, id);
-          const digest = file.md5Checksum
-            ? `md5 ${file.md5Checksum}`
-            : file.modifiedTime
-              ? `modified ${file.modifiedTime}`
-              : undefined;
-          if (file.md5Checksum !== undefined) approvals.drive[id] = file.md5Checksum;
-          label = `Drive file ${file.name ?? "(no name)"} (id ${id}${digest ? `, ${digest}` : ""})`;
-        } catch {
-          // The id still names the exact file that will be attached.
+          const dl = await downloadDriveFile(client, { fileId: id });
+          if ("savedTo" in dl) throw new Error("unexpected savedTo result");
+          const buffer = dl.binary ? Buffer.from(dl.data, "base64") : Buffer.from(dl.data, "utf8");
+          const hex = createHash("sha256").update(buffer).digest("hex");
+          approvedDigest = `sha256:${hex}`;
+          shownDigest = `sha256 ${hex}`;
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          throw new SendNotConfirmedError(
+            `Email was not sent: could not read Drive attachment ${id} for confirmation (${detail}).`,
+          );
         }
       }
-      out.push(label);
+      approvals.drive[id] = approvedDigest;
+      out.push(`Drive file ${file.name ?? "(no name)"} (id ${id}, ${shownDigest})`);
     }
     return out;
   };

@@ -133,12 +133,14 @@ async function mapAttachments(
             "single-attachment limit.",
         ),
     });
-    const expectedDigest = approved?.local[path];
-    if (
-      expectedDigest !== undefined &&
-      createHash("sha256").update(bytes).digest("hex") !== expectedDigest
-    ) {
-      throw new Error(`Attachment ${path} changed after it was approved; nothing was sent.`);
+    if (approved !== undefined) {
+      const expectedDigest = approved.local[path];
+      if (expectedDigest === undefined) {
+        throw new Error(`Attachment ${path} has no approved content digest; nothing was sent.`);
+      }
+      if (createHash("sha256").update(bytes).digest("hex") !== expectedDigest) {
+        throw new Error(`Attachment ${path} changed after it was approved; nothing was sent.`);
+      }
     }
     const requestedName =
       typeof att.filename === "string" && att.filename.length > 0 ? att.filename : basename(path);

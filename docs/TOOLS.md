@@ -145,8 +145,10 @@ and `google-mcp`). The prompt shows the account, the From and Reply-To
 overrides when set, the effective To, Cc, and Bcc recipients, the subject, the
 full body, and every attachment: local files by recipient filename, local path,
 size, and SHA-256 digest; Drive files by name, id, and MD5 checksum when Drive
-reports one (else modification time); draft and forwarded originals by
-filename and size. Recipient and header-override fields containing a control
+reports one, else a SHA-256 digest of bytes downloaded at preview time; draft
+and forwarded originals by filename and size. When Drive returns no checksum
+or its metadata or bytes cannot be read, the send is refused before the
+prompt. Recipient and header-override fields containing a control
 character such as a line break are refused before the prompt, because the send
 path emits those values as header lines. A local attachment is read through the
 same bounded reader as the send path and refused when unreadable or over the
@@ -164,14 +166,16 @@ closed when that read fails.
 After the user accepts, the preview is built again and compared with what they
 approved, including attachment digests; a draft, original message, or
 attachment that changed in the meantime refuses the send. The approved local
-and Drive digests also travel to the send path, which re-checks the bytes it is
-about to send against them before building the message (REST send and reply,
-and local attachments on the bridged path). Gmail sends a draft or forward by
-its id, and the API has no version-conditioned send, so an edit that lands in
-the moment between that final check and the send cannot be excluded. A decline,
-a cancel, or a client without form elicitation refuses the send, so nothing is
-sent. For a reply, the body shown is the new body, not the quoted original.
-Set `GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the prompt (default on; an
+and Drive digests also travel to the send path, which requires a digest for
+every local and Drive attachment and re-checks the bytes it is about to send
+against it before building the message (REST send and reply, and local
+attachments on the bridged path); a missing or mismatched digest refuses the
+send. Gmail sends a draft or forward by its id, and the API has no
+version-conditioned send, so an edit that lands in the moment between that
+final check and the send cannot be excluded. A decline, a cancel, or a client
+without form elicitation refuses the send, so nothing is sent. For a reply,
+the body shown is the new body, not the quoted original. Set
+`GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the prompt (default on; an
 unknown value fails startup).
 
 On the bridged path, Google's endpoint prompts for external sends and can skip

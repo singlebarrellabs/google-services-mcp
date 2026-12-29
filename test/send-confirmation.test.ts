@@ -5,6 +5,7 @@
 // render the form, or a message that changed after approval refuses the send.
 // GOOGLE_MCP_SEND_CONFIRMATION=off is the operator opt-out.
 
+import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,6 +62,8 @@ vi.mock("../src/auth/manager.js", () => ({
 import { createServer } from "../src/server.js";
 
 const SEND = { action: "accept", content: { decision: "send" } } as ElicitResult;
+const DRIVE_BYTES = Buffer.from("drive file bytes", "utf8");
+const DRIVE_MD5 = createHash("md5").update(DRIVE_BYTES).digest("hex");
 
 function gmailMessageData(overrides: {
   id?: string;
@@ -156,13 +159,17 @@ beforeEach(() => {
   mocks.attachmentGet.mockResolvedValue({
     data: { data: Buffer.from("attachment bytes", "utf8").toString("base64url") },
   });
-  mocks.driveGet.mockResolvedValue({
-    data: {
-      name: "report.pdf",
-      md5Checksum: "abc123def456",
-      modifiedTime: "2026-12-29T00:00:00Z",
-    },
-  });
+  mocks.driveGet.mockImplementation(async (params: { alt?: string }) =>
+    params?.alt === "media"
+      ? { data: DRIVE_BYTES }
+      : {
+          data: {
+            name: "report.pdf",
+            md5Checksum: DRIVE_MD5,
+            modifiedTime: "2026-12-29T00:00:00Z",
+          },
+        },
+  );
   mocks.draftGet.mockResolvedValue({
     data: {
       id: "d1",
@@ -357,7 +364,72 @@ describe("send confirmation (REST backend)", () => {
       expect(message).toContain("Reply-To: support@example.com");
       expect(message).toContain("Bcc: audit@example.com");
       expect(message).toContain("report.pdf");
-      expect(message).toContain("abc123def456");
+      expect(message).toContain(DRIVE_MD5);
+      expect(mocks.messageSend).toHaveBeenCalledTimes(1);
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("refuses before prompting when a Drive attachment's identity cannot be read", async () => {
+    mocks.driveGet.mockRejectedValue(new Error("drive unavailable"));
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Report",
+        body: "Attached.",
+        bodyType: "text",
+        driveFileIds: ["drive-file-id-1"],
+      });
+      expect(text).toContain("not sent");
+      expect(text).toContain("could not read Drive attachment");
+      expect(test.prompts).toHaveLength(0);
+      expect(mocks.messageSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("hashes Drive bytes when Drive reports no checksum, and sends on matching bytes", async () => {
+    mocks.driveGet.mockImplementation(async (params: { alt?: string }) =>
+      params?.alt === "media" ? { data: DRIVE_BYTES } : { data: { name: "report.pdf" } },
+    );
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Report",
+        body: "Attached.",
+        bodyType: "text",
+        driveFileIds: ["drive-file-id-1"],
+      });
+      expect(text).toContain("sent-1");
+      const sha256 = createHash("sha256").update(DRIVE_BYTES).digest("hex");
+      expect(test.prompts[0]?.message).toContain(`sha256 ${sha256}`);
+      expect(mocks.messageSend).toHaveBeenCalledTimes(1);
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("refuses a Drive attachment whose bytes do not match the approved checksum", async () => {
+    mocks.driveGet.mockImplementation(async (params: { alt?: string }) =>
+      params?.alt === "media"
+        ? { data: Buffer.from("different bytes", "utf8") }
+        : { data: { name: "report.pdf", md5Checksum: "deadbeefdeadbeef" } },
+    );
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Report",
+        body: "Attached.",
+        bodyType: "text",
+        driveFileIds: ["drive-file-id-1"],
+      });
+      expect(text).toContain("changed after it was approved");
+      expect(mocks.messageSend).not.toHaveBeenCalled();
     } finally {
       await test.close();
     }

@@ -535,9 +535,27 @@ async function resolveDriveAttachments(
       throw new Error(`Unexpected savedTo result while attaching Drive file ${fileId}`);
     }
     const buffer = dl.binary ? Buffer.from(dl.data, "base64") : Buffer.from(dl.data, "utf8");
-    const expected = approved?.drive[fileId];
-    if (expected !== undefined && md5Hex(buffer) !== expected) {
-      throw new Error(`Drive file "${meta.name}" changed after it was approved; nothing was sent.`);
+    if (approved !== undefined) {
+      const expected = approved.drive[fileId];
+      if (expected === undefined) {
+        throw new Error(
+          `Drive file "${meta.name}" has no approved content digest; nothing was sent.`,
+        );
+      }
+      const separator = expected.indexOf(":");
+      const algorithm = expected.slice(0, separator);
+      const hex = expected.slice(separator + 1);
+      if (algorithm !== "md5" && algorithm !== "sha256") {
+        throw new Error(
+          `Drive file "${meta.name}" has an unrecognized approved digest; nothing was sent.`,
+        );
+      }
+      const actual = algorithm === "md5" ? md5Hex(buffer) : sha256Hex(buffer);
+      if (actual !== hex) {
+        throw new Error(
+          `Drive file "${meta.name}" changed after it was approved; nothing was sent.`,
+        );
+      }
     }
     out.push({
       buffer,
@@ -556,9 +574,18 @@ async function resolveAttachments(
   const local = await Promise.all(
     (opts.attachments ?? []).map(async (att) => {
       const buffer = await readAttachment(att.path);
-      const expected = opts.approvedAttachments?.local[att.path];
-      if (expected !== undefined && sha256Hex(buffer) !== expected) {
-        throw new Error(`Attachment ${att.path} changed after it was approved; nothing was sent.`);
+      if (opts.approvedAttachments !== undefined) {
+        const expected = opts.approvedAttachments.local[att.path];
+        if (expected === undefined) {
+          throw new Error(
+            `Attachment ${att.path} has no approved content digest; nothing was sent.`,
+          );
+        }
+        if (sha256Hex(buffer) !== expected) {
+          throw new Error(
+            `Attachment ${att.path} changed after it was approved; nothing was sent.`,
+          );
+        }
       }
       const filename = sanitizeFilename(att.filename ?? basename(att.path));
       return {
