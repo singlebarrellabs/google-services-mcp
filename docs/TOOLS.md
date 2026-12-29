@@ -146,9 +146,12 @@ overrides when set, the effective To, Cc, and Bcc recipients, the subject, the
 full body, and every attachment: local files by recipient filename, local path,
 size, and SHA-256 digest; Drive files by name, id, and MD5 checksum when Drive
 reports one, else a SHA-256 digest of bytes downloaded at preview time; draft
-and forwarded originals by filename and size. When Drive returns no checksum
-or its metadata or bytes cannot be read, the send is refused before the
-prompt. Recipient and header-override fields containing a control
+and forwarded originals by filename and size; draft attachments include parts Gmail returns inline in
+`body.data` without an attachment id, each hashed by its bytes. When Drive
+returns no checksum its size is checked and the bytes are downloaded through a
+bounded read (aborted past the attachment limit) to compute SHA-256; a Drive
+metadata or byte read failure, or an oversized file, refuses the send before
+the prompt. Recipient and header-override fields containing a control
 character such as a line break are refused before the prompt, because the send
 path emits those values as header lines. A local attachment is read through the
 same bounded reader as the send path and refused when unreadable or over the

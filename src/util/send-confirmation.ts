@@ -53,7 +53,11 @@ export class SendNotConfirmedError extends Error {
 export interface ApprovedSendAttachments {
   /** Local attachment path -> SHA-256 hex of the approved bytes. */
   local: Record<string, string>;
-  /** Drive file id -> MD5 hex reported by Drive at approval time. */
+  /**
+   * Drive file id -> algorithm-prefixed digest of the approved bytes:
+   * "md5:<hex>" when Drive reported an MD5 checksum, else "sha256:<hex>" of
+   * the bytes downloaded at preview time.
+   */
   drive: Record<string, string>;
 }
 

@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
@@ -75,6 +76,7 @@ function gmailMessageData(overrides: {
   replyTo?: string;
   body?: string;
   attachment?: { filename: string; size: number; mimeType?: string };
+  inlineAttachment?: { filename: string; data: string; mimeType?: string };
 }) {
   const headers = [
     { name: "From", value: overrides.from ?? "Bob <bob@example.com>" },
@@ -93,7 +95,18 @@ function gmailMessageData(overrides: {
           body: { attachmentId: "att1", size: overrides.attachment.size },
         },
       ]
-    : [];
+    : overrides.inlineAttachment
+      ? [
+          {
+            partId: "1",
+            filename: overrides.inlineAttachment.filename,
+            mimeType: overrides.inlineAttachment.mimeType ?? "text/plain",
+            body: {
+              data: Buffer.from(overrides.inlineAttachment.data, "utf8").toString("base64url"),
+            },
+          },
+        ]
+      : [];
   return {
     data: {
       id: overrides.id ?? "m1",
@@ -435,6 +448,60 @@ describe("send confirmation (REST backend)", () => {
     }
   });
 
+  it("refuses an oversized no-checksum Drive attachment before downloading it", async () => {
+    const tooBig = 18 * 1024 * 1024 + 1;
+    mocks.driveGet.mockImplementation(async (params: { alt?: string }) => {
+      if (params?.alt === "media") throw new Error("must not download");
+      return { data: { name: "big.bin", size: String(tooBig) } };
+    });
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Report",
+        body: "Attached.",
+        bodyType: "text",
+        driveFileIds: ["big-drive-id"],
+      });
+      expect(text).toContain("not sent");
+      expect(text).toContain("attachment limit");
+      expect(test.prompts).toHaveLength(0);
+      expect(mocks.messageSend).not.toHaveBeenCalled();
+      const mediaCalls = mocks.driveGet.mock.calls.filter(
+        (call) => (call[0] as { alt?: string } | undefined)?.alt === "media",
+      );
+      expect(mediaCalls).toHaveLength(0);
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("aborts a streaming no-checksum Drive preview read past the attachment limit", async () => {
+    mocks.driveGet.mockImplementation(async (params: { alt?: string }) => {
+      if (params?.alt !== "media") return { data: { name: "big.bin" } };
+      async function* chunks() {
+        for (let i = 0; i < 20; i += 1) yield Buffer.alloc(1024 * 1024, 1);
+      }
+      return { data: Readable.from(chunks()) };
+    });
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Report",
+        body: "Attached.",
+        bodyType: "text",
+        driveFileIds: ["big-drive-id"],
+      });
+      expect(text).toContain("not sent");
+      expect(text).toContain("attachment limit");
+      expect(test.prompts).toHaveLength(0);
+      expect(mocks.messageSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
   it("shows replyAll-derived Cc and explicit Bcc in the reply prompt", async () => {
     mocks.messageGet.mockResolvedValue(
       gmailMessageData({
@@ -627,6 +694,29 @@ describe("send confirmation (REST backend)", () => {
       const text = await test.call("google_gmail_drafts_send", { id: "d1" });
       expect(text).toContain("changed after it was approved");
       expect(mocks.draftSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("lists and hashes a draft attachment Gmail returns inline in body.data", async () => {
+    const draftMessage = gmailMessageData({
+      subject: "Draft subject",
+      to: "carol@example.com",
+      body: "draft body",
+      inlineAttachment: { filename: "note.txt", data: "inline bytes" },
+    });
+    mocks.draftGet.mockResolvedValue({ data: { id: "d1", message: draftMessage.data } });
+    mocks.messageGet.mockResolvedValue(draftMessage);
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_drafts_send", { id: "d1" });
+      expect(text).toContain("sent-draft-1");
+      const message = test.prompts[0]?.message ?? "";
+      expect(message).toContain("note.txt");
+      const digest = createHash("sha256").update("inline bytes").digest("hex");
+      expect(message).toContain(`sha256 ${digest}`);
+      expect(mocks.draftSend).toHaveBeenCalledTimes(1);
     } finally {
       await test.close();
     }

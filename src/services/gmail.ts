@@ -1120,6 +1120,77 @@ export async function listGmailAttachments(
   return collectAttachments(res.data.payload);
 }
 
+/** One file-bearing part of a message with a SHA-256 digest of its bytes. */
+export interface AttachmentDigest {
+  filename: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  /** True when Gmail returned the bytes inline (`body.data`) rather than by attachment id. */
+  inline: boolean;
+}
+
+/**
+ * Inventory every file-bearing part of a message (including small attachments
+ * Gmail returns inline in `body.data` without an attachment id) and hash its
+ * bytes. A part whose filename is set but whose bytes cannot be fetched
+ * throws, so a caller can refuse the send.
+ */
+export async function listAttachmentDigests(
+  client: Auth.OAuth2Client,
+  messageId: string,
+): Promise<AttachmentDigest[]> {
+  const gmail = google.gmail({ version: "v1", auth: client });
+  const msg = (await gmail.users.messages.get({ userId: "me", id: messageId, format: "full" }))
+    .data;
+  const parts: gmail_v1.Schema$MessagePart[] = [];
+  const walk = (p: gmail_v1.Schema$MessagePart | null | undefined) => {
+    if (!p) return;
+    if (p.filename && p.filename.length > 0) parts.push(p);
+    if (Array.isArray(p.parts)) p.parts.forEach(walk);
+  };
+  walk(msg.payload);
+  const out: AttachmentDigest[] = [];
+  for (const part of parts) {
+    const filename = part.filename as string;
+    const mimeType = part.mimeType ?? "application/octet-stream";
+    if (part.body?.attachmentId) {
+      // Download with the fresh id from this fetch: Gmail rotates it per read.
+      const res = await gmail.users.messages.attachments.get({
+        userId: "me",
+        messageId,
+        id: part.body.attachmentId,
+      });
+      const raw = res.data.data;
+      if (typeof raw !== "string" || raw.length === 0) {
+        throw new Error(`Gmail returned no bytes for attachment "${filename}".`);
+      }
+      const bytes = Buffer.from(raw, "base64url");
+      out.push({
+        filename,
+        mimeType,
+        size: bytes.length,
+        sha256: sha256Hex(bytes),
+        inline: false,
+      });
+      continue;
+    }
+    if (typeof part.body?.data === "string" && part.body.data.length > 0) {
+      const bytes = Buffer.from(part.body.data, "base64url");
+      out.push({
+        filename,
+        mimeType,
+        size: bytes.length,
+        sha256: sha256Hex(bytes),
+        inline: true,
+      });
+      continue;
+    }
+    throw new Error(`Attachment "${filename}" has neither inline bytes nor an attachment id.`);
+  }
+  return out;
+}
+
 /** Download a single attachment by messageId + attachmentId (or stable partId). */
 export async function getGmailAttachment(
   client: Auth.OAuth2Client,

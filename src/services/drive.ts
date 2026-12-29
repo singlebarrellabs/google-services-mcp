@@ -183,9 +183,10 @@ export async function getDriveFile(
   return mapFile(res.data);
 }
 
-/** Identity of a file about to be attached: name plus a content digest when Drive has one. */
+/** Identity of a file about to be attached: name, size, and a content digest when Drive has one. */
 export interface DriveAttachmentIdentity {
   name?: string;
+  size?: number;
   md5Checksum?: string;
   modifiedTime?: string;
 }
@@ -197,14 +198,80 @@ export async function getDriveAttachmentIdentity(
   const drive = google.drive({ version: "v3", auth: client });
   const res = await drive.files.get({
     fileId,
-    fields: "name,md5Checksum,modifiedTime",
+    fields: "name,size,md5Checksum,modifiedTime",
     ...SHARED_DRIVE,
   });
+  const size =
+    res.data.size === undefined || res.data.size === null ? undefined : Number(res.data.size);
   return {
     name: res.data.name ?? undefined,
+    size: size !== undefined && Number.isFinite(size) ? size : undefined,
     md5Checksum: res.data.md5Checksum ?? undefined,
     modifiedTime: res.data.modifiedTime ?? undefined,
   };
+}
+
+/**
+ * Download a file's bytes with a hard size bound. Streams when the transport
+ * returns a readable stream and aborts once the limit is exceeded; a buffered
+ * response is checked after reading.
+ */
+export async function downloadDriveFileBounded(
+  client: Auth.OAuth2Client,
+  fileId: string,
+  limit: number,
+): Promise<Buffer> {
+  const drive = google.drive({ version: "v3", auth: client });
+  const res = await drive.files.get(
+    { fileId, alt: "media", ...SHARED_DRIVE },
+    { responseType: "stream" },
+  );
+  const data = res.data as unknown;
+  const overLimit = () =>
+    new Error(`Drive file ${fileId} is over the ${limit}-byte attachment limit.`);
+  if (
+    data !== null &&
+    typeof data === "object" &&
+    typeof (data as { on?: unknown }).on === "function"
+  ) {
+    return await new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      let total = 0;
+      let settled = false;
+      const stream = data as {
+        on: (event: string, listener: (arg: unknown) => void) => void;
+        destroy?: () => void;
+      };
+      const fail = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        stream.destroy?.();
+        reject(error);
+      };
+      stream.on("data", (chunk) => {
+        if (settled) return;
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+        total += buffer.length;
+        if (total > limit) {
+          fail(overLimit());
+          return;
+        }
+        chunks.push(buffer);
+      });
+      stream.on("end", () => {
+        if (settled) return;
+        settled = true;
+        resolve(Buffer.concat(chunks, total));
+      });
+      stream.on("error", (error) =>
+        fail(error instanceof Error ? error : new Error(String(error))),
+      );
+    });
+  }
+  const bytes = await responseToBytes(data);
+  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes, "utf8");
+  if (buffer.length > limit) throw overLimit();
+  return buffer;
 }
 
 /** Create a file (text content) or a blank Google-native file (Doc/Sheet/Slides). */

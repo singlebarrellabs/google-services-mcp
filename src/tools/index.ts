@@ -63,6 +63,7 @@ import {
   deleteDriveFile,
   deleteDrivePermission,
   downloadDriveFile,
+  downloadDriveFileBounded,
   exportDriveFile,
   getDriveAttachmentIdentity,
   getDriveFile,
@@ -103,6 +104,7 @@ import {
   getGmailThread,
   getVacationSettings,
   gmailMessageToPdf,
+  listAttachmentDigests,
   listGmailAttachments,
   listGmailDrafts,
   listGmailFilters,
@@ -385,11 +387,17 @@ export function registerTools(
         shownDigest = `md5 ${file.md5Checksum}`;
       } else {
         // Drive reports no checksum (for example a file it has not hashed),
-        // so download the bytes and hash them here; any failure refuses.
+        // so download the bytes and hash them here. The size is checked first
+        // when Drive reports it, and the download itself is bounded, so an
+        // oversized file is refused without reading it all into memory.
+        if (file.size !== undefined && file.size > GMAIL_MAX_ATTACHMENT_BYTES) {
+          throw new SendNotConfirmedError(
+            `Email was not sent: Drive attachment ${id} is ${file.size} bytes, over the ` +
+              `${GMAIL_MAX_ATTACHMENT_BYTES}-byte attachment limit.`,
+          );
+        }
         try {
-          const dl = await downloadDriveFile(client, { fileId: id });
-          if ("savedTo" in dl) throw new Error("unexpected savedTo result");
-          const buffer = dl.binary ? Buffer.from(dl.data, "base64") : Buffer.from(dl.data, "utf8");
+          const buffer = await downloadDriveFileBounded(client, id, GMAIL_MAX_ATTACHMENT_BYTES);
           const hex = createHash("sha256").update(buffer).digest("hex");
           approvedDigest = `sha256:${hex}`;
           shownDigest = `sha256 ${hex}`;
@@ -533,35 +541,17 @@ export function registerTools(
     try {
       const client = await authManager.getClient(account);
       const draft = await getGmailDraft(client, { id: String(args.id) });
-      const draftAttachments: string[] = [];
-      for (const att of draft.attachments ?? []) {
-        let digestText = "";
-        if (att.id !== undefined) {
-          // Gmail exposes no digest of an attachment, so fetch the bytes and
-          // hash them; a replaced attachment changes this line.
-          const data = await getGmailAttachment(client, {
-            id: draft.id,
-            attachmentId: att.id,
-            partId: att.partId,
-            filename: att.filename,
-            mimeType: att.mimeType,
-            size: att.size,
-            maxBytes: GMAIL_MAX_ATTACHMENT_BYTES,
-          });
-          const bytes =
-            data.kind === "text"
-              ? Buffer.from(data.text, "utf8")
-              : data.kind === "base64"
-                ? Buffer.from(data.dataBase64, "base64")
-                : undefined;
-          if (bytes !== undefined) {
-            digestText = `, sha256 ${createHash("sha256").update(bytes).digest("hex")}`;
-          }
-        }
-        draftAttachments.push(
-          `${att.filename}${att.size !== undefined ? `, ${att.size} bytes` : ""}${digestText}`,
+      // Inventory and hash every file-bearing part, including small
+      // attachments Gmail returns inline in body.data with no attachment id.
+      const digests = await listAttachmentDigests(client, draft.id);
+      if (draft.hasAttachments && digests.length === 0) {
+        throw new SendNotConfirmedError(
+          `Email was not sent: the draft reports attachments that could not be listed for confirmation (draft ${String(args.id)}).`,
         );
       }
+      const draftAttachments = digests.map(
+        (att) => `${att.filename}, ${att.size} bytes, sha256 ${att.sha256}`,
+      );
       return {
         to: draft.to,
         cc: draft.cc,
