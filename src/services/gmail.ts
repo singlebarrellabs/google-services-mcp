@@ -1162,7 +1162,9 @@ export async function listAttachmentDigests(
         id: part.body.attachmentId,
       });
       const raw = res.data.data;
-      if (typeof raw !== "string" || raw.length === 0) {
+      // A genuinely empty attachment returns `data: ""`; only a missing value
+      // is unreadable.
+      if (typeof raw !== "string") {
         throw new Error(`Gmail returned no bytes for attachment "${filename}".`);
       }
       const bytes = Buffer.from(raw, "base64url");
@@ -1175,7 +1177,8 @@ export async function listAttachmentDigests(
       });
       continue;
     }
-    if (typeof part.body?.data === "string" && part.body.data.length > 0) {
+    if (typeof part.body?.data === "string") {
+      // An empty string is a valid zero-byte inline attachment.
       const bytes = Buffer.from(part.body.data, "base64url");
       out.push({
         filename,

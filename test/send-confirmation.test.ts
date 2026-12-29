@@ -722,6 +722,51 @@ describe("send confirmation (REST backend)", () => {
     }
   });
 
+  it("lists a zero-byte draft attachment returned by id and sends it", async () => {
+    const draftMessage = gmailMessageData({
+      subject: "Draft subject",
+      to: "carol@example.com",
+      body: "draft body",
+      attachment: { filename: "empty.txt", size: 0, mimeType: "text/plain" },
+    });
+    mocks.draftGet.mockResolvedValue({ data: { id: "d1", message: draftMessage.data } });
+    mocks.messageGet.mockResolvedValue(draftMessage);
+    mocks.attachmentGet.mockResolvedValue({ data: { data: "" } });
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_drafts_send", { id: "d1" });
+      expect(text).toContain("sent-draft-1");
+      const message = test.prompts[0]?.message ?? "";
+      const digest = createHash("sha256").update("").digest("hex");
+      expect(message).toContain(`empty.txt, 0 bytes, sha256 ${digest}`);
+      expect(mocks.draftSend).toHaveBeenCalledTimes(1);
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("lists a zero-byte inline draft attachment and sends it", async () => {
+    const draftMessage = gmailMessageData({
+      subject: "Draft subject",
+      to: "carol@example.com",
+      body: "draft body",
+      inlineAttachment: { filename: "empty-inline.txt", data: "" },
+    });
+    mocks.draftGet.mockResolvedValue({ data: { id: "d1", message: draftMessage.data } });
+    mocks.messageGet.mockResolvedValue(draftMessage);
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_drafts_send", { id: "d1" });
+      expect(text).toContain("sent-draft-1");
+      const message = test.prompts[0]?.message ?? "";
+      const digest = createHash("sha256").update("").digest("hex");
+      expect(message).toContain(`empty-inline.txt, 0 bytes, sha256 ${digest}`);
+      expect(mocks.draftSend).toHaveBeenCalledTimes(1);
+    } finally {
+      await test.close();
+    }
+  });
+
   it("refuses a recipient carrying a header line break", async () => {
     const test = await setupRest({ elicitation: true });
     try {
