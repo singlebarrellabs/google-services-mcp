@@ -61,6 +61,10 @@ with `node scripts/generate-rest-discovery-snapshot.mjs`.
   resolves against the save root.
 - `account` (string, optional) — account nickname to use.
 
+`google_rest_call` refuses `gmail.users.messages.send` and
+`gmail.users.drafts.send`; the named send tools confirm the message with the
+user before sending.
+
 Uploads are bounded by the method's discovery `maxSize` and
 `GOOGLE_MCP_MAX_UPLOAD_BYTES` (default 128 MiB). Binary responses are returned
 inline only under `GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES` (default 6 MiB); pass
@@ -133,6 +137,18 @@ it cannot show; for a Google-only proxy, which has no named REST tool, the error
 names `google_rest_call` as the `--mode rest` path. `auto` relays the same
 prompts; when a client cannot render one the tool fails closed and never falls
 back to REST silently.
+
+Every Gmail send (`google_gmail_send`, `google_gmail_reply`,
+`google_gmail_drafts_send`) confirms through MCP form elicitation before it
+runs, on every backend (`rest`, `auto`, and `google-mcp`). The prompt shows the
+recipients, subject, body, and attachments of the message; a draft send and a
+reply read the draft or original message first and fail closed when that read
+fails. A decline, a cancel, or a client without form elicitation refuses the
+send, so nothing is sent and no bridged call reaches Google. The preview is
+built from the call arguments, so for a reply only the new body is shown. Set
+`GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the prompt (default on; an unknown
+value fails startup). On the bridged path Google's own approval prompt still
+applies after this one for the sends it gates.
 
 `google_calendar_list_events` routes to Google MCP `list_events` in `auto` and
 is `partial`: upstream has no `singleEvents` switch, so a recurring series is
@@ -728,6 +744,9 @@ have no raw bytes, so the send is refused and names the file. Export the file
 does not set `In-Reply-To`/`References`, so per-message reply threading stays
 the caller's job (`google_gmail_reply` does both for a known message).
 
+Confirms the message with the user through MCP form elicitation before
+sending; see the send-confirmation note above.
+
 ### `google_gmail_list`
 
 List messages, newest first, with an optional Gmail search query.
@@ -796,6 +815,9 @@ original message, or pass `cc`/`bcc` explicitly.
 | `cc` | string \| string[] | optional. Explicit CC, merged with `replyAll` results. |
 | `bcc` | string \| string[] | optional. Explicit BCC. Never derived. |
 | `replyAll` | boolean | optional. CC the original `To` + `Cc`, minus this account. |
+
+Confirms the reply with the user through MCP form elicitation before sending;
+the prompt shows the original subject (`Re: …`) and the new body.
 
 ### `google_gmail_list_attachments`
 
@@ -927,7 +949,9 @@ Fetch a single draft with parsed headers, body and attachment metadata.
 
 ### `google_gmail_drafts_send`
 
-Send an existing draft email.
+Send an existing draft email. Confirms the draft with the user through MCP form
+elicitation before sending; the prompt shows the draft's recipients, subject,
+body, and attachments.
 
 | arg | type | notes |
 | --- | --- | --- |

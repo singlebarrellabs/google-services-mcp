@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Auth } from "googleapis";
 import { z } from "zod";
@@ -162,6 +163,14 @@ import {
 } from "../services/youtube.js";
 import { isToolEnabled, type ServiceName } from "../tool-filter.js";
 import { err, ok } from "../util/result.js";
+import {
+  confirmEmailSend,
+  formatSendConfirmation,
+  SEND_CONFIRMATION_ENV,
+  SendNotConfirmedError,
+  type SendPreview,
+  sendConfirmationEnabled,
+} from "../util/send-confirmation.js";
 
 /** Wrap a service call that resolves its own auth client. */
 async function withClient<T>(
@@ -263,6 +272,7 @@ export function registerTools(
   }
 
   const gmailRestWrites = gmailRestWritesFromEnv();
+  const sendConfirmation = sendConfirmationEnabled(process.env[SEND_CONFIRMATION_ENV]);
 
   const bridgeDeps: BridgeToolDeps | undefined =
     bridgePool === undefined
@@ -279,6 +289,99 @@ export function registerTools(
   const registerTool = server.registerTool.bind(server);
 
   /**
+   * Send tools confirm with the user before running. The gate wraps the final
+   * handler, so it covers the REST and bridged backends alike; the preview is
+   * built from the call arguments, plus the draft or original message for the
+   * tools that take only an id.
+   */
+  const SEND_TOOL_NAMES: ReadonlySet<string> = new Set([
+    "google_gmail_send",
+    "google_gmail_reply",
+    "google_gmail_drafts_send",
+  ]);
+  const attachmentNames = (args: Record<string, unknown>): string[] => {
+    const list = Array.isArray(args.attachments) ? args.attachments : [];
+    return list
+      .map((entry) => {
+        if (entry === null || typeof entry !== "object") return undefined;
+        const record = entry as Record<string, unknown>;
+        if (typeof record.filename === "string" && record.filename.length > 0) {
+          return record.filename;
+        }
+        return typeof record.path === "string" ? basename(record.path) : undefined;
+      })
+      .filter((name): name is string => name !== undefined);
+  };
+  const sendPreview = async (name: string, args: Record<string, unknown>): Promise<SendPreview> => {
+    const account = typeof args.account === "string" ? args.account : undefined;
+    let accountLabel: string | undefined;
+    try {
+      accountLabel = `Account: ${(await authManager.resolveAccount(account)).name}`;
+    } catch {
+      accountLabel = account === undefined ? undefined : `Account: ${account}`;
+    }
+    const labels = accountLabel === undefined ? [] : [accountLabel];
+    if (name === "google_gmail_send") {
+      return {
+        to: args.to as SendPreview["to"],
+        cc: args.cc as SendPreview["cc"],
+        bcc: args.bcc as SendPreview["bcc"],
+        subject: typeof args.subject === "string" ? args.subject : undefined,
+        body: typeof args.body === "string" ? args.body : "",
+        attachments: attachmentNames(args),
+        labels,
+      };
+    }
+    if (name === "google_gmail_reply") {
+      try {
+        const client = await authManager.getClient(account);
+        const original = await getGmailMessage(client, { id: String(args.messageId) });
+        return {
+          to: original.from,
+          subject: `Re: ${original.subject ?? "(no subject)"}`,
+          body: typeof args.body === "string" ? args.body : "",
+          attachments: attachmentNames(args),
+          labels: [...labels, `Reply to message: ${String(args.messageId)}`],
+        };
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new SendNotConfirmedError(
+          `Email was not sent: could not read the message being replied to for confirmation (${detail}).`,
+        );
+      }
+    }
+    try {
+      const client = await authManager.getClient(account);
+      const draft = await getGmailDraft(client, { id: String(args.id) });
+      return {
+        to: draft.to,
+        subject: draft.subject,
+        body: draft.body,
+        attachments: (draft.attachments ?? [])
+          .map((att) => att.filename)
+          .filter((filename): filename is string => typeof filename === "string"),
+        labels: [...labels, `Draft: ${String(args.id)}`],
+      };
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new SendNotConfirmedError(
+        `Email was not sent: could not read the draft for confirmation (${detail}).`,
+      );
+    }
+  };
+  const withSendConfirmation =
+    (name: string, handler: unknown) => async (args: Record<string, unknown>) => {
+      try {
+        const preview = await sendPreview(name, args ?? {});
+        await confirmEmailSend(elicitationRelay(server), formatSendConfirmation(preview));
+      } catch (error) {
+        if (error instanceof SendNotConfirmedError) return err(error.message);
+        throw error;
+      }
+      return (handler as (a: Record<string, unknown>) => unknown)(args);
+    };
+
+  /**
    * Thin gate in front of the SDK registrar. With no `--services` filter every
    * tool registers exactly as before.
    *
@@ -291,15 +394,17 @@ export function registerTools(
    * read gaps Google does not expose — is absent rather than quietly served
    * over REST.
    */
-  const tool = ((name: string, definition: unknown, handler: unknown) => {
+  const tool = ((name: string, definition: unknown, rawHandler: unknown) => {
     if (!isToolEnabled(name, services)) return undefined;
+    const confirm = <T>(h: T): T =>
+      (sendConfirmation && SEND_TOOL_NAMES.has(name) ? withSendConfirmation(name, h) : h) as T;
 
     if (bridgeDeps !== undefined) {
       if (name.startsWith("google_account_")) {
         return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
           name,
           definition,
-          handler,
+          confirm(rawHandler),
         );
       }
       const backend = backendFor(name, mode, mcpVariant, { gmailRestWrites });
@@ -308,7 +413,7 @@ export function registerTools(
         return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
           name,
           definition,
-          handler,
+          confirm(rawHandler),
         );
       }
       const adapter = getBridgedAdapter(name);
@@ -316,14 +421,16 @@ export function registerTools(
       return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
         name,
         definition,
-        (args: Record<string, unknown>) => executeBridgedTool(adapter, args ?? {}, bridgeDeps),
+        confirm((args: Record<string, unknown>) =>
+          executeBridgedTool(adapter, args ?? {}, bridgeDeps),
+        ),
       );
     }
 
     return (registerTool as unknown as (n: string, d: unknown, h: unknown) => unknown)(
       name,
       definition,
-      handler,
+      confirm(rawHandler),
     );
   }) as McpServer["registerTool"];
 
@@ -3508,6 +3615,12 @@ export function registerTools(
     async ({ method, params, body, upload, saveToPath, account }) => {
       try {
         const methodId = method.trim();
+        if (methodId === "gmail.users.messages.send" || methodId === "gmail.users.drafts.send") {
+          throw new Error(
+            "google_rest_call does not send email. Use google_gmail_send, google_gmail_reply, or " +
+              "google_gmail_drafts_send, which confirm the message with the user before sending.",
+          );
+        }
         const service = serviceFromMethodId(methodId);
         if (service === undefined) {
           throw new Error(

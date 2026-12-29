@@ -1,5 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockGmailMessages = { send: vi.fn(), list: vi.fn(), get: vi.fn(), modify: vi.fn() };
@@ -83,7 +84,15 @@ let serverSide: ReturnType<typeof createServer>;
 
 async function setup() {
   serverSide = createServer({ mode: "rest" });
-  client = new Client({ name: "test-client", version: "0.0.1" });
+  client = new Client(
+    { name: "test-client", version: "0.0.1" },
+    { capabilities: { elicitation: { form: {} } } },
+  );
+  // Every Gmail send confirms through form elicitation; approve it here.
+  client.setRequestHandler(ElicitRequestSchema, async () => ({
+    action: "accept",
+    content: { decision: "send" },
+  }));
   const [a, b] = InMemoryTransport.createLinkedPair();
   await serverSide.connect(a);
   await client.connect(b);
