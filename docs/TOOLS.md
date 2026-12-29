@@ -139,16 +139,30 @@ prompts; when a client cannot render one the tool fails closed and never falls
 back to REST silently.
 
 Every Gmail send (`google_gmail_send`, `google_gmail_reply`,
-`google_gmail_drafts_send`) confirms through MCP form elicitation before it
-runs, on every backend (`rest`, `auto`, and `google-mcp`). The prompt shows the
-recipients, subject, body, and attachments of the message; a draft send and a
-reply read the draft or original message first and fail closed when that read
-fails. A decline, a cancel, or a client without form elicitation refuses the
-send, so nothing is sent and no bridged call reaches Google. The preview is
-built from the call arguments, so for a reply only the new body is shown. Set
-`GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the prompt (default on; an unknown
-value fails startup). On the bridged path Google's own approval prompt still
-applies after this one for the sends it gates.
+`google_gmail_drafts_send`, and the `google_gmail_forward` proxy) confirms
+through MCP form elicitation before it runs, on every backend (`rest`, `auto`,
+and `google-mcp`). The prompt shows the account, the From and Reply-To
+overrides when set, the effective To, Cc, and Bcc recipients, the subject, the
+full body, and every attachment: local files by recipient filename, local path,
+and size; Drive files by name and id; draft and forwarded originals by
+filename and size. A reply preview resolves its target the way the send path
+does: the original `Reply-To` when set, else `From`, plus `replyAll`-derived and
+explicit Cc, and the reply's own Bcc. A forward preview lists the original
+message's sender, subject, and attachments and the added comment. A reply,
+draft, or forward preview reads the source message through the Gmail REST API
+in every mode, including bridged modes, and fails closed when that read fails.
+After the user accepts, the preview is built again and compared with what they
+approved; a draft, original message, or attachment that changed in the meantime
+refuses the send. A decline, a cancel, or a client without form elicitation
+refuses the send, so nothing is sent. For a reply, the body shown is the new
+body, not the quoted original. Set `GOOGLE_MCP_SEND_CONFIRMATION=off` to disable
+the prompt (default on; an unknown value fails startup).
+
+On the bridged path, Google's endpoint prompts for external sends and can skip
+sends to the account's own address or honor saved always-allow choices (Google
+Workspace MCP form elicitation guide,
+<https://developers.google.com/workspace/guides/mcp-elicitation>, checked
+2026-12-29), so its prompt still runs after this one where Google applies it.
 
 `google_calendar_list_events` routes to Google MCP `list_events` in `auto` and
 is `partial`: upstream has no `singleEvents` switch, so a recurring series is

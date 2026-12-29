@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Auth } from "googleapis";
@@ -96,6 +97,7 @@ import {
   getGmailAttachment,
   getGmailDraft,
   getGmailMessage,
+  getGmailProfileEmail,
   getGmailThread,
   getVacationSettings,
   gmailMessageToPdf,
@@ -108,6 +110,7 @@ import {
   listSendAs,
   modifyGmailMessage,
   replyGmail,
+  replyRecipients,
   sendGmail,
   sendGmailDraft,
   trashGmailMessage,
@@ -290,27 +293,67 @@ export function registerTools(
 
   /**
    * Send tools confirm with the user before running. The gate wraps the final
-   * handler, so it covers the REST and bridged backends alike; the preview is
-   * built from the call arguments, plus the draft or original message for the
-   * tools that take only an id.
+   * handler, so it covers the REST and bridged backends alike. The preview is
+   * built from the call arguments, plus the draft, original message, Drive
+   * attachment names, and local attachment sizes. After acceptance the preview
+   * is built again and compared with what the user approved.
+   *
+   * Preview reads of the draft or original message go through the Gmail REST
+   * client in every mode, including bridged ones.
    */
   const SEND_TOOL_NAMES: ReadonlySet<string> = new Set([
     "google_gmail_send",
     "google_gmail_reply",
     "google_gmail_drafts_send",
+    "google_gmail_forward",
   ]);
-  const attachmentNames = (args: Record<string, unknown>): string[] => {
+  const localAttachmentText = async (
+    path: string,
+    filename: string | undefined,
+  ): Promise<string> => {
+    const shown = filename ?? basename(path);
+    try {
+      const info = await stat(path);
+      return `${shown} (local file ${path}, ${info.size} bytes)`;
+    } catch {
+      return `${shown} (local file ${path}, size unavailable)`;
+    }
+  };
+  const attachmentPreview = async (
+    args: Record<string, unknown>,
+    client: Auth.OAuth2Client | undefined,
+  ): Promise<string[]> => {
+    const out: string[] = [];
     const list = Array.isArray(args.attachments) ? args.attachments : [];
-    return list
-      .map((entry) => {
-        if (entry === null || typeof entry !== "object") return undefined;
-        const record = entry as Record<string, unknown>;
-        if (typeof record.filename === "string" && record.filename.length > 0) {
-          return record.filename;
+    for (const entry of list) {
+      if (entry === null || typeof entry !== "object") continue;
+      const record = entry as Record<string, unknown>;
+      const path = typeof record.path === "string" ? record.path : undefined;
+      const filename = typeof record.filename === "string" ? record.filename : undefined;
+      if (path !== undefined) {
+        out.push(await localAttachmentText(path, filename));
+        continue;
+      }
+      if (typeof record.content === "string") {
+        const bytes = Math.floor((record.content.length * 3) / 4);
+        out.push(`${filename ?? "(no filename)"} (inline base64 content, ~${bytes} bytes)`);
+      }
+    }
+    const driveIds = Array.isArray(args.driveFileIds) ? args.driveFileIds : [];
+    for (const raw of driveIds) {
+      const id = String(raw);
+      let label = `Drive file id ${id}`;
+      if (client !== undefined) {
+        try {
+          const file = await getDriveFile(client, { fileId: id });
+          if (file.name !== undefined) label = `Drive file ${file.name} (id ${id})`;
+        } catch {
+          // The id still names the exact file that will be attached.
         }
-        return typeof record.path === "string" ? basename(record.path) : undefined;
-      })
-      .filter((name): name is string => name !== undefined);
+      }
+      out.push(label);
+    }
+    return out;
   };
   const sendPreview = async (name: string, args: Record<string, unknown>): Promise<SendPreview> => {
     const account = typeof args.account === "string" ? args.account : undefined;
@@ -321,14 +364,23 @@ export function registerTools(
       accountLabel = account === undefined ? undefined : `Account: ${account}`;
     }
     const labels = accountLabel === undefined ? [] : [accountLabel];
+    const from = typeof args.from === "string" ? args.from : undefined;
+    const replyTo = typeof args.replyTo === "string" ? args.replyTo : undefined;
     if (name === "google_gmail_send") {
+      const driveIds = Array.isArray(args.driveFileIds) ? args.driveFileIds : [];
+      const client =
+        driveIds.length > 0
+          ? await authManager.getClient(account).catch(() => undefined)
+          : undefined;
       return {
+        from,
+        replyTo,
         to: args.to as SendPreview["to"],
         cc: args.cc as SendPreview["cc"],
         bcc: args.bcc as SendPreview["bcc"],
         subject: typeof args.subject === "string" ? args.subject : undefined,
         body: typeof args.body === "string" ? args.body : "",
-        attachments: attachmentNames(args),
+        attachments: await attachmentPreview(args, client),
         labels,
       };
     }
@@ -336,11 +388,26 @@ export function registerTools(
       try {
         const client = await authManager.getClient(account);
         const original = await getGmailMessage(client, { id: String(args.messageId) });
+        const replyAll = args.replyAll === true;
+        const accountEmail = replyAll ? await getGmailProfileEmail(client) : undefined;
+        const recipients = replyRecipients(original, {
+          cc: args.cc as string | string[] | undefined,
+          replyAll,
+          from,
+          accountEmail,
+        });
         return {
-          to: original.from,
-          subject: `Re: ${original.subject ?? "(no subject)"}`,
+          from,
+          replyTo,
+          to: recipients.to,
+          cc: recipients.cc.length > 0 ? recipients.cc : undefined,
+          bcc: args.bcc as SendPreview["bcc"],
+          subject: (original.subject?.startsWith("Re:")
+            ? original.subject
+            : `Re: ${original.subject ?? ""}`
+          ).replace(/[\r\n]+/g, " "),
           body: typeof args.body === "string" ? args.body : "",
-          attachments: attachmentNames(args),
+          attachments: await attachmentPreview(args, client),
           labels: [...labels, `Reply to message: ${String(args.messageId)}`],
         };
       } catch (error) {
@@ -350,16 +417,53 @@ export function registerTools(
         );
       }
     }
+    if (name === "google_gmail_forward") {
+      try {
+        const client = await authManager.getClient(account);
+        const original = await getGmailMessage(client, { id: String(args.messageId) });
+        const originalAttachments = (original.attachments ?? []).map(
+          (att) =>
+            `forwarded with the original: ${att.filename}${att.size !== undefined ? `, ${att.size} bytes` : ""}`,
+        );
+        const addedAttachments = await attachmentPreview(args, undefined);
+        const comment =
+          typeof args.forwardText === "string"
+            ? args.forwardText
+            : typeof args.htmlBody === "string"
+              ? args.htmlBody
+              : "";
+        return {
+          to: args.to as SendPreview["to"],
+          cc: args.cc as SendPreview["cc"],
+          bcc: args.bcc as SendPreview["bcc"],
+          subject: `Fwd: ${original.subject ?? ""}`,
+          body: `${comment}${comment.length > 0 ? "\n\n" : ""}[Forwards message ${String(args.messageId)} from ${original.from ?? "unknown sender"}; subject: ${original.subject ?? "(none)"}]`,
+          attachments: [...originalAttachments, ...addedAttachments],
+          labels: [
+            ...labels,
+            `Forward message: ${String(args.messageId)}`,
+            ...(args.includeSignature === true ? ["Includes Gmail signature"] : []),
+          ],
+        };
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new SendNotConfirmedError(
+          `Email was not sent: could not read the message being forwarded for confirmation (${detail}).`,
+        );
+      }
+    }
     try {
       const client = await authManager.getClient(account);
       const draft = await getGmailDraft(client, { id: String(args.id) });
       return {
         to: draft.to,
+        cc: draft.cc,
+        bcc: draft.bcc,
         subject: draft.subject,
         body: draft.body,
-        attachments: (draft.attachments ?? [])
-          .map((att) => att.filename)
-          .filter((filename): filename is string => typeof filename === "string"),
+        attachments: (draft.attachments ?? []).map(
+          (att) => `${att.filename}${att.size !== undefined ? `, ${att.size} bytes` : ""}`,
+        ),
         labels: [...labels, `Draft: ${String(args.id)}`],
       };
     } catch (error) {
@@ -372,8 +476,15 @@ export function registerTools(
   const withSendConfirmation =
     (name: string, handler: unknown) => async (args: Record<string, unknown>) => {
       try {
-        const preview = await sendPreview(name, args ?? {});
-        await confirmEmailSend(elicitationRelay(server), formatSendConfirmation(preview));
+        const approvedText = formatSendConfirmation(await sendPreview(name, args ?? {}));
+        await confirmEmailSend(elicitationRelay(server), approvedText);
+        const currentText = formatSendConfirmation(await sendPreview(name, args ?? {}));
+        if (currentText !== approvedText) {
+          throw new SendNotConfirmedError(
+            "Email was not sent: the message changed after it was approved. " +
+              "Run the tool again to review the current contents.",
+          );
+        }
       } catch (error) {
         if (error instanceof SendNotConfirmedError) return err(error.message);
         throw error;

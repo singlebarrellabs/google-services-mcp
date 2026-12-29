@@ -89,12 +89,61 @@ export interface GmailMessageDetail extends GmailMessageSummary {
   labelIds?: string[];
   from?: string;
   to?: string;
+  cc?: string;
+  bcc?: string;
+  replyTo?: string;
   subject?: string;
   date?: string;
   body: string;
   hasAttachments: boolean;
   /** Attachment metadata (filename/mimeType/size). Empty when none. */
   attachments: GmailAttachmentInfo[];
+}
+
+export interface ReplyRecipientsOptions {
+  /** Explicit Cc recipients, merged on top of any replyAll-derived list. */
+  cc?: string | string[];
+  /** Derive Cc from the original To + Cc headers, minus this account and `from`. */
+  replyAll?: boolean;
+  /** Send-as alias for the reply; excluded from a replyAll derived list. */
+  from?: string;
+  /** The account's own address; excluded from a replyAll derived list. */
+  accountEmail?: string;
+}
+
+/**
+ * Recipients a reply is addressed to: the original Reply-To when set, else
+ * From, plus any Cc. Shared by replyGmail and the send confirmation preview so
+ * the prompt shows exactly who the reply reaches.
+ */
+export function replyRecipients(
+  original: Pick<GmailMessageDetail, "from" | "replyTo" | "to" | "cc">,
+  opts: ReplyRecipientsOptions,
+): { to: string; cc: string[] } {
+  const to = original.replyTo || original.from || "";
+  // Gmail's reply-all: original To + Cc, minus this account (and the send-as
+  // alias, which is also "me") and minus anyone already in To.
+  const exclude = new Set(splitAddressList(to).map(bareAddress));
+  let derivedCc: string[] = [];
+  if (opts.replyAll) {
+    if (opts.accountEmail) exclude.add(bareAddress(opts.accountEmail));
+    if (opts.from) exclude.add(bareAddress(opts.from));
+    derivedCc = uniqueAddresses(
+      [splitAddressList(original.to), splitAddressList(original.cc)],
+      exclude,
+    );
+  }
+  // Explicit cc is merged on top of the derived list (and deduped against it),
+  // but is never silently dropped for being the account's own address.
+  const cc = uniqueAddresses([derivedCc, splitAddressList(joinRecipients(opts.cc))]);
+  return { to, cc };
+}
+
+/** The account's own address, used to exclude it from a replyAll Cc list. */
+export async function getGmailProfileEmail(client: Auth.OAuth2Client): Promise<string | undefined> {
+  const gmail = google.gmail({ version: "v1", auth: client });
+  const profile = await gmail.users.getProfile({ userId: "me" });
+  return profile.data.emailAddress ?? undefined;
 }
 
 const CRLF = "\r\n";
@@ -641,6 +690,7 @@ function parseHeaders(headers: Array<{ name?: string | null; value?: string | nu
     replyTo: headerValue(headers, "Reply-To"),
     to: headerValue(headers, "To"),
     cc: headerValue(headers, "Cc"),
+    bcc: headerValue(headers, "Bcc"),
     subject: headerValue(headers, "Subject"),
     date: headerValue(headers, "Date"),
     messageId: headerValue(headers, "Message-ID"),
@@ -727,6 +777,9 @@ function mapGmailMessage(msg: gmail_v1.Schema$Message): GmailMessageDetail {
     snippet: msg.snippet ?? undefined,
     from: parsed.from,
     to: parsed.to,
+    ...(parsed.cc !== undefined ? { cc: parsed.cc } : {}),
+    ...(parsed.bcc !== undefined ? { bcc: parsed.bcc } : {}),
+    ...(parsed.replyTo !== undefined ? { replyTo: parsed.replyTo } : {}),
     subject: parsed.subject,
     date: parsed.date,
     body: extractBody(payload),
@@ -810,23 +863,15 @@ export async function replyGmail(client: Auth.OAuth2Client, opts: ReplyGmailOpti
   const headers = orig.payload?.headers ?? [];
   const parsed = parseHeaders(headers);
 
-  const to = parsed.replyTo || parsed.from;
-  // Gmail's reply-all: original To + Cc, minus this account (and the send-as
-  // alias, which is also "me") and minus anyone already in To.
-  const exclude = new Set(splitAddressList(to).map(bareAddress));
-  let derivedCc: string[] = [];
-  if (opts.replyAll) {
-    const profile = await gmail.users.getProfile({ userId: "me" });
-    if (profile.data.emailAddress) exclude.add(bareAddress(profile.data.emailAddress));
-    if (opts.from) exclude.add(bareAddress(opts.from));
-    derivedCc = uniqueAddresses(
-      [splitAddressList(parsed.to), splitAddressList(parsed.cc)],
-      exclude,
-    );
-  }
-  // Explicit cc is merged on top of the derived list (and deduped against it),
-  // but is never silently dropped for being the account's own address.
-  const cc = uniqueAddresses([derivedCc, splitAddressList(joinRecipients(opts.cc))]);
+  // The profile round-trip happens only when replyAll needs the account's own
+  // address to exclude.
+  const accountEmail = opts.replyAll
+    ? ((await gmail.users.getProfile({ userId: "me" })).data.emailAddress ?? undefined)
+    : undefined;
+  const { to, cc } = replyRecipients(
+    { from: parsed.from, replyTo: parsed.replyTo, to: parsed.to, cc: parsed.cc },
+    { cc: opts.cc, replyAll: opts.replyAll, from: opts.from, accountEmail },
+  );
 
   const subject = (
     parsed.subject.startsWith("Re:") ? parsed.subject : `Re: ${parsed.subject}`
@@ -1402,6 +1447,9 @@ export async function getGmailDraft(
     snippet: msg.snippet ?? undefined,
     from: parsed.from,
     to: parsed.to,
+    ...(parsed.cc !== undefined ? { cc: parsed.cc } : {}),
+    ...(parsed.bcc !== undefined ? { bcc: parsed.bcc } : {}),
+    ...(parsed.replyTo !== undefined ? { replyTo: parsed.replyTo } : {}),
     subject: parsed.subject,
     date: parsed.date,
     body: extractBody(payload),

@@ -1,10 +1,17 @@
-// Email send confirmation. The three Gmail send tools ask the connected
-// host, through MCP form elicitation, before anything is sent. The prompt
-// shows the exact recipients, subject, body, and attachments from the call
-// arguments, and every outcome other than an explicit "send" refuses the
-// call. This gate runs on both backends: Google's own elicitation covers
-// the bridged path for external sends, but skips self-sends and saved
-// always-allow choices, and the REST backend has no gate at all.
+// Email send confirmation. Every Gmail send tool (send, reply, draft send,
+// and the Google-only forward proxy) asks the connected host, through MCP
+// form elicitation, before anything is sent. The prompt shows the account,
+// the From and Reply-To overrides, the effective To, Cc, and Bcc recipients,
+// the subject, the full body, and every attachment, and every outcome other
+// than an explicit "send" refuses the call. The gate is local because Google's
+// endpoint skips the prompt for self-sends and can offer saved always-allow
+// choices (Google Workspace MCP form elicitation guide,
+// https://developers.google.com/workspace/guides/mcp-elicitation, checked
+// 2026-12-29), and the REST backend has no gate at all.
+//
+// The prompt is rebuilt after the user accepts and compared with what they
+// approved, so a draft, original message, Drive file name, or local
+// attachment that changed during the wait refuses the send.
 //
 // Operators running unattended automation can disable the gate with
 // GOOGLE_MCP_SEND_CONFIRMATION=off. An unknown value fails startup, the
@@ -46,18 +53,20 @@ function unsupportedMessage(): string {
   );
 }
 
+export type PreviewAddress = string | string[];
+
 export interface SendPreview {
-  to?: string;
-  cc?: string;
-  bcc?: string;
+  from?: string;
+  replyTo?: string;
+  to?: PreviewAddress;
+  cc?: PreviewAddress;
+  bcc?: PreviewAddress;
   subject?: string;
   attachments?: string[];
   body?: string;
   /** Extra caller-supplied context lines, e.g. the draft or reply target id. */
   labels?: string[];
 }
-
-const MAX_BODY_CHARS = 800;
 
 function addressText(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim() || undefined;
@@ -71,35 +80,42 @@ function addressText(value: unknown): string | undefined {
   return undefined;
 }
 
-/** Render the exact send preview the user approves. */
+/**
+ * Collapse control characters and line breaks so a caller-supplied value
+ * cannot forge extra field lines in the prompt. The body keeps its own line
+ * breaks and sits between explicit markers.
+ */
+export function oneLine(value: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: strip control characters on purpose
+  return value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+}
+
+/** Render the send preview the user approves. The body is shown in full. */
 export function formatSendConfirmation(preview: SendPreview): string {
   const lines = ["Send this email?"];
-  for (const label of preview.labels ?? []) lines.push(`${label}`);
+  for (const label of preview.labels ?? []) lines.push(oneLine(label));
+  if (preview.from !== undefined) lines.push(`From: ${oneLine(preview.from)}`);
   const to = addressText(preview.to);
   const cc = addressText(preview.cc);
   const bcc = addressText(preview.bcc);
-  if (to !== undefined) lines.push(`To: ${to}`);
-  if (cc !== undefined) lines.push(`Cc: ${cc}`);
-  if (bcc !== undefined) lines.push(`Bcc: ${bcc}`);
-  lines.push(`Subject: ${preview.subject ?? "(none)"}`);
-  const attachments = preview.attachments ?? [];
-  lines.push(`Attachments: ${attachments.length > 0 ? attachments.join(", ") : "(none)"}`);
-  const body = preview.body ?? "";
+  if (preview.replyTo !== undefined) lines.push(`Reply-To: ${oneLine(preview.replyTo)}`);
+  if (to !== undefined) lines.push(`To: ${oneLine(to)}`);
+  if (cc !== undefined) lines.push(`Cc: ${oneLine(cc)}`);
+  if (bcc !== undefined) lines.push(`Bcc: ${oneLine(bcc)}`);
+  lines.push(`Subject: ${oneLine(preview.subject ?? "(none)")}`);
+  const attachments = (preview.attachments ?? []).map(oneLine);
+  lines.push(`Attachments: ${attachments.length > 0 ? attachments.join("; ") : "(none)"}`);
   lines.push("");
-  lines.push("Body:");
-  if (body.length > MAX_BODY_CHARS) {
-    lines.push(body.slice(0, MAX_BODY_CHARS));
-    lines.push(`[truncated, ${body.length} characters in full]`);
-  } else {
-    lines.push(body);
-  }
+  lines.push("----- body start -----");
+  lines.push(preview.body ?? "");
+  lines.push("----- body end -----");
   return lines.join("\n");
 }
 
 /**
- * Ask the host to approve one email send. `message` is the exact preview the
- * user approves. Resolves only on an explicit accept with decision "send";
- * every other outcome throws SendNotConfirmedError.
+ * Ask the host to approve one email send. `message` is the preview the user
+ * approves. Resolves only on an explicit accept with decision "send"; every
+ * other outcome throws SendNotConfirmedError.
  */
 export async function confirmEmailSend(
   elicit: ElicitationHandler | undefined,

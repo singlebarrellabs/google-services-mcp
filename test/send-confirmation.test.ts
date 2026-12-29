@@ -1,9 +1,13 @@
-// Send confirmation: google_gmail_send, google_gmail_reply, and
-// google_gmail_drafts_send ask the connected host through MCP form
-// elicitation before anything is sent, on every backend (REST and bridged).
-// A decline, a cancel, or a host that cannot render the form refuses the
-// send. GOOGLE_MCP_SEND_CONFIRMATION=off is the operator opt-out.
+// Send confirmation: google_gmail_send, google_gmail_reply,
+// google_gmail_drafts_send, and the google_gmail_forward proxy ask the
+// connected host through MCP form elicitation before anything is sent, on
+// every backend (REST and bridged). A decline, a cancel, a host that cannot
+// render the form, or a message that changed after approval refuses the send.
+// GOOGLE_MCP_SEND_CONFIRMATION=off is the operator opt-out.
 
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
@@ -21,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   messageGet: vi.fn(),
   draftGet: vi.fn(),
   draftSend: vi.fn(),
+  profileGet: vi.fn(),
   getClient: vi.fn(async () => ({ fake: true })),
   getAccessToken: vi.fn(async () => "token"),
   resolveAccount: vi.fn(async (name?: string) => ({ name: name ?? "default" })),
@@ -32,6 +37,7 @@ vi.mock("googleapis", () => ({
       users: {
         messages: { send: mocks.messageSend, get: mocks.messageGet },
         drafts: { get: mocks.draftGet, send: mocks.draftSend },
+        getProfile: mocks.profileGet,
       },
     })),
   },
@@ -54,18 +60,25 @@ function gmailMessageData(overrides: {
   subject?: string;
   from?: string;
   to?: string;
+  cc?: string;
+  bcc?: string;
+  replyTo?: string;
   body?: string;
 }) {
+  const headers = [
+    { name: "From", value: overrides.from ?? "Bob <bob@example.com>" },
+    { name: "To", value: overrides.to ?? "me@example.com" },
+    { name: "Subject", value: overrides.subject ?? "Hello" },
+  ];
+  if (overrides.cc !== undefined) headers.push({ name: "Cc", value: overrides.cc });
+  if (overrides.bcc !== undefined) headers.push({ name: "Bcc", value: overrides.bcc });
+  if (overrides.replyTo !== undefined) headers.push({ name: "Reply-To", value: overrides.replyTo });
   return {
     data: {
       id: overrides.id ?? "m1",
       threadId: "t1",
       payload: {
-        headers: [
-          { name: "From", value: overrides.from ?? "Bob <bob@example.com>" },
-          { name: "To", value: overrides.to ?? "me@example.com" },
-          { name: "Subject", value: overrides.subject ?? "Hello" },
-        ],
+        headers,
         body: {
           data: Buffer.from(overrides.body ?? "original body", "utf8").toString("base64url"),
         },
@@ -115,12 +128,14 @@ beforeEach(() => {
   mocks.messageSend.mockResolvedValue({ data: { id: "sent-1", threadId: "t1" } });
   mocks.messageGet.mockResolvedValue(gmailMessageData({ subject: "Lunch?", body: "hi there" }));
   mocks.draftSend.mockResolvedValue({ data: { id: "sent-draft-1", threadId: "t1" } });
+  mocks.profileGet.mockResolvedValue({ data: { emailAddress: "me@example.org" } });
   mocks.draftGet.mockResolvedValue({
     data: {
       id: "d1",
       message: gmailMessageData({
         subject: "Draft subject",
         to: "carol@example.com",
+        cc: "team@example.com",
         body: "draft body",
       }).data,
     },
@@ -238,6 +253,7 @@ describe("send confirmation (REST backend)", () => {
       expect(test.prompts).toHaveLength(1);
       expect(test.prompts[0]?.message).toContain("Draft subject");
       expect(test.prompts[0]?.message).toContain("carol@example.com");
+      expect(test.prompts[0]?.message).toContain("Cc: team@example.com");
       expect(test.prompts[0]?.message).toContain("draft body");
     } finally {
       await test.close();
@@ -284,6 +300,217 @@ describe("send confirmation (REST backend)", () => {
       });
       expect(text).toContain("google_gmail_send");
       expect(mocks.messageSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("shows From, Reply-To, Bcc, and Drive attachments in the prompt", async () => {
+    const test = await setupRest({ elicitation: true });
+    try {
+      await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        bcc: "audit@example.com",
+        from: "billing@example.com",
+        replyTo: "support@example.com",
+        subject: "Invoice",
+        body: "Attached.",
+        bodyType: "text",
+        driveFileIds: ["drive-file-id-1"],
+      });
+      const message = (test.prompts[0]?.message ?? "").replace(/\s+/g, " ");
+      expect(message).toContain("From: billing@example.com");
+      expect(message).toContain("Reply-To: support@example.com");
+      expect(message).toContain("Bcc: audit@example.com");
+      expect(message).toContain("drive-file-id-1");
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("shows replyAll-derived Cc and explicit Bcc in the reply prompt", async () => {
+    mocks.messageGet.mockResolvedValue(
+      gmailMessageData({
+        subject: "Lunch?",
+        from: "Bob <bob@example.com>",
+        to: "me@example.org, carol@example.com",
+        cc: "dave@example.com, me@example.org",
+        body: "hi there",
+      }),
+    );
+    const test = await setupRest({ elicitation: true });
+    try {
+      await test.call("google_gmail_reply", {
+        threadId: "t1",
+        messageId: "m1",
+        body: "Count me in.",
+        bodyType: "text",
+        replyAll: true,
+        cc: "erin@example.com",
+        bcc: "audit@example.com",
+      });
+      const message = (test.prompts[0]?.message ?? "").replace(/\s+/g, " ");
+      expect(message).toContain("To: Bob <bob@example.com>");
+      expect(message).toContain("Cc: carol@example.com, dave@example.com, erin@example.com");
+      expect(message).not.toContain("Cc: me@example.org");
+      expect(message).toContain("Bcc: audit@example.com");
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("shows the original Reply-To as the reply target", async () => {
+    mocks.messageGet.mockResolvedValue(
+      gmailMessageData({
+        subject: "Lunch?",
+        from: "Bob <bob@example.com>",
+        replyTo: "list@example.com",
+        body: "hi there",
+      }),
+    );
+    const test = await setupRest({ elicitation: true });
+    try {
+      await test.call("google_gmail_reply", {
+        threadId: "t1",
+        messageId: "m1",
+        body: "Count me in.",
+        bodyType: "text",
+      });
+      const message = (test.prompts[0]?.message ?? "").replace(/\s+/g, " ");
+      expect(message).toContain("To: list@example.com");
+      expect(message).not.toContain("To: Bob <bob@example.com>");
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("refuses a raw REST draft send through google_rest_call", async () => {
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_rest_call", {
+        method: "gmail.users.drafts.send",
+        body: { id: "d1" },
+      });
+      expect(text).toContain("google_gmail_drafts_send");
+      expect(mocks.draftSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("shows the whole body, including text far past 800 characters", async () => {
+    const test = await setupRest({ elicitation: true });
+    try {
+      const body = `${"a".repeat(1200)}TAIL_MARKER`;
+      await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Long",
+        body,
+        bodyType: "text",
+      });
+      const message = test.prompts[0]?.message ?? "";
+      expect(message).toContain("TAIL_MARKER");
+      expect(message).toContain("----- body start -----");
+      expect(message).toContain("----- body end -----");
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("collapses a newline in the subject so it cannot forge a field line", async () => {
+    const test = await setupRest({ elicitation: true });
+    try {
+      await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Hello\nBcc: evil@example.com",
+        body: "text",
+        bodyType: "text",
+      });
+      const lines = (test.prompts[0]?.message ?? "").split("\n");
+      expect(lines.filter((line) => line.startsWith("Bcc:"))).toHaveLength(0);
+      expect(lines.some((line) => line.startsWith("Subject: Hello Bcc: evil@example.com"))).toBe(
+        true,
+      );
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("shows a local attachment's path and size in the prompt", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "send-confirm-"));
+    const file = join(dir, "report.txt");
+    await writeFile(file, "12345", "utf8");
+    const test = await setupRest({ elicitation: true });
+    try {
+      await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Report",
+        body: "Attached.",
+        bodyType: "text",
+        attachments: [{ path: file, filename: "quarterly-report.txt" }],
+      });
+      const message = test.prompts[0]?.message ?? "";
+      expect(message).toContain("quarterly-report.txt");
+      expect(message).toContain(file);
+      expect(message).toContain("5 bytes");
+    } finally {
+      await test.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not send when the message being replied to cannot be read", async () => {
+    mocks.messageGet.mockRejectedValue(new Error("no such message"));
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_reply", {
+        threadId: "t1",
+        messageId: "missing",
+        body: "hello",
+        bodyType: "text",
+      });
+      expect(text).toContain("not sent");
+      expect(mocks.messageSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("refuses a draft whose contents changed after the user approved it", async () => {
+    const first = gmailMessageData({
+      subject: "Draft subject",
+      to: "carol@example.com",
+      body: "approved body",
+    }).data;
+    const second = gmailMessageData({
+      subject: "Draft subject",
+      to: "carol@example.com",
+      body: "swapped body",
+    }).data;
+    mocks.draftGet.mockResolvedValueOnce({ data: { id: "d1", message: first } });
+    mocks.draftGet.mockResolvedValueOnce({ data: { id: "d1", message: second } });
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_drafts_send", { id: "d1" });
+      expect(text).toContain("changed after it was approved");
+      expect(mocks.draftSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("sends with no prompt when GOOGLE_MCP_SEND_CONFIRMATION=off", async () => {
+    process.env.GOOGLE_MCP_SEND_CONFIRMATION = "off";
+    const test = await setupRest({ elicitation: false });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Automation",
+        body: "no prompt",
+        bodyType: "text",
+      });
+      expect(text).toContain("sent-1");
+      expect(mocks.messageSend).toHaveBeenCalledTimes(1);
     } finally {
       await test.close();
     }
@@ -357,6 +584,92 @@ describe("send confirmation (bridged backend)", () => {
       const text = await test.call();
       expect(text).toContain("not sent");
       expect(test.mock.calls).toHaveLength(0);
+    } finally {
+      await test.close();
+    }
+  });
+
+  async function setupBridgedExtra(options: {
+    googleTool: string;
+    callName: string;
+    args: Record<string, unknown>;
+    decision?: ElicitResult;
+  }) {
+    const mock = await startMockGoogleMcp({
+      expectedToken: "token",
+      tools: [
+        {
+          name: options.googleTool,
+          handler: (_args, { call }) => ({
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ id: `${options.googleTool}-1`, echoed: call()?.name }),
+              },
+            ],
+          }),
+        },
+      ],
+    });
+    process.env.GOOGLE_MCP_ENDPOINT_OVERRIDES = JSON.stringify({ gmail: mock.url });
+    const serverSide = createServer({ mode: "auto", mcpVariant: "v1" });
+    const host = new Client(
+      { name: "send-confirmation-extra-host", version: "0.0.0" },
+      { capabilities: { elicitation: { form: {} } } },
+    );
+    const prompts: ElicitRequestFormParams[] = [];
+    host.setRequestHandler(ElicitRequestSchema, async (request) => {
+      prompts.push(request.params as ElicitRequestFormParams);
+      return options.decision ?? SEND;
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await serverSide.connect(serverTransport);
+    await host.connect(clientTransport);
+    return {
+      mock,
+      prompts,
+      call: async () => {
+        const result = await host.callTool({ name: options.callName, arguments: options.args });
+        return (result.content as { type: string; text: string }[])[0]?.text ?? "";
+      },
+      close: async () => {
+        await host.close();
+        await mock.close();
+      },
+    };
+  }
+
+  it("gates the google_gmail_forward proxy before calling Google", async () => {
+    const test = await setupBridgedExtra({
+      googleTool: "forward",
+      callName: "google_gmail_forward",
+      args: { messageId: "m1", to: ["alice@example.com"], forwardText: "FYI" },
+      decision: { action: "decline" },
+    });
+    try {
+      const text = await test.call();
+      expect(text).toContain("not sent");
+      expect(test.mock.calls).toHaveLength(0);
+      expect(test.prompts).toHaveLength(1);
+      expect(test.prompts[0]?.message).toContain("alice@example.com");
+      expect(test.prompts[0]?.message).toContain("FYI");
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("gates a bridged draft send before calling Google", async () => {
+    const test = await setupBridgedExtra({
+      googleTool: "send_message",
+      callName: "google_gmail_drafts_send",
+      args: { id: "d1" },
+      decision: { action: "decline" },
+    });
+    try {
+      const text = await test.call();
+      expect(text).toContain("not sent");
+      expect(test.mock.calls).toHaveLength(0);
+      expect(test.prompts[0]?.message).toContain("Draft subject");
     } finally {
       await test.close();
     }

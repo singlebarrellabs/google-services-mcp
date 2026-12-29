@@ -406,12 +406,15 @@ that capability gets an error naming `--mode rest` (or `google_rest_call` for a
 Google-only proxy).
 
 Every Gmail send (`google_gmail_send`, `google_gmail_reply`,
-`google_gmail_drafts_send`) confirms through MCP form elicitation first, on
-every backend. The prompt shows the recipients, subject, body, and attachments;
-a decline, a cancel, or a client without form elicitation refuses the send.
-`google_rest_call` refuses the two Gmail send methods. Set
-`GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the prompt (default on; an unknown
-value fails startup).
+`google_gmail_drafts_send`, and `google_gmail_forward`) confirms through MCP
+form elicitation first, on every backend. The prompt shows the account,
+effective recipients (including Cc, Bcc, and replyAll-derived addresses), the
+From and Reply-To overrides, subject, the full body, and every attachment; a
+draft, reply, or forward preview reads its source through the Gmail REST API
+first and re-checks it after acceptance. A decline, a cancel, or a client
+without form elicitation refuses the send. `google_rest_call` refuses the two
+Gmail send methods. Set `GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the
+prompt (default on; an unknown value fails startup).
 
 ```bash
 npx -y google-services-mcp serve --mode auto
