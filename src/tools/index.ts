@@ -1,4 +1,5 @@
-import { stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Auth } from "googleapis";
@@ -64,6 +65,7 @@ import {
   deleteDrivePermission,
   downloadDriveFile,
   exportDriveFile,
+  getDriveAttachmentIdentity,
   getDriveFile,
   listDriveFiles,
   listDrivePermissions,
@@ -169,6 +171,7 @@ import { err, ok } from "../util/result.js";
 import {
   confirmEmailSend,
   formatSendConfirmation,
+  hasHeaderControl,
   SEND_CONFIRMATION_ENV,
   SendNotConfirmedError,
   type SendPreview,
@@ -313,10 +316,11 @@ export function registerTools(
   ): Promise<string> => {
     const shown = filename ?? basename(path);
     try {
-      const info = await stat(path);
-      return `${shown} (local file ${path}, ${info.size} bytes)`;
+      const bytes = await readFile(path);
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      return `${shown} (local file ${path}, ${bytes.length} bytes, sha256 ${digest})`;
     } catch {
-      return `${shown} (local file ${path}, size unavailable)`;
+      return `${shown} (local file ${path}, unreadable; the send will fail)`;
     }
   };
   const attachmentPreview = async (
@@ -345,8 +349,13 @@ export function registerTools(
       let label = `Drive file id ${id}`;
       if (client !== undefined) {
         try {
-          const file = await getDriveFile(client, { fileId: id });
-          if (file.name !== undefined) label = `Drive file ${file.name} (id ${id})`;
+          const file = await getDriveAttachmentIdentity(client, id);
+          const digest = file.md5Checksum
+            ? `md5 ${file.md5Checksum}`
+            : file.modifiedTime
+              ? `modified ${file.modifiedTime}`
+              : undefined;
+          label = `Drive file ${file.name ?? "(no name)"} (id ${id}${digest ? `, ${digest}` : ""})`;
         } catch {
           // The id still names the exact file that will be attached.
         }
@@ -354,6 +363,16 @@ export function registerTools(
       out.push(label);
     }
     return out;
+  };
+  const assertHeaderSafe = (value: unknown, field: string): void => {
+    const values = Array.isArray(value) ? value : [value];
+    for (const entry of values) {
+      if (typeof entry === "string" && hasHeaderControl(entry)) {
+        throw new SendNotConfirmedError(
+          `Email was not sent: ${field} contains a control character (line break or similar).`,
+        );
+      }
+    }
   };
   const sendPreview = async (name: string, args: Record<string, unknown>): Promise<SendPreview> => {
     const account = typeof args.account === "string" ? args.account : undefined;
@@ -364,6 +383,11 @@ export function registerTools(
       accountLabel = account === undefined ? undefined : `Account: ${account}`;
     }
     const labels = accountLabel === undefined ? [] : [accountLabel];
+    assertHeaderSafe(args.to, "to");
+    assertHeaderSafe(args.cc, "cc");
+    assertHeaderSafe(args.bcc, "bcc");
+    assertHeaderSafe(args.from, "from");
+    assertHeaderSafe(args.replyTo, "replyTo");
     const from = typeof args.from === "string" ? args.from : undefined;
     const replyTo = typeof args.replyTo === "string" ? args.replyTo : undefined;
     if (name === "google_gmail_send") {
@@ -432,12 +456,19 @@ export function registerTools(
             : typeof args.htmlBody === "string"
               ? args.htmlBody
               : "";
+        const marker = `[Forwards message ${String(args.messageId)} from ${original.from ?? "unknown sender"}; subject: ${original.subject ?? "(none)"}]`;
+        const originalBody = original.body ?? "";
         return {
           to: args.to as SendPreview["to"],
           cc: args.cc as SendPreview["cc"],
           bcc: args.bcc as SendPreview["bcc"],
           subject: `Fwd: ${original.subject ?? ""}`,
-          body: `${comment}${comment.length > 0 ? "\n\n" : ""}[Forwards message ${String(args.messageId)} from ${original.from ?? "unknown sender"}; subject: ${original.subject ?? "(none)"}]`,
+          body: [
+            ...(comment.length > 0 ? [comment] : []),
+            marker,
+            "----- forwarded message -----",
+            originalBody,
+          ].join("\n"),
           attachments: [...originalAttachments, ...addedAttachments],
           labels: [
             ...labels,

@@ -183,6 +183,30 @@ export async function getDriveFile(
   return mapFile(res.data);
 }
 
+/** Identity of a file about to be attached: name plus a content digest when Drive has one. */
+export interface DriveAttachmentIdentity {
+  name?: string;
+  md5Checksum?: string;
+  modifiedTime?: string;
+}
+
+export async function getDriveAttachmentIdentity(
+  client: Auth.OAuth2Client,
+  fileId: string,
+): Promise<DriveAttachmentIdentity> {
+  const drive = google.drive({ version: "v3", auth: client });
+  const res = await drive.files.get({
+    fileId,
+    fields: "name,md5Checksum,modifiedTime",
+    ...SHARED_DRIVE,
+  });
+  return {
+    name: res.data.name ?? undefined,
+    md5Checksum: res.data.md5Checksum ?? undefined,
+    modifiedTime: res.data.modifiedTime ?? undefined,
+  };
+}
+
 /** Create a file (text content) or a blank Google-native file (Doc/Sheet/Slides). */
 export async function uploadDriveFile(
   client: Auth.OAuth2Client,

@@ -562,7 +562,7 @@ async function buildRawEmail(
   extraHeaders?: string[],
   skipValidation = false,
 ): Promise<string> {
-  const to = joinRecipients(opts.to);
+  const to = sanitizeHeaderValue(joinRecipients(opts.to));
   if (!skipValidation) {
     if (!to) throw new Error("A recipient is required (to).");
     if (!opts.subject.trim() && !opts.body.trim()) {
@@ -573,9 +573,9 @@ async function buildRawEmail(
   const from = sanitizeHeaderValue(opts.from);
   if (from) lines.push(`From: ${from}`);
   lines.push(`To: ${to}`);
-  const cc = joinRecipients(opts.cc);
+  const cc = sanitizeHeaderValue(joinRecipients(opts.cc));
   if (cc) lines.push(`Cc: ${cc}`);
-  const bcc = joinRecipients(opts.bcc);
+  const bcc = sanitizeHeaderValue(joinRecipients(opts.bcc));
   if (bcc) lines.push(`Bcc: ${bcc}`);
   const replyTo = sanitizeHeaderValue(opts.replyTo);
   if (replyTo) lines.push(`Reply-To: ${replyTo}`);

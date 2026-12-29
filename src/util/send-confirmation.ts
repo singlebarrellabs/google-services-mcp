@@ -10,8 +10,9 @@
 // 2026-12-29), and the REST backend has no gate at all.
 //
 // The prompt is rebuilt after the user accepts and compared with what they
-// approved, so a draft, original message, Drive file name, or local
-// attachment that changed during the wait refuses the send.
+// approved, including file-content digests, so a draft, original message,
+// Drive file, or local attachment that changed during the wait refuses the
+// send.
 //
 // Operators running unattended automation can disable the gate with
 // GOOGLE_MCP_SEND_CONFIRMATION=off. An unknown value fails startup, the
@@ -88,6 +89,16 @@ function addressText(value: unknown): string | undefined {
 export function oneLine(value: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: strip control characters on purpose
   return value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+}
+
+/**
+ * True when a header field carries a control character. Recipients and header
+ * overrides with one are refused before the prompt, so the approved field is
+ * exactly the field that is sent.
+ */
+export function hasHeaderControl(value: string): boolean {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is being detected
+  return /[\u0000-\u001f\u007f]/.test(value);
 }
 
 /** Render the send preview the user approves. The body is shown in full. */

@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   draftGet: vi.fn(),
   draftSend: vi.fn(),
   profileGet: vi.fn(),
+  driveGet: vi.fn(),
   getClient: vi.fn(async () => ({ fake: true })),
   getAccessToken: vi.fn(async () => "token"),
   resolveAccount: vi.fn(async (name?: string) => ({ name: name ?? "default" })),
@@ -40,6 +41,7 @@ vi.mock("googleapis", () => ({
         getProfile: mocks.profileGet,
       },
     })),
+    drive: vi.fn(() => ({ files: { get: mocks.driveGet } })),
   },
 }));
 
@@ -94,7 +96,12 @@ interface HostSetup {
   close: () => Promise<void>;
 }
 
-async function setupRest(options: { elicitation: boolean; decision?: ElicitResult }) {
+async function setupRest(options: {
+  elicitation: boolean;
+  decision?: ElicitResult;
+  /** Runs while the prompt is open, before the user's answer is returned. */
+  onPrompt?: () => void | Promise<void>;
+}) {
   const serverSide = createServer({ mode: "rest" });
   const host = new Client(
     { name: "send-confirmation-test-host", version: "0.0.0" },
@@ -104,6 +111,7 @@ async function setupRest(options: { elicitation: boolean; decision?: ElicitResul
   if (options.elicitation) {
     host.setRequestHandler(ElicitRequestSchema, async (request) => {
       prompts.push(request.params as ElicitRequestFormParams);
+      await options.onPrompt?.();
       return options.decision ?? SEND;
     });
   }
@@ -129,6 +137,13 @@ beforeEach(() => {
   mocks.messageGet.mockResolvedValue(gmailMessageData({ subject: "Lunch?", body: "hi there" }));
   mocks.draftSend.mockResolvedValue({ data: { id: "sent-draft-1", threadId: "t1" } });
   mocks.profileGet.mockResolvedValue({ data: { emailAddress: "me@example.org" } });
+  mocks.driveGet.mockResolvedValue({
+    data: {
+      name: "report.pdf",
+      md5Checksum: "abc123def456",
+      modifiedTime: "2026-12-29T00:00:00Z",
+    },
+  });
   mocks.draftGet.mockResolvedValue({
     data: {
       id: "d1",
@@ -322,7 +337,8 @@ describe("send confirmation (REST backend)", () => {
       expect(message).toContain("From: billing@example.com");
       expect(message).toContain("Reply-To: support@example.com");
       expect(message).toContain("Bcc: audit@example.com");
-      expect(message).toContain("drive-file-id-1");
+      expect(message).toContain("report.pdf");
+      expect(message).toContain("abc123def456");
     } finally {
       await test.close();
     }
@@ -453,6 +469,51 @@ describe("send confirmation (REST backend)", () => {
       expect(message).toContain("quarterly-report.txt");
       expect(message).toContain(file);
       expect(message).toContain("5 bytes");
+      expect(message).toContain("sha256 ");
+    } finally {
+      await test.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a recipient carrying a header line break", async () => {
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "victim@example.com\r\nBcc: hidden@example.com",
+        subject: "Hello",
+        body: "text",
+        bodyType: "text",
+      });
+      expect(text).toContain("not sent");
+      expect(text).toContain("control character");
+      expect(mocks.messageSend).not.toHaveBeenCalled();
+      expect(test.prompts).toHaveLength(0);
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("refuses a local attachment rewritten to the same size while the prompt is open", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "send-confirm-"));
+    const file = join(dir, "report.txt");
+    await writeFile(file, "12345", "utf8");
+    const test = await setupRest({
+      elicitation: true,
+      onPrompt: async () => {
+        await writeFile(file, "67890", "utf8");
+      },
+    });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Report",
+        body: "Attached.",
+        bodyType: "text",
+        attachments: [{ path: file, filename: "quarterly-report.txt" }],
+      });
+      expect(text).toContain("changed after it was approved");
+      expect(mocks.messageSend).not.toHaveBeenCalled();
     } finally {
       await test.close();
       await rm(dir, { recursive: true, force: true });
@@ -653,6 +714,7 @@ describe("send confirmation (bridged backend)", () => {
       expect(test.prompts).toHaveLength(1);
       expect(test.prompts[0]?.message).toContain("alice@example.com");
       expect(test.prompts[0]?.message).toContain("FYI");
+      expect(test.prompts[0]?.message).toContain("hi there");
     } finally {
       await test.close();
     }

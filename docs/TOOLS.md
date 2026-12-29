@@ -144,23 +144,31 @@ through MCP form elicitation before it runs, on every backend (`rest`, `auto`,
 and `google-mcp`). The prompt shows the account, the From and Reply-To
 overrides when set, the effective To, Cc, and Bcc recipients, the subject, the
 full body, and every attachment: local files by recipient filename, local path,
-and size; Drive files by name and id; draft and forwarded originals by
-filename and size. A reply preview resolves its target the way the send path
-does: the original `Reply-To` when set, else `From`, plus `replyAll`-derived and
-explicit Cc, and the reply's own Bcc. A forward preview lists the original
-message's sender, subject, and attachments and the added comment. A reply,
-draft, or forward preview reads the source message through the Gmail REST API
-in every mode, including bridged modes, and fails closed when that read fails.
+size, and SHA-256 digest; Drive files by name, id, and MD5 checksum when Drive
+reports one (else modification time); draft and forwarded originals by
+filename and size. Recipient and header-override fields containing a control
+character such as a line break are refused before the prompt, because the send
+path emits those values as header lines. A reply preview resolves its target
+the way the send path does: the original `Reply-To` when set, else `From`, plus
+`replyAll`-derived and explicit Cc, and the reply's own Bcc. A forward preview
+shows the added comment, the original message's sender, subject, and
+attachments, and the original body that the forward discloses. A reply, draft,
+or forward preview reads the source message through the Gmail REST API in every
+mode, including bridged modes, and fails closed when that read fails.
+
 After the user accepts, the preview is built again and compared with what they
-approved; a draft, original message, or attachment that changed in the meantime
-refuses the send. A decline, a cancel, or a client without form elicitation
+approved, including the local-file digests and Drive checksums; a draft,
+original message, or attachment that changed in the meantime refuses the send.
+Gmail sends a draft or forward by its id, and the API has no version-conditioned
+send, so an edit that lands in the moment between that final check and the send
+cannot be excluded. A decline, a cancel, or a client without form elicitation
 refuses the send, so nothing is sent. For a reply, the body shown is the new
 body, not the quoted original. Set `GOOGLE_MCP_SEND_CONFIRMATION=off` to disable
 the prompt (default on; an unknown value fails startup).
 
 On the bridged path, Google's endpoint prompts for external sends and can skip
 sends to the account's own address or honor saved always-allow choices (Google
-Workspace MCP form elicitation guide,
+for Developers, "Handle user approvals with form elicitation",
 <https://developers.google.com/workspace/guides/mcp-elicitation>, checked
 2026-12-29), so its prompt still runs after this one where Google applies it.
 
