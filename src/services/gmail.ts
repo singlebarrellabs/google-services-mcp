@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Stats } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
@@ -7,6 +7,7 @@ import { google } from "googleapis";
 import { renderMessagePdf, stripHtml } from "../util/email-pdf.js";
 import type { ListPage } from "../util/pagination.js";
 import { resolveSavePath } from "../util/save-path.js";
+import type { ApprovedSendAttachments } from "../util/send-confirmation.js";
 import { downloadDriveFile, getDriveFile } from "./drive.js";
 
 /** A local file to attach to an outgoing message. */
@@ -39,6 +40,12 @@ export interface SendGmailOptions {
   driveFileIds?: string[];
   /** Gmail thread ID to add this message to. Omitted, Gmail starts a new thread. */
   threadId?: string;
+  /**
+   * Digests of the attachments the user approved in the confirmation prompt.
+   * When present, the bytes about to be sent are checked against them and a
+   * mismatch refuses the send.
+   */
+  approvedAttachments?: ApprovedSendAttachments;
 }
 
 export interface ListGmailOptions {
@@ -77,6 +84,8 @@ export interface ReplyGmailOptions {
   bcc?: string | string[];
   /** Derive Cc from the original To + Cc headers, minus this account and `from`. */
   replyAll?: boolean;
+  /** Digests of the attachments the user approved; see SendGmailOptions. */
+  approvedAttachments?: ApprovedSendAttachments;
 }
 
 export interface GmailMessageSummary {
@@ -487,9 +496,18 @@ const NATIVE_DRIVE_MIME: Record<string, string> = {
   "application/vnd.google-apps.script": "Google Apps Script",
 };
 
+function sha256Hex(buffer: Buffer): string {
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+function md5Hex(buffer: Buffer): string {
+  return createHash("md5").update(buffer).digest("hex");
+}
+
 async function resolveDriveAttachments(
   client: Auth.OAuth2Client,
   fileIds: string[],
+  approved: ApprovedSendAttachments | undefined,
 ): Promise<ResolvedAttachment[]> {
   const out: ResolvedAttachment[] = [];
   for (const fileId of fileIds) {
@@ -517,6 +535,10 @@ async function resolveDriveAttachments(
       throw new Error(`Unexpected savedTo result while attaching Drive file ${fileId}`);
     }
     const buffer = dl.binary ? Buffer.from(dl.data, "base64") : Buffer.from(dl.data, "utf8");
+    const expected = approved?.drive[fileId];
+    if (expected !== undefined && md5Hex(buffer) !== expected) {
+      throw new Error(`Drive file "${meta.name}" changed after it was approved; nothing was sent.`);
+    }
     out.push({
       buffer,
       filename: sanitizeFilename(meta.name),
@@ -534,6 +556,10 @@ async function resolveAttachments(
   const local = await Promise.all(
     (opts.attachments ?? []).map(async (att) => {
       const buffer = await readAttachment(att.path);
+      const expected = opts.approvedAttachments?.local[att.path];
+      if (expected !== undefined && sha256Hex(buffer) !== expected) {
+        throw new Error(`Attachment ${att.path} changed after it was approved; nothing was sent.`);
+      }
       const filename = sanitizeFilename(att.filename ?? basename(att.path));
       return {
         buffer,
@@ -545,7 +571,11 @@ async function resolveAttachments(
       };
     }),
   );
-  const drive = await resolveDriveAttachments(client, opts.driveFileIds ?? []);
+  const drive = await resolveDriveAttachments(
+    client,
+    opts.driveFileIds ?? [],
+    opts.approvedAttachments,
+  );
   return [...local, ...drive];
 }
 
@@ -889,6 +919,7 @@ export async function replyGmail(client: Auth.OAuth2Client, opts: ReplyGmailOpti
         driveFileIds: opts.driveFileIds,
         from: opts.from,
         replyTo: opts.replyTo,
+        approvedAttachments: opts.approvedAttachments,
       },
       client,
       [

@@ -410,11 +410,14 @@ Every Gmail send (`google_gmail_send`, `google_gmail_reply`,
 form elicitation first, on every backend. The prompt shows the account,
 effective recipients (including Cc, Bcc, and replyAll-derived addresses), the
 From and Reply-To overrides, subject, the full body (for a forward, the
-original body too), and every attachment (local files with path, size, and
-SHA-256; Drive files with name, id, and checksum); recipients with control
-characters are refused. A draft, reply, or forward preview reads its source
-through the Gmail REST API first and re-checks it after acceptance. A decline,
-a cancel, or a client without form elicitation refuses the send.
+original body and both comment forms), and every attachment (local files with
+path, size, and SHA-256; Drive files with name, id, and checksum; draft
+attachments with a SHA-256); recipients with control characters are refused,
+and `includeSignature` forward requests are refused because the signature
+cannot be shown. A draft, reply, or forward preview reads its source through
+the Gmail REST API first, and the preview is rebuilt and compared after
+acceptance, with local and Drive digests re-checked at send time. A decline, a
+cancel, or a client without form elicitation refuses the send.
 `google_rest_call` refuses the two Gmail send methods. Set
 `GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the prompt (default on; an unknown
 value fails startup).

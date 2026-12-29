@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Auth } from "googleapis";
@@ -96,6 +95,7 @@ import {
   deleteGmailFilter,
   deleteGmailLabel,
   deleteGmailMessage,
+  GMAIL_MAX_ATTACHMENT_BYTES,
   getGmailAttachment,
   getGmailDraft,
   getGmailMessage,
@@ -167,8 +167,12 @@ import {
   uploadVideo,
 } from "../services/youtube.js";
 import { isToolEnabled, type ServiceName } from "../tool-filter.js";
+import { readLocalFileBounded } from "../util/read-local-file.js";
 import { err, ok } from "../util/result.js";
 import {
+  APPROVED_SEND,
+  type ApprovedSendAttachments,
+  approvedAttachmentsOf,
   confirmEmailSend,
   formatSendConfirmation,
   hasHeaderControl,
@@ -313,19 +317,33 @@ export function registerTools(
   const localAttachmentText = async (
     path: string,
     filename: string | undefined,
+    approvals: ApprovedSendAttachments,
   ): Promise<string> => {
     const shown = filename ?? basename(path);
+    let bytes: Buffer;
     try {
-      const bytes = await readFile(path);
-      const digest = createHash("sha256").update(bytes).digest("hex");
-      return `${shown} (local file ${path}, ${bytes.length} bytes, sha256 ${digest})`;
-    } catch {
-      return `${shown} (local file ${path}, unreadable; the send will fail)`;
+      bytes = await readLocalFileBounded(path, GMAIL_MAX_ATTACHMENT_BYTES, {
+        notFound: (target) => new Error(`not found (${target})`),
+        notRegular: (target) => new Error(`not a regular file (${target})`),
+        tooLarge: (target, size, limit) =>
+          new Error(
+            `too large: ${size} bytes, over the ${limit}-byte attachment limit (${target})`,
+          ),
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new SendNotConfirmedError(
+        `Email was not sent: attachment ${path} could not be read for confirmation (${detail}).`,
+      );
     }
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    approvals.local[path] = digest;
+    return `${shown} (local file ${path}, ${bytes.length} bytes, sha256 ${digest})`;
   };
   const attachmentPreview = async (
     args: Record<string, unknown>,
     client: Auth.OAuth2Client | undefined,
+    approvals: ApprovedSendAttachments,
   ): Promise<string[]> => {
     const out: string[] = [];
     const list = Array.isArray(args.attachments) ? args.attachments : [];
@@ -335,7 +353,7 @@ export function registerTools(
       const path = typeof record.path === "string" ? record.path : undefined;
       const filename = typeof record.filename === "string" ? record.filename : undefined;
       if (path !== undefined) {
-        out.push(await localAttachmentText(path, filename));
+        out.push(await localAttachmentText(path, filename, approvals));
         continue;
       }
       if (typeof record.content === "string") {
@@ -355,6 +373,7 @@ export function registerTools(
             : file.modifiedTime
               ? `modified ${file.modifiedTime}`
               : undefined;
+          if (file.md5Checksum !== undefined) approvals.drive[id] = file.md5Checksum;
           label = `Drive file ${file.name ?? "(no name)"} (id ${id}${digest ? `, ${digest}` : ""})`;
         } catch {
           // The id still names the exact file that will be attached.
@@ -374,7 +393,18 @@ export function registerTools(
       }
     }
   };
-  const sendPreview = async (name: string, args: Record<string, unknown>): Promise<SendPreview> => {
+  const sendPreview = async (
+    name: string,
+    args: Record<string, unknown>,
+    approvals: ApprovedSendAttachments,
+  ): Promise<SendPreview> => {
+    if (name === "google_gmail_forward" && args.includeSignature === true) {
+      throw new SendNotConfirmedError(
+        "Email was not sent: includeSignature appends your configured Gmail signature, which " +
+          "the confirmation cannot show. Omit includeSignature and put the signature text in the " +
+          `comment, or set ${SEND_CONFIRMATION_ENV}=off for unattended sends.`,
+      );
+    }
     const account = typeof args.account === "string" ? args.account : undefined;
     let accountLabel: string | undefined;
     try {
@@ -404,7 +434,7 @@ export function registerTools(
         bcc: args.bcc as SendPreview["bcc"],
         subject: typeof args.subject === "string" ? args.subject : undefined,
         body: typeof args.body === "string" ? args.body : "",
-        attachments: await attachmentPreview(args, client),
+        attachments: await attachmentPreview(args, client, approvals),
         labels,
       };
     }
@@ -431,7 +461,7 @@ export function registerTools(
             : `Re: ${original.subject ?? ""}`
           ).replace(/[\r\n]+/g, " "),
           body: typeof args.body === "string" ? args.body : "",
-          attachments: await attachmentPreview(args, client),
+          attachments: await attachmentPreview(args, client, approvals),
           labels: [...labels, `Reply to message: ${String(args.messageId)}`],
         };
       } catch (error) {
@@ -449,13 +479,17 @@ export function registerTools(
           (att) =>
             `forwarded with the original: ${att.filename}${att.size !== undefined ? `, ${att.size} bytes` : ""}`,
         );
-        const addedAttachments = await attachmentPreview(args, undefined);
-        const comment =
-          typeof args.forwardText === "string"
-            ? args.forwardText
-            : typeof args.htmlBody === "string"
-              ? args.htmlBody
-              : "";
+        const addedAttachments = await attachmentPreview(args, undefined, approvals);
+        // The Google forward tool treats htmlBody as the rich comment and
+        // forwardText as its plain-text alternative; both are rendered so the
+        // approval covers what recipients receive.
+        const commentParts: string[] = [];
+        if (typeof args.forwardText === "string" && args.forwardText.length > 0) {
+          commentParts.push(`Plain-text comment:\n${args.forwardText}`);
+        }
+        if (typeof args.htmlBody === "string" && args.htmlBody.length > 0) {
+          commentParts.push(`HTML comment:\n${args.htmlBody}`);
+        }
         const marker = `[Forwards message ${String(args.messageId)} from ${original.from ?? "unknown sender"}; subject: ${original.subject ?? "(none)"}]`;
         const originalBody = original.body ?? "";
         return {
@@ -463,18 +497,9 @@ export function registerTools(
           cc: args.cc as SendPreview["cc"],
           bcc: args.bcc as SendPreview["bcc"],
           subject: `Fwd: ${original.subject ?? ""}`,
-          body: [
-            ...(comment.length > 0 ? [comment] : []),
-            marker,
-            "----- forwarded message -----",
-            originalBody,
-          ].join("\n"),
+          body: [...commentParts, marker, "----- forwarded message -----", originalBody].join("\n"),
           attachments: [...originalAttachments, ...addedAttachments],
-          labels: [
-            ...labels,
-            `Forward message: ${String(args.messageId)}`,
-            ...(args.includeSignature === true ? ["Includes Gmail signature"] : []),
-          ],
+          labels: [...labels, `Forward message: ${String(args.messageId)}`],
         };
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -486,15 +511,42 @@ export function registerTools(
     try {
       const client = await authManager.getClient(account);
       const draft = await getGmailDraft(client, { id: String(args.id) });
+      const draftAttachments: string[] = [];
+      for (const att of draft.attachments ?? []) {
+        let digestText = "";
+        if (att.id !== undefined) {
+          // Gmail exposes no digest of an attachment, so fetch the bytes and
+          // hash them; a replaced attachment changes this line.
+          const data = await getGmailAttachment(client, {
+            id: draft.id,
+            attachmentId: att.id,
+            partId: att.partId,
+            filename: att.filename,
+            mimeType: att.mimeType,
+            size: att.size,
+            maxBytes: GMAIL_MAX_ATTACHMENT_BYTES,
+          });
+          const bytes =
+            data.kind === "text"
+              ? Buffer.from(data.text, "utf8")
+              : data.kind === "base64"
+                ? Buffer.from(data.dataBase64, "base64")
+                : undefined;
+          if (bytes !== undefined) {
+            digestText = `, sha256 ${createHash("sha256").update(bytes).digest("hex")}`;
+          }
+        }
+        draftAttachments.push(
+          `${att.filename}${att.size !== undefined ? `, ${att.size} bytes` : ""}${digestText}`,
+        );
+      }
       return {
         to: draft.to,
         cc: draft.cc,
         bcc: draft.bcc,
         subject: draft.subject,
         body: draft.body,
-        attachments: (draft.attachments ?? []).map(
-          (att) => `${att.filename}${att.size !== undefined ? `, ${att.size} bytes` : ""}`,
-        ),
+        attachments: draftAttachments,
         labels: [...labels, `Draft: ${String(args.id)}`],
       };
     } catch (error) {
@@ -506,10 +558,14 @@ export function registerTools(
   };
   const withSendConfirmation =
     (name: string, handler: unknown) => async (args: Record<string, unknown>) => {
+      const approvals: ApprovedSendAttachments = { local: {}, drive: {} };
       try {
-        const approvedText = formatSendConfirmation(await sendPreview(name, args ?? {}));
+        const approvedText = formatSendConfirmation(await sendPreview(name, args ?? {}, approvals));
         await confirmEmailSend(elicitationRelay(server), approvedText);
-        const currentText = formatSendConfirmation(await sendPreview(name, args ?? {}));
+        const currentApprovals: ApprovedSendAttachments = { local: {}, drive: {} };
+        const currentText = formatSendConfirmation(
+          await sendPreview(name, args ?? {}, currentApprovals),
+        );
         if (currentText !== approvedText) {
           throw new SendNotConfirmedError(
             "Email was not sent: the message changed after it was approved. " +
@@ -520,7 +576,13 @@ export function registerTools(
         if (error instanceof SendNotConfirmedError) return err(error.message);
         throw error;
       }
-      return (handler as (a: Record<string, unknown>) => unknown)(args);
+      // The approved digests travel with the arguments; the send path checks
+      // the bytes it is about to send against them before building the message.
+      const handlerArgs = { ...(args ?? {}), [APPROVED_SEND]: approvals } as Record<
+        string,
+        unknown
+      >;
+      return (handler as (a: Record<string, unknown>) => unknown)(handlerArgs);
     };
 
   /**
@@ -754,21 +816,22 @@ export function registerTools(
         account: z.string().optional().describe("Account nickname to use."),
       },
     },
-    async ({
-      to,
-      subject,
-      body,
-      cc,
-      bcc,
-      bodyType,
-      attachments,
-      driveFileIds,
-      from,
-      replyTo,
-      threadId,
-      account,
-    }) =>
-      withClient(account, (client) =>
+    async (args) => {
+      const {
+        to,
+        subject,
+        body,
+        cc,
+        bcc,
+        bodyType,
+        attachments,
+        driveFileIds,
+        from,
+        replyTo,
+        threadId,
+        account,
+      } = args;
+      return withClient(account, (client) =>
         sendGmail(client, {
           to,
           subject,
@@ -781,8 +844,10 @@ export function registerTools(
           from,
           replyTo,
           threadId,
+          approvedAttachments: approvedAttachmentsOf(args),
         }),
-      ),
+      );
+    },
   );
 
   tool(
@@ -944,21 +1009,22 @@ export function registerTools(
         account: z.string().optional().describe("Account nickname to use."),
       },
     },
-    async ({
-      threadId,
-      messageId,
-      body,
-      bodyType,
-      attachments,
-      driveFileIds,
-      from,
-      replyTo,
-      cc,
-      bcc,
-      replyAll,
-      account,
-    }) =>
-      withClient(account, (client) =>
+    async (args) => {
+      const {
+        threadId,
+        messageId,
+        body,
+        bodyType,
+        attachments,
+        driveFileIds,
+        from,
+        replyTo,
+        cc,
+        bcc,
+        replyAll,
+        account,
+      } = args;
+      return withClient(account, (client) =>
         replyGmail(client, {
           threadId,
           messageId,
@@ -971,8 +1037,10 @@ export function registerTools(
           cc,
           bcc,
           replyAll,
+          approvedAttachments: approvedAttachmentsOf(args),
         }),
-      ),
+      );
+    },
   );
 
   tool(

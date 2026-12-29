@@ -44,6 +44,7 @@
 // the upstream tool has no `negatedQuery`, `excludeChats` or `forward` field,
 // which now fail closed.
 
+import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import {
   GMAIL_MAX_ATTACHMENT_BYTES,
@@ -54,6 +55,7 @@ import {
   splitAddressList,
 } from "../../services/gmail.js";
 import { readLocalFileBounded } from "../../util/read-local-file.js";
+import { approvedAttachmentsOf } from "../../util/send-confirmation.js";
 import type { BridgedToolAdapter } from "../adapter.js";
 import { restLabelVisibility } from "./gmail-normalize.js";
 import { compact, recordFrom } from "./wire-shape.js";
@@ -104,7 +106,11 @@ function bodyFields(args: Record<string, unknown>): { body?: string; htmlBody?: 
 }
 
 /** Upstream takes inline base64 attachments; read each local path into one. */
-async function mapAttachments(attachments: unknown[]): Promise<Record<string, unknown>[]> {
+async function mapAttachments(
+  attachments: unknown[],
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>[]> {
+  const approved = approvedAttachmentsOf(args);
   const mapped: Record<string, unknown>[] = [];
   for (const entry of attachments) {
     const att = recordFrom(entry);
@@ -127,6 +133,13 @@ async function mapAttachments(attachments: unknown[]): Promise<Record<string, un
             "single-attachment limit.",
         ),
     });
+    const expectedDigest = approved?.local[path];
+    if (
+      expectedDigest !== undefined &&
+      createHash("sha256").update(bytes).digest("hex") !== expectedDigest
+    ) {
+      throw new Error(`Attachment ${path} changed after it was approved; nothing was sent.`);
+    }
     const requestedName =
       typeof att.filename === "string" && att.filename.length > 0 ? att.filename : basename(path);
     const filename = sanitizeFilename(requestedName);
@@ -158,7 +171,7 @@ function withAttachments(
     throw new Error("attachments must be an array.");
   }
   if (attachments.length === 0) return mapped;
-  return mapAttachments(attachments).then((items) => ({ ...mapped, attachments: items }));
+  return mapAttachments(attachments, args).then((items) => ({ ...mapped, attachments: items }));
 }
 
 function rejectUnsupportedAttachments(args: Record<string, unknown>): void {

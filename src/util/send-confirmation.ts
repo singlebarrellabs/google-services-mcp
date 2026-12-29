@@ -45,6 +45,32 @@ export class SendNotConfirmedError extends Error {
   }
 }
 
+/**
+ * Content digests of the attachments the user approved. The gate attaches
+ * them to the handler arguments under APPROVED_SEND, and the send path checks
+ * the bytes it is about to send against them before building the message.
+ */
+export interface ApprovedSendAttachments {
+  /** Local attachment path -> SHA-256 hex of the approved bytes. */
+  local: Record<string, string>;
+  /** Drive file id -> MD5 hex reported by Drive at approval time. */
+  drive: Record<string, string>;
+}
+
+/** Symbol key under which the gate hands the approved digests to the handler. */
+export const APPROVED_SEND: unique symbol = Symbol("approvedSendAttachments");
+
+/** Read the approved digests the gate attached to a handler's arguments, if any. */
+export function approvedAttachmentsOf(args: unknown): ApprovedSendAttachments | undefined {
+  if (args === null || typeof args !== "object") return undefined;
+  const value = (args as Record<symbol, unknown>)[APPROVED_SEND];
+  if (value === null || typeof value !== "object") return undefined;
+  const record = value as Partial<ApprovedSendAttachments>;
+  if (record.local === null || typeof record.local !== "object") return undefined;
+  if (record.drive === null || typeof record.drive !== "object") return undefined;
+  return record as ApprovedSendAttachments;
+}
+
 function unsupportedMessage(): string {
   return (
     "Email was not sent: this server confirms every email send through MCP form elicitation, " +

@@ -76,11 +76,14 @@ Every Gmail send (`google_gmail_send`, `google_gmail_reply`,
 `google_gmail_drafts_send`, and the `google_gmail_forward` proxy) confirms with
 the user through MCP form elicitation before it runs, on every backend
 (`src/util/send-confirmation.ts`, wired in `src/tools/index.ts`). The prompt
-shows the full message; recipients with control characters are refused; reply,
-draft, and forward previews read the source over the Gmail REST API in every
-mode and are re-checked after acceptance. `google_rest_call` refuses the two
-Gmail send methods. `GOOGLE_MCP_SEND_CONFIRMATION=off` disables the prompt;
-unset or on keeps it, and an unknown value fails startup.
+shows the full message; recipients with control characters are refused;
+forward `includeSignature` is refused; reply, draft, and forward previews read
+the source over the Gmail REST API in every mode and are re-checked after
+acceptance, and the approved attachment digests ride on the handler arguments
+under `APPROVED_SEND` so the send path re-checks the bytes it sends.
+`google_rest_call` refuses the two Gmail send methods.
+`GOOGLE_MCP_SEND_CONFIRMATION=off` disables the prompt; unset or on keeps it,
+and an unknown value fails startup.
 
 ## Conventions
 

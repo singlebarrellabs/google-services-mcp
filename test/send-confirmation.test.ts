@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   draftSend: vi.fn(),
   profileGet: vi.fn(),
   driveGet: vi.fn(),
+  attachmentGet: vi.fn(),
   getClient: vi.fn(async () => ({ fake: true })),
   getAccessToken: vi.fn(async () => "token"),
   resolveAccount: vi.fn(async (name?: string) => ({ name: name ?? "default" })),
@@ -36,7 +37,11 @@ vi.mock("googleapis", () => ({
   google: {
     gmail: vi.fn(() => ({
       users: {
-        messages: { send: mocks.messageSend, get: mocks.messageGet },
+        messages: {
+          send: mocks.messageSend,
+          get: mocks.messageGet,
+          attachments: { get: mocks.attachmentGet },
+        },
         drafts: { get: mocks.draftGet, send: mocks.draftSend },
         getProfile: mocks.profileGet,
       },
@@ -66,6 +71,7 @@ function gmailMessageData(overrides: {
   bcc?: string;
   replyTo?: string;
   body?: string;
+  attachment?: { filename: string; size: number; mimeType?: string };
 }) {
   const headers = [
     { name: "From", value: overrides.from ?? "Bob <bob@example.com>" },
@@ -75,6 +81,16 @@ function gmailMessageData(overrides: {
   if (overrides.cc !== undefined) headers.push({ name: "Cc", value: overrides.cc });
   if (overrides.bcc !== undefined) headers.push({ name: "Bcc", value: overrides.bcc });
   if (overrides.replyTo !== undefined) headers.push({ name: "Reply-To", value: overrides.replyTo });
+  const parts = overrides.attachment
+    ? [
+        {
+          partId: "1",
+          filename: overrides.attachment.filename,
+          mimeType: overrides.attachment.mimeType ?? "application/pdf",
+          body: { attachmentId: "att1", size: overrides.attachment.size },
+        },
+      ]
+    : [];
   return {
     data: {
       id: overrides.id ?? "m1",
@@ -84,7 +100,7 @@ function gmailMessageData(overrides: {
         body: {
           data: Buffer.from(overrides.body ?? "original body", "utf8").toString("base64url"),
         },
-        parts: [],
+        parts,
       },
     },
   };
@@ -137,6 +153,9 @@ beforeEach(() => {
   mocks.messageGet.mockResolvedValue(gmailMessageData({ subject: "Lunch?", body: "hi there" }));
   mocks.draftSend.mockResolvedValue({ data: { id: "sent-draft-1", threadId: "t1" } });
   mocks.profileGet.mockResolvedValue({ data: { emailAddress: "me@example.org" } });
+  mocks.attachmentGet.mockResolvedValue({
+    data: { data: Buffer.from("attachment bytes", "utf8").toString("base64url") },
+  });
   mocks.driveGet.mockResolvedValue({
     data: {
       name: "report.pdf",
@@ -476,6 +495,71 @@ describe("send confirmation (REST backend)", () => {
     }
   });
 
+  it("refuses a local attachment that cannot be read, before prompting", async () => {
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_send", {
+        to: "alice@example.com",
+        subject: "Report",
+        body: "Attached.",
+        bodyType: "text",
+        attachments: [{ path: "/nonexistent/send-confirmation-missing.pdf" }],
+      });
+      expect(text).toContain("not sent");
+      expect(text).toContain("could not be read");
+      expect(test.prompts).toHaveLength(0);
+      expect(mocks.messageSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("shows a draft attachment digest and refuses when it changes", async () => {
+    const draftMessage = gmailMessageData({
+      subject: "Draft subject",
+      to: "carol@example.com",
+      body: "draft body",
+      attachment: { filename: "scan.pdf", size: 16 },
+    });
+    mocks.draftGet.mockResolvedValue({ data: { id: "d1", message: draftMessage.data } });
+    mocks.messageGet.mockResolvedValue(draftMessage);
+    const test = await setupRest({ elicitation: true });
+    try {
+      await test.call("google_gmail_drafts_send", { id: "d1" });
+      const message = test.prompts[0]?.message ?? "";
+      expect(message).toContain("scan.pdf");
+      expect(message).toContain(", 16 bytes, sha256 ");
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("refuses a draft attachment replaced with same-size bytes during the prompt", async () => {
+    const draftMessage = gmailMessageData({
+      subject: "Draft subject",
+      to: "carol@example.com",
+      body: "draft body",
+      attachment: { filename: "scan.pdf", size: 16 },
+    });
+    mocks.draftGet.mockResolvedValue({ data: { id: "d1", message: draftMessage.data } });
+    mocks.messageGet.mockResolvedValue(draftMessage);
+    // Same byte length, different content: the digest comparison must catch it.
+    mocks.attachmentGet.mockResolvedValueOnce({
+      data: { data: Buffer.from("attachment bytes", "utf8").toString("base64url") },
+    });
+    mocks.attachmentGet.mockResolvedValueOnce({
+      data: { data: Buffer.from("ATTACHMENT BYTES", "utf8").toString("base64url") },
+    });
+    const test = await setupRest({ elicitation: true });
+    try {
+      const text = await test.call("google_gmail_drafts_send", { id: "d1" });
+      expect(text).toContain("changed after it was approved");
+      expect(mocks.draftSend).not.toHaveBeenCalled();
+    } finally {
+      await test.close();
+    }
+  });
+
   it("refuses a recipient carrying a header line break", async () => {
     const test = await setupRest({ elicitation: true });
     try {
@@ -715,6 +799,46 @@ describe("send confirmation (bridged backend)", () => {
       expect(test.prompts[0]?.message).toContain("alice@example.com");
       expect(test.prompts[0]?.message).toContain("FYI");
       expect(test.prompts[0]?.message).toContain("hi there");
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("shows both the plain-text and HTML forward comments", async () => {
+    const test = await setupBridgedExtra({
+      googleTool: "forward",
+      callName: "google_gmail_forward",
+      args: {
+        messageId: "m1",
+        to: ["alice@example.com"],
+        forwardText: "FYI plain",
+        htmlBody: "<p>FYI rich</p>",
+      },
+    });
+    try {
+      await test.call();
+      const message = test.prompts[0]?.message ?? "";
+      expect(message).toContain("Plain-text comment:");
+      expect(message).toContain("FYI plain");
+      expect(message).toContain("HTML comment:");
+      expect(message).toContain("<p>FYI rich</p>");
+    } finally {
+      await test.close();
+    }
+  });
+
+  it("refuses a forward that asks Gmail to append the configured signature", async () => {
+    const test = await setupBridgedExtra({
+      googleTool: "forward",
+      callName: "google_gmail_forward",
+      args: { messageId: "m1", to: ["alice@example.com"], includeSignature: true },
+    });
+    try {
+      const text = await test.call();
+      expect(text).toContain("not sent");
+      expect(text).toContain("includeSignature");
+      expect(test.mock.calls).toHaveLength(0);
+      expect(test.prompts).toHaveLength(0);
     } finally {
       await test.close();
     }
