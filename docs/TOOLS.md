@@ -61,6 +61,10 @@ with `node scripts/generate-rest-discovery-snapshot.mjs`.
   resolves against the save root.
 - `account` (string, optional) — account nickname to use.
 
+`google_rest_call` refuses `gmail.users.messages.send` and
+`gmail.users.drafts.send`; the named send tools confirm the message with the
+user before sending.
+
 Uploads are bounded by the method's discovery `maxSize` and
 `GOOGLE_MCP_MAX_UPLOAD_BYTES` (default 128 MiB). Binary responses are returned
 inline only under `GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES` (default 6 MiB); pass
@@ -133,6 +137,55 @@ it cannot show; for a Google-only proxy, which has no named REST tool, the error
 names `google_rest_call` as the `--mode rest` path. `auto` relays the same
 prompts; when a client cannot render one the tool fails closed and never falls
 back to REST silently.
+
+Every Gmail send (`google_gmail_send`, `google_gmail_reply`,
+`google_gmail_drafts_send`, and the `google_gmail_forward` proxy) confirms
+through MCP form elicitation before it runs, on every backend (`rest`, `auto`,
+and `google-mcp`). The prompt shows the account, the From and Reply-To
+overrides when set, the effective To, Cc, and Bcc recipients, the subject, the
+full body, and every attachment: local files by recipient filename, local path,
+size, and SHA-256 digest; Drive files by name, id, and MD5 checksum when Drive
+reports one, else a SHA-256 digest of bytes downloaded at preview time; draft
+and forwarded originals by filename and size; draft attachments include parts Gmail returns inline in
+`body.data` without an attachment id, each hashed by its bytes. When Drive
+returns no checksum its size is checked and the bytes are downloaded through a
+bounded read (aborted past the attachment limit) to compute SHA-256; a Drive
+metadata or byte read failure, or an oversized file, refuses the send before
+the prompt. Recipient and header-override fields containing a control
+character such as a line break are refused before the prompt, because the send
+path emits those values as header lines. A local attachment is read through the
+same bounded reader as the send path and refused when unreadable or over the
+attachment limit. A reply preview resolves its target the way the send path
+does: the original `Reply-To` when set, else `From`, plus `replyAll`-derived and
+explicit Cc, and the reply's own Bcc. A forward preview shows both the
+plain-text and HTML comments when both are supplied, the original message's
+sender, subject, and attachments, and the original body that the forward
+discloses; `includeSignature` is refused because the confirmation cannot show
+the signature Gmail would append. A draft send preview hashes each draft
+attachment's bytes. A reply, draft, or forward preview reads the source message
+through the Gmail REST API in every mode, including bridged modes, and fails
+closed when that read fails.
+
+After the user accepts, the preview is built again and compared with what they
+approved, including attachment digests; a draft, original message, or
+attachment that changed in the meantime refuses the send. The approved local
+and Drive digests also travel to the send path, which requires a digest for
+every local and Drive attachment and re-checks the bytes it is about to send
+against it before building the message (REST send and reply, and local
+attachments on the bridged path); a missing or mismatched digest refuses the
+send. Gmail sends a draft or forward by its id, and the API has no
+version-conditioned send, so an edit that lands in the moment between that
+final check and the send cannot be excluded. A decline, a cancel, or a client
+without form elicitation refuses the send, so nothing is sent. For a reply,
+the body shown is the new body, not the quoted original. Set
+`GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the prompt (default on; an
+unknown value fails startup).
+
+On the bridged path, Google's endpoint prompts for external sends and can skip
+sends to the account's own address or honor saved always-allow choices (Google
+for Developers, "Handle user approvals with form elicitation",
+<https://developers.google.com/workspace/guides/mcp-elicitation>, checked
+2026-12-29), so its prompt still runs after this one where Google applies it.
 
 `google_calendar_list_events` routes to Google MCP `list_events` in `auto` and
 is `partial`: upstream has no `singleEvents` switch, so a recurring series is
@@ -728,6 +781,9 @@ have no raw bytes, so the send is refused and names the file. Export the file
 does not set `In-Reply-To`/`References`, so per-message reply threading stays
 the caller's job (`google_gmail_reply` does both for a known message).
 
+Confirms the message with the user through MCP form elicitation before
+sending; see the send-confirmation note above.
+
 ### `google_gmail_list`
 
 List messages, newest first, with an optional Gmail search query.
@@ -796,6 +852,9 @@ original message, or pass `cc`/`bcc` explicitly.
 | `cc` | string \| string[] | optional. Explicit CC, merged with `replyAll` results. |
 | `bcc` | string \| string[] | optional. Explicit BCC. Never derived. |
 | `replyAll` | boolean | optional. CC the original `To` + `Cc`, minus this account. |
+
+Confirms the reply with the user through MCP form elicitation before sending;
+the prompt shows the original subject (`Re: …`) and the new body.
 
 ### `google_gmail_list_attachments`
 
@@ -927,7 +986,9 @@ Fetch a single draft with parsed headers, body and attachment metadata.
 
 ### `google_gmail_drafts_send`
 
-Send an existing draft email.
+Send an existing draft email. Confirms the draft with the user through MCP form
+elicitation before sending; the prompt shows the draft's recipients, subject,
+body, and attachments.
 
 | arg | type | notes |
 | --- | --- | --- |

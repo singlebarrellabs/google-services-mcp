@@ -405,6 +405,26 @@ confirmation prompt is relayed through MCP form elicitation; a client without
 that capability gets an error naming `--mode rest` (or `google_rest_call` for a
 Google-only proxy).
 
+Every Gmail send (`google_gmail_send`, `google_gmail_reply`,
+`google_gmail_drafts_send`, and `google_gmail_forward`) confirms through MCP
+form elicitation first, on every backend. The prompt shows the account,
+effective recipients (including Cc, Bcc, and replyAll-derived addresses), the
+From and Reply-To overrides, subject, the full body (for a forward, the
+original body and both comment forms), and every attachment (local files with
+path, size, and SHA-256; Drive files with name, id, and checksum; draft
+attachments with a SHA-256); recipients with control characters are refused,
+and `includeSignature` forward requests are refused because the signature
+cannot be shown. Drive attachments need a content digest: the Drive MD5
+checksum, else a SHA-256 of the downloaded bytes, and a Drive read failure
+refuses the send. A draft, reply, or forward preview reads its source through
+the Gmail REST API first, and the preview is rebuilt and compared after
+acceptance, with local and Drive digests required and re-checked at send time.
+A decline, a
+cancel, or a client without form elicitation refuses the send.
+`google_rest_call` refuses the two Gmail send methods. Set
+`GOOGLE_MCP_SEND_CONFIRMATION=off` to disable the prompt (default on; an unknown
+value fails startup).
+
 ```bash
 npx -y google-services-mcp serve --mode auto
 ```
@@ -520,6 +540,8 @@ GOOGLE_MCP_MAX_UPLOAD_BYTES=134217728  # buffered upload cap in bytes (default 1
 GOOGLE_MCP_REQUEST_TIMEOUT_MS=300000   # dynamic REST request timeout in ms (default 5 min)
 GOOGLE_MCP_MAX_INLINE_RESPONSE_BYTES=6291456  # inline binary response cap (default 6 MiB)
 GOOGLE_MCP_GMAIL_REST_WRITES=on  # opt in to Gmail trash/untrash/modify on REST in auto (default off)
+# disable the per-send confirmation prompt (default on; unattended automation only)
+GOOGLE_MCP_SEND_CONFIRMATION=off
 # A client secret supplied through the environment is never written to
 # config.json; an invalid port fails at startup instead of binding a NaN port.
 # Full redirect URI override. Takes precedence over REDIRECT_PORT and must

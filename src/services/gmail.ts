@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Stats } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
@@ -7,6 +7,7 @@ import { google } from "googleapis";
 import { renderMessagePdf, stripHtml } from "../util/email-pdf.js";
 import type { ListPage } from "../util/pagination.js";
 import { resolveSavePath } from "../util/save-path.js";
+import type { ApprovedSendAttachments } from "../util/send-confirmation.js";
 import { downloadDriveFile, getDriveFile } from "./drive.js";
 
 /** A local file to attach to an outgoing message. */
@@ -39,6 +40,12 @@ export interface SendGmailOptions {
   driveFileIds?: string[];
   /** Gmail thread ID to add this message to. Omitted, Gmail starts a new thread. */
   threadId?: string;
+  /**
+   * Digests of the attachments the user approved in the confirmation prompt.
+   * When present, the bytes about to be sent are checked against them and a
+   * mismatch refuses the send.
+   */
+  approvedAttachments?: ApprovedSendAttachments;
 }
 
 export interface ListGmailOptions {
@@ -77,6 +84,8 @@ export interface ReplyGmailOptions {
   bcc?: string | string[];
   /** Derive Cc from the original To + Cc headers, minus this account and `from`. */
   replyAll?: boolean;
+  /** Digests of the attachments the user approved; see SendGmailOptions. */
+  approvedAttachments?: ApprovedSendAttachments;
 }
 
 export interface GmailMessageSummary {
@@ -89,12 +98,61 @@ export interface GmailMessageDetail extends GmailMessageSummary {
   labelIds?: string[];
   from?: string;
   to?: string;
+  cc?: string;
+  bcc?: string;
+  replyTo?: string;
   subject?: string;
   date?: string;
   body: string;
   hasAttachments: boolean;
   /** Attachment metadata (filename/mimeType/size). Empty when none. */
   attachments: GmailAttachmentInfo[];
+}
+
+export interface ReplyRecipientsOptions {
+  /** Explicit Cc recipients, merged on top of any replyAll-derived list. */
+  cc?: string | string[];
+  /** Derive Cc from the original To + Cc headers, minus this account and `from`. */
+  replyAll?: boolean;
+  /** Send-as alias for the reply; excluded from a replyAll derived list. */
+  from?: string;
+  /** The account's own address; excluded from a replyAll derived list. */
+  accountEmail?: string;
+}
+
+/**
+ * Recipients a reply is addressed to: the original Reply-To when set, else
+ * From, plus any Cc. Shared by replyGmail and the send confirmation preview so
+ * the prompt shows exactly who the reply reaches.
+ */
+export function replyRecipients(
+  original: Pick<GmailMessageDetail, "from" | "replyTo" | "to" | "cc">,
+  opts: ReplyRecipientsOptions,
+): { to: string; cc: string[] } {
+  const to = original.replyTo || original.from || "";
+  // Gmail's reply-all: original To + Cc, minus this account (and the send-as
+  // alias, which is also "me") and minus anyone already in To.
+  const exclude = new Set(splitAddressList(to).map(bareAddress));
+  let derivedCc: string[] = [];
+  if (opts.replyAll) {
+    if (opts.accountEmail) exclude.add(bareAddress(opts.accountEmail));
+    if (opts.from) exclude.add(bareAddress(opts.from));
+    derivedCc = uniqueAddresses(
+      [splitAddressList(original.to), splitAddressList(original.cc)],
+      exclude,
+    );
+  }
+  // Explicit cc is merged on top of the derived list (and deduped against it),
+  // but is never silently dropped for being the account's own address.
+  const cc = uniqueAddresses([derivedCc, splitAddressList(joinRecipients(opts.cc))]);
+  return { to, cc };
+}
+
+/** The account's own address, used to exclude it from a replyAll Cc list. */
+export async function getGmailProfileEmail(client: Auth.OAuth2Client): Promise<string | undefined> {
+  const gmail = google.gmail({ version: "v1", auth: client });
+  const profile = await gmail.users.getProfile({ userId: "me" });
+  return profile.data.emailAddress ?? undefined;
 }
 
 const CRLF = "\r\n";
@@ -438,9 +496,18 @@ const NATIVE_DRIVE_MIME: Record<string, string> = {
   "application/vnd.google-apps.script": "Google Apps Script",
 };
 
+function sha256Hex(buffer: Buffer): string {
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+function md5Hex(buffer: Buffer): string {
+  return createHash("md5").update(buffer).digest("hex");
+}
+
 async function resolveDriveAttachments(
   client: Auth.OAuth2Client,
   fileIds: string[],
+  approved: ApprovedSendAttachments | undefined,
 ): Promise<ResolvedAttachment[]> {
   const out: ResolvedAttachment[] = [];
   for (const fileId of fileIds) {
@@ -468,6 +535,28 @@ async function resolveDriveAttachments(
       throw new Error(`Unexpected savedTo result while attaching Drive file ${fileId}`);
     }
     const buffer = dl.binary ? Buffer.from(dl.data, "base64") : Buffer.from(dl.data, "utf8");
+    if (approved !== undefined) {
+      const expected = approved.drive[fileId];
+      if (expected === undefined) {
+        throw new Error(
+          `Drive file "${meta.name}" has no approved content digest; nothing was sent.`,
+        );
+      }
+      const separator = expected.indexOf(":");
+      const algorithm = expected.slice(0, separator);
+      const hex = expected.slice(separator + 1);
+      if (algorithm !== "md5" && algorithm !== "sha256") {
+        throw new Error(
+          `Drive file "${meta.name}" has an unrecognized approved digest; nothing was sent.`,
+        );
+      }
+      const actual = algorithm === "md5" ? md5Hex(buffer) : sha256Hex(buffer);
+      if (actual !== hex) {
+        throw new Error(
+          `Drive file "${meta.name}" changed after it was approved; nothing was sent.`,
+        );
+      }
+    }
     out.push({
       buffer,
       filename: sanitizeFilename(meta.name),
@@ -485,6 +574,19 @@ async function resolveAttachments(
   const local = await Promise.all(
     (opts.attachments ?? []).map(async (att) => {
       const buffer = await readAttachment(att.path);
+      if (opts.approvedAttachments !== undefined) {
+        const expected = opts.approvedAttachments.local[att.path];
+        if (expected === undefined) {
+          throw new Error(
+            `Attachment ${att.path} has no approved content digest; nothing was sent.`,
+          );
+        }
+        if (sha256Hex(buffer) !== expected) {
+          throw new Error(
+            `Attachment ${att.path} changed after it was approved; nothing was sent.`,
+          );
+        }
+      }
       const filename = sanitizeFilename(att.filename ?? basename(att.path));
       return {
         buffer,
@@ -496,7 +598,11 @@ async function resolveAttachments(
       };
     }),
   );
-  const drive = await resolveDriveAttachments(client, opts.driveFileIds ?? []);
+  const drive = await resolveDriveAttachments(
+    client,
+    opts.driveFileIds ?? [],
+    opts.approvedAttachments,
+  );
   return [...local, ...drive];
 }
 
@@ -513,7 +619,7 @@ async function buildRawEmail(
   extraHeaders?: string[],
   skipValidation = false,
 ): Promise<string> {
-  const to = joinRecipients(opts.to);
+  const to = sanitizeHeaderValue(joinRecipients(opts.to));
   if (!skipValidation) {
     if (!to) throw new Error("A recipient is required (to).");
     if (!opts.subject.trim() && !opts.body.trim()) {
@@ -524,9 +630,9 @@ async function buildRawEmail(
   const from = sanitizeHeaderValue(opts.from);
   if (from) lines.push(`From: ${from}`);
   lines.push(`To: ${to}`);
-  const cc = joinRecipients(opts.cc);
+  const cc = sanitizeHeaderValue(joinRecipients(opts.cc));
   if (cc) lines.push(`Cc: ${cc}`);
-  const bcc = joinRecipients(opts.bcc);
+  const bcc = sanitizeHeaderValue(joinRecipients(opts.bcc));
   if (bcc) lines.push(`Bcc: ${bcc}`);
   const replyTo = sanitizeHeaderValue(opts.replyTo);
   if (replyTo) lines.push(`Reply-To: ${replyTo}`);
@@ -641,6 +747,7 @@ function parseHeaders(headers: Array<{ name?: string | null; value?: string | nu
     replyTo: headerValue(headers, "Reply-To"),
     to: headerValue(headers, "To"),
     cc: headerValue(headers, "Cc"),
+    bcc: headerValue(headers, "Bcc"),
     subject: headerValue(headers, "Subject"),
     date: headerValue(headers, "Date"),
     messageId: headerValue(headers, "Message-ID"),
@@ -727,6 +834,9 @@ function mapGmailMessage(msg: gmail_v1.Schema$Message): GmailMessageDetail {
     snippet: msg.snippet ?? undefined,
     from: parsed.from,
     to: parsed.to,
+    ...(parsed.cc !== undefined ? { cc: parsed.cc } : {}),
+    ...(parsed.bcc !== undefined ? { bcc: parsed.bcc } : {}),
+    ...(parsed.replyTo !== undefined ? { replyTo: parsed.replyTo } : {}),
     subject: parsed.subject,
     date: parsed.date,
     body: extractBody(payload),
@@ -810,23 +920,15 @@ export async function replyGmail(client: Auth.OAuth2Client, opts: ReplyGmailOpti
   const headers = orig.payload?.headers ?? [];
   const parsed = parseHeaders(headers);
 
-  const to = parsed.replyTo || parsed.from;
-  // Gmail's reply-all: original To + Cc, minus this account (and the send-as
-  // alias, which is also "me") and minus anyone already in To.
-  const exclude = new Set(splitAddressList(to).map(bareAddress));
-  let derivedCc: string[] = [];
-  if (opts.replyAll) {
-    const profile = await gmail.users.getProfile({ userId: "me" });
-    if (profile.data.emailAddress) exclude.add(bareAddress(profile.data.emailAddress));
-    if (opts.from) exclude.add(bareAddress(opts.from));
-    derivedCc = uniqueAddresses(
-      [splitAddressList(parsed.to), splitAddressList(parsed.cc)],
-      exclude,
-    );
-  }
-  // Explicit cc is merged on top of the derived list (and deduped against it),
-  // but is never silently dropped for being the account's own address.
-  const cc = uniqueAddresses([derivedCc, splitAddressList(joinRecipients(opts.cc))]);
+  // The profile round-trip happens only when replyAll needs the account's own
+  // address to exclude.
+  const accountEmail = opts.replyAll
+    ? ((await gmail.users.getProfile({ userId: "me" })).data.emailAddress ?? undefined)
+    : undefined;
+  const { to, cc } = replyRecipients(
+    { from: parsed.from, replyTo: parsed.replyTo, to: parsed.to, cc: parsed.cc },
+    { cc: opts.cc, replyAll: opts.replyAll, from: opts.from, accountEmail },
+  );
 
   const subject = (
     parsed.subject.startsWith("Re:") ? parsed.subject : `Re: ${parsed.subject}`
@@ -844,6 +946,7 @@ export async function replyGmail(client: Auth.OAuth2Client, opts: ReplyGmailOpti
         driveFileIds: opts.driveFileIds,
         from: opts.from,
         replyTo: opts.replyTo,
+        approvedAttachments: opts.approvedAttachments,
       },
       client,
       [
@@ -1015,6 +1118,80 @@ export async function listGmailAttachments(
   const gmail = google.gmail({ version: "v1", auth: client });
   const res = await gmail.users.messages.get({ userId: "me", id: opts.id, format: "full" });
   return collectAttachments(res.data.payload);
+}
+
+/** One file-bearing part of a message with a SHA-256 digest of its bytes. */
+export interface AttachmentDigest {
+  filename: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  /** True when Gmail returned the bytes inline (`body.data`) rather than by attachment id. */
+  inline: boolean;
+}
+
+/**
+ * Inventory every file-bearing part of a message (including small attachments
+ * Gmail returns inline in `body.data` without an attachment id) and hash its
+ * bytes. A part whose filename is set but whose bytes cannot be fetched
+ * throws, so a caller can refuse the send.
+ */
+export async function listAttachmentDigests(
+  client: Auth.OAuth2Client,
+  messageId: string,
+): Promise<AttachmentDigest[]> {
+  const gmail = google.gmail({ version: "v1", auth: client });
+  const msg = (await gmail.users.messages.get({ userId: "me", id: messageId, format: "full" }))
+    .data;
+  const parts: gmail_v1.Schema$MessagePart[] = [];
+  const walk = (p: gmail_v1.Schema$MessagePart | null | undefined) => {
+    if (!p) return;
+    if (p.filename && p.filename.length > 0) parts.push(p);
+    if (Array.isArray(p.parts)) p.parts.forEach(walk);
+  };
+  walk(msg.payload);
+  const out: AttachmentDigest[] = [];
+  for (const part of parts) {
+    const filename = part.filename as string;
+    const mimeType = part.mimeType ?? "application/octet-stream";
+    if (part.body?.attachmentId) {
+      // Download with the fresh id from this fetch: Gmail rotates it per read.
+      const res = await gmail.users.messages.attachments.get({
+        userId: "me",
+        messageId,
+        id: part.body.attachmentId,
+      });
+      const raw = res.data.data;
+      // A genuinely empty attachment returns `data: ""`; only a missing value
+      // is unreadable.
+      if (typeof raw !== "string") {
+        throw new Error(`Gmail returned no bytes for attachment "${filename}".`);
+      }
+      const bytes = Buffer.from(raw, "base64url");
+      out.push({
+        filename,
+        mimeType,
+        size: bytes.length,
+        sha256: sha256Hex(bytes),
+        inline: false,
+      });
+      continue;
+    }
+    if (typeof part.body?.data === "string") {
+      // An empty string is a valid zero-byte inline attachment.
+      const bytes = Buffer.from(part.body.data, "base64url");
+      out.push({
+        filename,
+        mimeType,
+        size: bytes.length,
+        sha256: sha256Hex(bytes),
+        inline: true,
+      });
+      continue;
+    }
+    throw new Error(`Attachment "${filename}" has neither inline bytes nor an attachment id.`);
+  }
+  return out;
 }
 
 /** Download a single attachment by messageId + attachmentId (or stable partId). */
@@ -1402,6 +1579,9 @@ export async function getGmailDraft(
     snippet: msg.snippet ?? undefined,
     from: parsed.from,
     to: parsed.to,
+    ...(parsed.cc !== undefined ? { cc: parsed.cc } : {}),
+    ...(parsed.bcc !== undefined ? { bcc: parsed.bcc } : {}),
+    ...(parsed.replyTo !== undefined ? { replyTo: parsed.replyTo } : {}),
     subject: parsed.subject,
     date: parsed.date,
     body: extractBody(payload),

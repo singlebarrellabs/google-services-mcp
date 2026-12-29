@@ -167,7 +167,7 @@ describe("Google-only proxy manifest", () => {
       expectedToken: "token",
       tools: [
         {
-          name: "forward",
+          name: "label_message",
           handler: () => ({
             content: [{ type: "text", text: JSON.stringify({ id: "f1", ok: true }) }],
           }),
@@ -178,13 +178,13 @@ describe("Google-only proxy manifest", () => {
     const { client, server } = await listRegistered({ mode: "auto" });
     try {
       const result = await client.callTool({
-        name: "google_gmail_forward",
-        arguments: { messageId: "m1", to: ["alice@example.com"], account: "work" },
+        name: "google_gmail_label_message",
+        arguments: { messageId: "m1", labelIds: ["L1"], account: "work" },
       });
       const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
       expect(JSON.parse(text)).toEqual({ id: "f1", ok: true });
-      expect(mock.calls[0]?.name).toBe("forward");
-      expect(mock.calls[0]?.args).toEqual({ messageId: "m1", to: ["alice@example.com"] });
+      expect(mock.calls[0]?.name).toBe("label_message");
+      expect(mock.calls[0]?.args).toEqual({ messageId: "m1", labelIds: ["L1"] });
       expect(mocks.resolveAccount).toHaveBeenCalledWith("work");
       expect(mocks.getClient).not.toHaveBeenCalled();
     } finally {

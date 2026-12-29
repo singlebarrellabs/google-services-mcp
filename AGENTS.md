@@ -49,6 +49,7 @@ src/
     index.ts              # registerTools(server): REST + Google MCP tool surface
   util/
     result.ts             # ok/text/err/noAccountsHint
+    send-confirmation.ts  # per-send elicitation gate for the Gmail send tools
 test/                     # vitest suites, mirrored layout
 ```
 
@@ -71,6 +72,19 @@ Gmail endpoint refuses Spam messages) or REST when they lack an adapter.
 (`google_rest_methods`, `google_rest_call`, 136 total). The generic tools also
 register in `auto` but not strict `google-mcp`, and `--services rest` selects
 them alone. Default MCP variant is `v1`.
+Every Gmail send (`google_gmail_send`, `google_gmail_reply`,
+`google_gmail_drafts_send`, and the `google_gmail_forward` proxy) confirms with
+the user through MCP form elicitation before it runs, on every backend
+(`src/util/send-confirmation.ts`, wired in `src/tools/index.ts`). The prompt
+shows the full message; recipients with control characters are refused;
+forward `includeSignature` is refused; reply, draft, and forward previews read
+the source over the Gmail REST API in every mode and are re-checked after
+acceptance, and the approved attachment digests ride on the handler arguments
+under `APPROVED_SEND` so the send path re-checks the bytes it sends and refuses
+a missing or mismatched digest.
+`google_rest_call` refuses the two Gmail send methods.
+`GOOGLE_MCP_SEND_CONFIRMATION=off` disables the prompt; unset or on keeps it,
+and an unknown value fails startup.
 
 ## Conventions
 
