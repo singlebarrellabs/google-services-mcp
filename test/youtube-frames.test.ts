@@ -185,7 +185,8 @@ describe("getFrames thumbnails", () => {
   });
 
   it("rethrows a non-cap thumbnail read error instead of trying the next variant", async () => {
-    stubFetch(() => {
+    const calls = stubFetch((url) => {
+      if (!url.includes("maxresdefault")) return jpegResponse();
       const failing = new ReadableStream<Uint8Array>({
         start(controller) {
           controller.error(new Error("connection reset"));
@@ -196,6 +197,7 @@ describe("getFrames thumbnails", () => {
     await expect(getFrames({ videoId: "dQw4w9WgXcQ", mode: "thumbnail" })).rejects.toThrow(
       /connection reset/,
     );
+    expect(calls.filter((c) => c.url.startsWith("https://i.ytimg.com/"))).toHaveLength(1);
   });
 
   it("skips an over-cap thumbnail variant and uses the next one that fits", async () => {
