@@ -116,8 +116,9 @@ tools on throwaway objects and compares result keys, values and readback (the
 record read back over REST after the write).
 
 Counts against the 2026-12-18 Google surface: 74 bridged (24 read, 50 write),
-48 google-only, 59 rest-only (57 named tools plus the 2 dynamic REST tools)
-and 5 local = 186 tools. In `auto`, every bridged and google-only tool routes
+48 google-only, 59 rest-only (55 REST-only named tools, the public YouTube
+transcript and frames tools, and the 2 dynamic REST tools) and 5 local = 186
+tools. In `auto`, every bridged and google-only tool routes
 to Google MCP; with `GOOGLE_MCP_GMAIL_REST_WRITES=on`, the three Gmail writes
 marked `restInAuto` use their local REST handler instead, `rest-only` tools
 use REST and `local` tools run in-process. Google's `/mcp/v1` has 102 tools

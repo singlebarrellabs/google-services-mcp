@@ -46,11 +46,12 @@ export type TranscriptOutput = TranscriptResult | { savedTo: string };
 
 /**
  * Hosts a caption URL may use. Player-response data is scraped from YouTube
- * and untrusted, so the caption fetch never leaves youtube.com.
+ * and untrusted, so the caption fetch stays on youtube.com; redirects are
+ * refused in `fetchWithRetry`, so a 3xx cannot bounce it elsewhere either.
  */
 function isAllowedCaptionHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
-  return host === "youtube.com" || host.endsWith(".youtube.com");
+  return host === "youtube.com" || host === "www.youtube.com";
 }
 
 /** Validate a track `baseUrl` and force `fmt=json3` on it. */
@@ -133,7 +134,9 @@ function decodeEntities(text: string): string {
       const value = code.startsWith("#x")
         ? Number.parseInt(code.slice(2), 16)
         : Number.parseInt(code.slice(1), 10);
-      return Number.isFinite(value) ? String.fromCodePoint(value) : whole;
+      return Number.isFinite(value) && value >= 0 && value <= 0x10ffff
+        ? String.fromCodePoint(value)
+        : whole;
     },
   );
 }

@@ -113,6 +113,66 @@ describe("fetchPlayerResponse", () => {
     expect(player.captionTracks).toHaveLength(3);
   });
 
+  it("refuses redirects instead of following them", async () => {
+    const fetchImpl = fetchStub(
+      () => new Response(null, { status: 302, headers: { location: "https://evil.example/" } }),
+    );
+    await expect(
+      fetchPlayerResponse("dQw4w9WgXcQ", { fetchImpl, retryDelayMs: 1 }),
+    ).rejects.toThrow(/HTTP 302/);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ redirect: "manual" }),
+    );
+  });
+
+  it("treats an age gate as sign-in and still tries the watch page", async () => {
+    const calls: string[] = [];
+    const html = `<html><script>var ytInitialPlayerResponse = ${JSON.stringify({
+      playabilityStatus: { status: "OK" },
+      videoDetails: { title: "From the page" },
+    })};</script></html>`;
+    const fetchImpl = fetchStub((url) => {
+      calls.push(url);
+      return url.includes("/youtubei/v1/player")
+        ? new Response(
+            JSON.stringify({
+              playabilityStatus: {
+                status: "LOGIN_REQUIRED",
+                reason: "Sign in to confirm your age",
+              },
+            }),
+            { status: 200 },
+          )
+        : new Response(html, { status: 200 });
+    });
+    const player = await fetchPlayerResponse("dQw4w9WgXcQ", { fetchImpl, retryDelayMs: 1 });
+    expect(player.title).toBe("From the page");
+    expect(calls.some((url) => url.includes("/watch?v="))).toBe(true);
+  });
+
+  it("reports an age gate as a sign-in error when no page data is available", async () => {
+    const fetchImpl = fetchStub((url) =>
+      url.includes("/youtubei/v1/player")
+        ? new Response(
+            JSON.stringify({
+              playabilityStatus: {
+                status: "LOGIN_REQUIRED",
+                reason: "Sign in to confirm your age",
+              },
+            }),
+            { status: 200 },
+          )
+        : new Response("<html><body>no player response</body></html>", { status: 200 }),
+    );
+    const error = await fetchPlayerResponse("dQw4w9WgXcQ", {
+      fetchImpl,
+      retryDelayMs: 1,
+    }).catch((caught: unknown) => caught as Error);
+    expect(error.message).toMatch(/requires sign-in/);
+    expect(error.message).not.toMatch(/bot check/);
+  });
+
   it("reports a bot check with a clear error", async () => {
     const fetchImpl = fetchStub((url) =>
       url.includes("/youtubei/v1/player")
