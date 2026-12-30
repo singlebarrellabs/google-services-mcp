@@ -102,10 +102,10 @@ describe("parseStoryboardSpec", () => {
       "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L0/default.jpg?sqp=abc123&sigh=rs$SIG0",
     );
     expect(storyboardSheetUrl(spec, spec.levels[2] as never, 0)).toBe(
-      "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L2/M2.jpg?sqp=abc123&sigh=rs$SIG2",
+      "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L2/M0.jpg?sqp=abc123&sigh=rs$SIG2",
     );
     expect(storyboardSheetUrl(spec, spec.levels[2] as never, 2)).toBe(
-      "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L2/M4.jpg?sqp=abc123&sigh=rs$SIG2",
+      "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L2/M2.jpg?sqp=abc123&sigh=rs$SIG2",
     );
   });
 
@@ -188,8 +188,8 @@ describe("getFrames storyboards", () => {
       timesSec: [0, 5, 60],
     });
     expect(result.frames.map((f) => f.url)).toEqual([
+      "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L2/M0.jpg?sqp=abc123&sigh=rs$SIG2",
       "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L2/M2.jpg?sqp=abc123&sigh=rs$SIG2",
-      "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L2/M4.jpg?sqp=abc123&sigh=rs$SIG2",
     ]);
     expect(result.frames[0]).toMatchObject({ kind: "storyboard", level: 2, sheet: 0, timeSec: 0 });
     expect(result.frames[1]).toMatchObject({ kind: "storyboard", level: 2, sheet: 2, timeSec: 60 });
@@ -223,7 +223,7 @@ describe("getFrames storyboards", () => {
     });
     // Tile 25 (nearest to 24.6 s) starts sheet 1; the floor, tile 24, is sheet 0.
     expect(result.frames[0]).toMatchObject({ level: 2, sheet: 1, timeSec: 24.6 });
-    expect(result.frames[0]?.url).toContain("/storyboard3_L2/M3.jpg");
+    expect(result.frames[0]?.url).toContain("/storyboard3_L2/M1.jpg");
   });
 
   it("errors for a time past the storyboard's coverage", async () => {

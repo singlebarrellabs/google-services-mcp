@@ -133,22 +133,22 @@ export function parseStoryboardSpec(spec: string): StoryboardSpec {
 }
 
 /**
- * URL of one storyboard sheet. Level 0 names its first sheet `default`; other
- * levels number sheets `M<level>` for the first and keep counting up across
- * sheets (`M<level + sheet>`). Sheet names were checked against i.ytimg.com on
- * 2026-12-30 on a long video's storyboard spec: level 1 sheet 0 (`M1`),
- * level 2 sheets 0-2 (`M2`, `M3`, `M4`) returned HTTP 200.
+ * URL of one storyboard sheet. Level 0 names its single sheet `default`; every
+ * other level numbers its sheets from `M0`. Checked against i.ytimg.com on
+ * 2026-12-30 with video 9bZkp7q19f0: level 1 serves `M0` (800x450) and `M1`
+ * (800x135); level 2 serves `M0` through `M5`, with `M5` a 480x90 partial
+ * sheet (128 tiles at 25 per sheet).
  */
 export function storyboardSheetUrl(
   spec: StoryboardSpec,
   level: StoryboardLevel,
   sheet: number,
 ): string {
-  const name = level.index === 0 ? "default" : `M${level.index + sheet}`;
+  const name = level.index === 0 ? "default" : `M${sheet}`;
   const url = spec.template
     .replace(/\$L/g, String(level.index))
     .replace(/\$N/g, name)
-    .replace(/\$M/g, String(level.index + sheet));
+    .replace(/\$M/g, String(sheet));
   return `${url}${url.includes("?") ? "&" : "?"}sigh=${level.sigh}`;
 }
 
