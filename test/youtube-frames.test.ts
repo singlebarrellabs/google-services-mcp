@@ -171,7 +171,7 @@ describe("getFrames thumbnails", () => {
     expect(getClient).not.toHaveBeenCalled();
   });
 
-  it("rejects an image over the response cap", async () => {
+  it("rejects an image over the response cap when no variant fits", async () => {
     stubFetch(
       () =>
         new Response(new Uint8Array(JPEG), {
@@ -181,7 +181,25 @@ describe("getFrames thumbnails", () => {
     );
     await expect(
       getFrames({ videoId: "dQw4w9WgXcQ", mode: "thumbnail", maxResponseBytes: 4 }),
-    ).rejects.toThrow(/cap/);
+    ).rejects.toThrow(new RegExp(`${JPEG.length} bytes, over the 4-byte cap`));
+  });
+
+  it("skips an over-cap thumbnail variant and uses the next one that fits", async () => {
+    const calls = stubFetch((url) =>
+      url.includes("maxresdefault")
+        ? new Response(new Uint8Array(64), {
+            status: 200,
+            headers: { "content-type": "image/jpeg", "content-length": "64" },
+          })
+        : jpegResponse(),
+    );
+    const result = await getFrames({
+      videoId: "dQw4w9WgXcQ",
+      mode: "thumbnail",
+      maxResponseBytes: 20,
+    });
+    expect(result.frames[0]?.url).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/sddefault.jpg");
+    expect(calls.filter((c) => c.url.startsWith("https://i.ytimg.com/"))).toHaveLength(2);
   });
 
   it("errors when every thumbnail variant is missing", async () => {

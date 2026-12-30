@@ -66,17 +66,37 @@ describe("response caps", () => {
     await expect(readResponseText(response, 10)).rejects.toThrow(/100 bytes, over the 10-byte cap/);
   });
 
-  it("rejects a streamed body that grows past the cap", async () => {
+  it("strips a leading BOM before parsing the player response", async () => {
+    const fetchImpl = vi.fn(async () => new Response(`\uFEFF${PLAYER_FIXTURE}`, { status: 200 }));
+    const player = await fetchPlayerResponse("dQw4w9WgXcQ", {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(player.title).toBe("Fixture video");
+  });
+
+  it("rejects a streamed body that grows past the cap and cancels the stream", async () => {
+    let cancelled = false;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new Uint8Array(8));
         controller.enqueue(new Uint8Array(8));
-        controller.close();
+      },
+      cancel() {
+        cancelled = true;
       },
     });
     await expect(readResponseBytes(new Response(stream), 10)).rejects.toThrow(
       /exceeded the 10-byte cap/,
     );
+    expect(cancelled).toBe(true);
+  });
+
+  it("rejects a non-finite or negative cap instead of disabling it", async () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
+      await expect(readResponseText(new Response("hi"), bad)).rejects.toThrow(
+        /non-negative finite number/,
+      );
+    }
   });
 
   it("caps the player response body", async () => {
@@ -87,7 +107,7 @@ describe("response caps", () => {
         maxResponseBytes: 10,
         retryDelayMs: 1,
       }),
-    ).rejects.toThrow(/cap/);
+    ).rejects.toThrow(/over the 10-byte cap|exceeded the 10-byte cap/);
   });
 });
 

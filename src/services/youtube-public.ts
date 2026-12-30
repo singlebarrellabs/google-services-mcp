@@ -46,6 +46,10 @@ export async function readResponseBytes(
   response: Response,
   maxBytes: number = DEFAULT_MAX_RESPONSE_BYTES,
 ): Promise<Buffer> {
+  if (!Number.isFinite(maxBytes) || maxBytes < 0) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("maxResponseBytes must be a non-negative finite number.");
+  }
   const declared = response.headers.get("content-length");
   if (declared !== null) {
     const size = Number(declared);
@@ -346,7 +350,7 @@ export async function fetchPlayerResponse(
       const body = await readResponseText(response, maxBytes);
       let raw: RawPlayerResponse | null = null;
       try {
-        raw = JSON.parse(body) as RawPlayerResponse;
+        raw = JSON.parse(body.replace(/^\uFEFF/, "")) as RawPlayerResponse;
       } catch {
         raw = null;
       }
