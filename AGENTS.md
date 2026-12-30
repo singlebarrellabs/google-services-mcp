@@ -101,6 +101,14 @@ and an unknown value fails startup.
   `server.tool()` is deprecated.
 - **Tool naming**: `google_<domain>_<action>`, snake_case — avoids collision
   with client-native tools.
+- **Upstream response conventions**: a fixture test locks the convention the
+  code encodes, not the upstream one. Before a PR adds or changes a URL
+  template or field parsing read from an undocumented upstream response (such
+  as the player response, timedtext or storyboard sheets), run one read-only
+  live check against the host the URL template targets (for example i.ytimg.com
+  for storyboard sheets) and record what came back in the code comment (video
+  ID, date, status, sizes or dimensions). When the check cannot run, report
+  that and quote the error instead of asserting the convention.
 - **Errors**: return
   `{ isError: true, content: [{ type: "text", text: "Error: <message>" }] }`
   via `err()`.
