@@ -225,6 +225,21 @@ After a release, move the personal account's npm publish emails out of the
 inbox (`in:inbox from:npmjs.com`) with `google_gmail_trash` (recoverable, not
 permanent delete) and keep the npm inbox at 0.
 
+### Validate the published package after every release
+
+A green `publish` job is not the end of a release. After the version lands on
+npm, install it in a scratch directory and exercise it the way a user does:
+
+- `npm i google-services-mcp@<version> @modelcontextprotocol/sdk` in a
+  `mktemp -d` scratch directory, never in the repo.
+- Connect a stdio MCP client to `npx -y google-services-mcp@<version> serve
+  --services <changed service>`.
+- Check `tools/list` contains the new or changed tool names.
+- Run one live call per changed tool and one error path, and check the
+  returned content blocks and values, not only that the call resolved.
+
+A release is done when this passes, not when CI's `publish` job is green.
+
 ### Force pushes never publish
 
 A push with `github.event.forced == true` skips the `publish` job entirely — no
