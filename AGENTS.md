@@ -113,9 +113,8 @@ and an unknown value fails startup.
   for storyboard sheets) and record what came back in the code comment (video
   ID, date, status, sizes or dimensions). When the check cannot run, report
   that and quote the error instead of asserting the convention.
-- **Errors**: return
-  `{ isError: true, content: [{ type: "text", text: "Error: <message>" }] }`
-  via `err()`.
+- **Errors**: return `err(error)`: one text block `Error: <message>` with no
+  `isError` flag.
 - **Local file I/O**: `path` reads a local file; `saveToPath` writes bytes to
   one and returns `{ savedTo }` instead of the inline payload. New byte-returning
   tools follow this pair. Dynamic REST `upload.path` is confined to
@@ -224,6 +223,30 @@ All publishing happens from GitHub Actions via npm **trusted publishing**
 After a release, move the personal account's npm publish emails out of the
 inbox (`in:inbox from:npmjs.com`) with `google_gmail_trash` (recoverable, not
 permanent delete) and keep the npm inbox at 0.
+
+### Validate the published package after every release
+
+A green `publish` job does not show the package works once installed. After
+the version lands on npm, install it in a `mktemp -d` scratch directory, never
+in the repo: `npm i google-services-mcp@<version> @modelcontextprotocol/sdk@^1`.
+Connect a stdio MCP client to `npx google-services-mcp serve --services
+<changed service>` in that directory (the local install, no `-y`); the service
+names are listed in `src/tool-filter.ts`.
+
+- Check `tools/list` contains the new or changed tool names and schemas.
+- Run one live call per changed read-only tool and check the returned content
+  blocks and values, not only that the call resolved. Never call a write tool
+  (send, trash, create, upload, update) against a real account as a release
+  check; offline tests cover writes, and a release that changes a write tool
+  gets no live check under this section. The public
+  YouTube tools (`google_youtube_transcript`, `google_youtube_frames`) need no
+  configured account; Google API tools need an account already added
+  (`google-services-mcp add <name>`).
+- Run one error path on a read-only tool (for example
+  `google_youtube_transcript` with `videoId: "not a video"`) and check the text
+  block starts with `Error:`.
+
+A release is done when this passes.
 
 ### Force pushes never publish
 
