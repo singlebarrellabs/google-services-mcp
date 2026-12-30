@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,6 +98,16 @@ describe("uploadRoot and resolveUploadPath", () => {
     const savePipe = join(root, "save.fifo");
     execFileSync("mkfifo", [savePipe]);
     await expect(reserveSavePath(savePipe)).rejects.toThrow(/regular file/);
+  });
+
+  it("refuses commit when the parent directory is swapped for an outside symlink", async () => {
+    const reservation = await reserveSavePath(join(root, "dir", "file.txt"));
+    const outside = join(base, "outside");
+    mkdirSync(outside);
+    rmSync(join(root, "dir"), { recursive: true, force: true });
+    symlinkSync(outside, join(root, "dir"));
+    await expect(reservation.commit()).rejects.toThrow(/must stay inside/);
+    expect(existsSync(join(outside, "file.txt"))).toBe(false);
   });
 
   it("reserves a temp save file and leaves an existing target intact on abort", async () => {

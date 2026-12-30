@@ -169,6 +169,13 @@ export interface SaveReservation {
   abort(): Promise<void>;
 }
 
+async function assertParentContained(root: string, abs: string, realRoot: string): Promise<void> {
+  const realParent = await realpathOrNull(dirname(abs));
+  if (realParent === null || !within(realRoot, realParent)) {
+    throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+  }
+}
+
 async function assertSaveTarget(root: string, abs: string, realRoot: string): Promise<void> {
   const existing = await lstat(abs).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -240,6 +247,7 @@ export async function reserveSavePath(target: string): Promise<SaveReservation> 
       settled = true;
       try {
         await handle.close();
+        await assertParentContained(root, abs, realRoot);
         await assertSaveTarget(root, abs, realRoot);
         await rename(tempPath, abs);
       } catch (error) {
