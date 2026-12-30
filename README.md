@@ -394,9 +394,10 @@ Google MCP counterpart uses Google MCP:
   `{id, labelIds}` in both `auto` and `rest`.
 - 48 Google-only proxies route to Google MCP and expose the remaining Google
   MCP tools.
-- 58 tools have no Google MCP counterpart because Google has no compatible
-  tool or they need no account: 55 REST-only named tools, the two generic
-  dynamic REST tools, and the public YouTube transcript tool.
+- 58 tools have no Google MCP counterpart: Google has no compatible tool for
+  the 55 REST-only named tools and the two generic dynamic REST tools, and the
+  public YouTube transcript tool needs no Google account and has no Google
+  equivalent.
 - 5 `google_account_*` tools run locally.
 
 Parity labels (`exact`, `additive`, `partial`) and the audits behind them still

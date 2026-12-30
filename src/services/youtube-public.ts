@@ -55,10 +55,9 @@ const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com"
 const INNERTUBE_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 
 /**
- * Pinned innertube client. On 2026-12-30 the plain WEB client returned no
- * caption tracks for a public Short while the iOS client returned them, so
- * both the client fields and the user agent stay pinned together here and
- * move together when YouTube changes the contract.
+ * Pinned innertube client. Not every innertube client returns caption tracks;
+ * when YouTube changes which ones do, update the client fields and the user
+ * agent together here.
  */
 const PLAYER_CLIENT = {
   clientName: "IOS",
