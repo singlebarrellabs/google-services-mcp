@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchPlayerResponse, parseVideoId } from "../src/services/youtube-public.js";
+import {
+  fetchPlayerResponse,
+  parseVideoId,
+  readResponseBytes,
+  readResponseText,
+} from "../src/services/youtube-public.js";
 
 const PLAYER_FIXTURE = fs.readFileSync(
   new URL("./fixtures/youtube/player.json", import.meta.url),
@@ -46,6 +51,43 @@ describe("parseVideoId", () => {
     expect(() => parseVideoId("short")).toThrow(/video ID/);
     expect(() => parseVideoId("dQw4w9WgXcQtooLong")).toThrow(/video ID/);
     expect(() => parseVideoId("   ")).toThrow(/video ID/);
+  });
+});
+
+describe("response caps", () => {
+  it("reads a body within the cap", async () => {
+    const response = new Response("hello", { status: 200 });
+    expect(await readResponseText(response, 10)).toBe("hello");
+    expect((await readResponseBytes(new Response("hi"), 10)).toString("utf8")).toBe("hi");
+  });
+
+  it("rejects a declared Content-Length over the cap", async () => {
+    const response = new Response("x", { headers: { "content-length": "100" } });
+    await expect(readResponseText(response, 10)).rejects.toThrow(/100 bytes, over the 10-byte cap/);
+  });
+
+  it("rejects a streamed body that grows past the cap", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(8));
+        controller.enqueue(new Uint8Array(8));
+        controller.close();
+      },
+    });
+    await expect(readResponseBytes(new Response(stream), 10)).rejects.toThrow(
+      /exceeded the 10-byte cap/,
+    );
+  });
+
+  it("caps the player response body", async () => {
+    const fetchImpl = vi.fn(async () => new Response(PLAYER_FIXTURE, { status: 200 }));
+    await expect(
+      fetchPlayerResponse("dQw4w9WgXcQ", {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        maxResponseBytes: 10,
+        retryDelayMs: 1,
+      }),
+    ).rejects.toThrow(/cap/);
   });
 });
 

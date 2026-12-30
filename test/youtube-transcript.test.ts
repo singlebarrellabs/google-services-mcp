@@ -290,6 +290,19 @@ describe("getTranscript", () => {
     await expect(getTranscript({ videoId: "dQw4w9WgXcQ" })).rejects.toThrow(/empty caption/i);
   });
 
+  it("rejects a caption body over the response cap", async () => {
+    stubFetch(
+      () =>
+        new Response(JSON3, {
+          status: 200,
+          headers: { "content-length": String(JSON3.length) },
+        }),
+    );
+    await expect(getTranscript({ videoId: "dQw4w9WgXcQ", maxResponseBytes: 10 })).rejects.toThrow(
+      /cap/,
+    );
+  });
+
   it("refuses a caption redirect instead of following it off-host", async () => {
     const calls = stubFetch(
       () =>

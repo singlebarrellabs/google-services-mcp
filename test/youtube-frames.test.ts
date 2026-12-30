@@ -171,6 +171,19 @@ describe("getFrames thumbnails", () => {
     expect(getClient).not.toHaveBeenCalled();
   });
 
+  it("rejects an image over the response cap", async () => {
+    stubFetch(
+      () =>
+        new Response(new Uint8Array(JPEG), {
+          status: 200,
+          headers: { "content-type": "image/jpeg", "content-length": String(JPEG.length) },
+        }),
+    );
+    await expect(
+      getFrames({ videoId: "dQw4w9WgXcQ", mode: "thumbnail", maxResponseBytes: 4 }),
+    ).rejects.toThrow(/cap/);
+  });
+
   it("errors when every thumbnail variant is missing", async () => {
     stubFetch(() => new Response(" ", { status: 404 }));
     await expect(getFrames({ videoId: "dQw4w9WgXcQ", mode: "thumbnail" })).rejects.toThrow(
