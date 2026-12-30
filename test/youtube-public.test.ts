@@ -1,0 +1,152 @@
+import fs from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fetchPlayerResponse, parseVideoId } from "../src/services/youtube-public.js";
+
+const PLAYER_FIXTURE = fs.readFileSync(
+  new URL("./fixtures/youtube/player.json", import.meta.url),
+  "utf8",
+);
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("parseVideoId", () => {
+  it("accepts a bare 11-character ID", () => {
+    expect(parseVideoId("dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+  });
+
+  it("extracts the ID from watch, youtu.be and Shorts URLs", () => {
+    expect(parseVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(parseVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s")).toBe("dQw4w9WgXcQ");
+    expect(parseVideoId("https://youtu.be/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(parseVideoId("https://www.youtube.com/shorts/mJttoE8Vxns")).toBe("mJttoE8Vxns");
+  });
+
+  it("ignores the si tracking parameter", () => {
+    expect(parseVideoId("https://youtu.be/dQw4w9WgXcQ?si=AbCdEf123")).toBe("dQw4w9WgXcQ");
+    expect(parseVideoId("https://www.youtube.com/shorts/mJttoE8Vxns?si=AbCdEf123")).toBe(
+      "mJttoE8Vxns",
+    );
+    expect(parseVideoId("https://www.youtube.com/watch?v=mJttoE8Vxns&si=AbCdEf123")).toBe(
+      "mJttoE8Vxns",
+    );
+  });
+
+  it("accepts mobile hosts and a missing scheme", () => {
+    expect(parseVideoId("https://m.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(parseVideoId("youtube.com/shorts/mJttoE8Vxns")).toBe("mJttoE8Vxns");
+  });
+
+  it("rejects non-YouTube hosts, bad lengths and empty input", () => {
+    expect(() => parseVideoId("https://example.com/watch?v=dQw4w9WgXcQ")).toThrow(/YouTube/);
+    expect(() => parseVideoId("https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ")).toThrow(
+      /YouTube/,
+    );
+    expect(() => parseVideoId("short")).toThrow(/video ID/);
+    expect(() => parseVideoId("dQw4w9WgXcQtooLong")).toThrow(/video ID/);
+    expect(() => parseVideoId("   ")).toThrow(/video ID/);
+  });
+});
+
+describe("fetchPlayerResponse", () => {
+  function fetchStub(routes: (url: string, init?: RequestInit) => Response): typeof fetch {
+    return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      routes(String(input), init),
+    ) as unknown as typeof fetch;
+  }
+
+  it("posts the innertube player request with the pinned client and normalizes the response", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = fetchStub((url, init) => {
+      calls.push({ url, init });
+      return new Response(PLAYER_FIXTURE, { status: 200 });
+    });
+    const player = await fetchPlayerResponse("dQw4w9WgXcQ", { fetchImpl });
+    expect(player.videoId).toBe("dQw4w9WgXcQ");
+    expect(player.title).toBe("Fixture video");
+    expect(player.captionTracks).toHaveLength(3);
+    expect(player.captionTracks[0]?.kind).toBe("asr");
+    expect(player.storyboardSpec).toContain("storyboard3_L$L/$N.jpg");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toContain("https://www.youtube.com/youtubei/v1/player");
+    expect(calls[0]?.init?.method).toBe("POST");
+    const body = JSON.parse(String(calls[0]?.init?.body));
+    expect(body.videoId).toBe("dQw4w9WgXcQ");
+    expect(body.context.client.clientName).toBe("IOS");
+  });
+
+  it("falls back to the watch page when the innertube request fails", async () => {
+    const html = `<html><script>var ytInitialPlayerResponse = ${JSON.stringify({
+      playabilityStatus: { status: "OK" },
+      videoDetails: { title: "From the page" },
+      captions: {
+        playerCaptionsTracklistRenderer: {
+          captionTracks: [
+            { baseUrl: "https://www.youtube.com/api/timedtext?v=x", languageCode: "en" },
+          ],
+        },
+      },
+    })};</script></html>`;
+    const fetchImpl = fetchStub((url) =>
+      url.includes("/youtubei/v1/player")
+        ? new Response("oops", { status: 500 })
+        : new Response(html, { status: 200 }),
+    );
+    const player = await fetchPlayerResponse("dQw4w9WgXcQ", { fetchImpl, retryDelayMs: 1 });
+    expect(player.title).toBe("From the page");
+    expect(player.captionTracks).toHaveLength(1);
+  });
+
+  it("retries a transient player failure before giving up", async () => {
+    let innertubeCalls = 0;
+    const fetchImpl = fetchStub((url) => {
+      if (url.includes("/youtubei/v1/player")) {
+        innertubeCalls += 1;
+        if (innertubeCalls === 1) return new Response("slow down", { status: 429 });
+        return new Response(PLAYER_FIXTURE, { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    const player = await fetchPlayerResponse("dQw4w9WgXcQ", { fetchImpl, retryDelayMs: 1 });
+    expect(innertubeCalls).toBe(2);
+    expect(player.captionTracks).toHaveLength(3);
+  });
+
+  it("reports a bot check with a clear error", async () => {
+    const fetchImpl = fetchStub((url) =>
+      url.includes("/youtubei/v1/player")
+        ? new Response(
+            JSON.stringify({
+              playabilityStatus: {
+                status: "LOGIN_REQUIRED",
+                reason: "Sign in to confirm you're not a bot",
+              },
+            }),
+            { status: 200 },
+          )
+        : new Response("<html><body>Sign in to confirm you're not a bot</body></html>", {
+            status: 200,
+          }),
+    );
+    await expect(
+      fetchPlayerResponse("dQw4w9WgXcQ", { fetchImpl, retryDelayMs: 1 }),
+    ).rejects.toThrow(/bot check/i);
+  });
+
+  it("reports an unavailable video with YouTube's reason", async () => {
+    const fetchImpl = fetchStub((url) =>
+      url.includes("/youtubei/v1/player")
+        ? new Response(
+            JSON.stringify({
+              playabilityStatus: { status: "ERROR", reason: "Video unavailable" },
+            }),
+            { status: 200 },
+          )
+        : new Response("<html><body>no player response here</body></html>", { status: 200 }),
+    );
+    await expect(
+      fetchPlayerResponse("dQw4w9WgXcQ", { fetchImpl, retryDelayMs: 1 }),
+    ).rejects.toThrow(/Video unavailable/);
+  });
+});

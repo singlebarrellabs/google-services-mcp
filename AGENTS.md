@@ -31,6 +31,8 @@ src/
     docs.ts               # documents: get/read/create/insert/replace/batch
     slides.ts             # presentations: get/create/replace/add/delete/batch
     youtube.ts            # search/videos/playlists/playlistItems/subscriptions
+    youtube-public.ts     # no-account player response fetch and video ID parsing
+    youtube-transcript.ts # public captions: track select, timedtext, parsers
     forms.ts              # forms: get/responses/create/add-question/batch
   bridge/
     adapter.ts            # bridged tool adapter contract + execution
@@ -68,8 +70,8 @@ With `GOOGLE_MCP_GMAIL_REST_WRITES=on`, the three recoverable Gmail writes
 startup. Reads, Google-only tools, and other writes stay on Google MCP (the
 Gmail endpoint refuses Spam messages) or REST when they lack an adapter.
 `google-mcp` exposes only adapter-backed tools plus local `google_account_*`;
-`rest` is the 134 named REST tools plus the 2 discovery-backed generic tools
-(`google_rest_methods`, `google_rest_call`, 136 total). The generic tools also
+`rest` is the 135 named REST tools plus the 2 discovery-backed generic tools
+(`google_rest_methods`, `google_rest_call`, 137 total). The generic tools also
 register in `auto` but not strict `google-mcp`, and `--services rest` selects
 them alone. Default MCP variant is `v1`.
 Every Gmail send (`google_gmail_send`, `google_gmail_reply`,

@@ -1,0 +1,37 @@
+{
+  "playabilityStatus": { "status": "OK" },
+  "videoDetails": {
+    "videoId": "dQw4w9WgXcQ",
+    "title": "Fixture video",
+    "lengthSeconds": "212"
+  },
+  "captions": {
+    "playerCaptionsTracklistRenderer": {
+      "captionTracks": [
+        {
+          "baseUrl": "https://www.youtube.com/api/timedtext?v=dQw4w9WgXcQ&lang=es&kind=asr",
+          "name": { "simpleText": "Spanish (auto-generated)" },
+          "languageCode": "es",
+          "kind": "asr"
+        },
+        {
+          "baseUrl": "https://www.youtube.com/api/timedtext?v=dQw4w9WgXcQ&lang=en",
+          "name": { "simpleText": "English" },
+          "languageCode": "en"
+        },
+        {
+          "baseUrl": "https://www.youtube.com/api/timedtext?v=dQw4w9WgXcQ&lang=en&kind=asr",
+          "name": { "simpleText": "English (auto-generated)" },
+          "languageCode": "en",
+          "kind": "asr"
+        }
+      ]
+    }
+  },
+  "storyboards": {
+    "playerStoryboardSpecRenderer": {
+      "spec": "https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L$L/$N.jpg?sqp=abc123|48#27#100#10#10#0#default#rs$SIG0|25#45#82#10#10#1000#M$M#rs$SIG1|50#90#82#5#5#1000#M$M#rs$SIG2",
+      "recommendedLevel": 3
+    }
+  }
+}
