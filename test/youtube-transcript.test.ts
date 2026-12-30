@@ -251,6 +251,21 @@ describe("getTranscript", () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
+  it("honors an HTTP-date Retry-After value", async () => {
+    stubFetch((_url, attempt) =>
+      attempt < 2
+        ? new Response("slow down", {
+            status: 429,
+            headers: { "retry-after": "Wed, 21 Oct 2015 07:28:00 GMT" },
+          })
+        : new Response(JSON3),
+    );
+    const started = Date.now();
+    const result = await getTranscript({ videoId: "dQw4w9WgXcQ", retryDelayMs: 10_000 });
+    expect(result.segments).toEqual(SEGMENTS);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it("fails with a clear error when retries are exhausted", async () => {
     stubFetch(() => new Response("slow down", { status: 429 }));
     await expect(
