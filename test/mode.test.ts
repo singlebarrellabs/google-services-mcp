@@ -172,9 +172,9 @@ describe("serve defaults", () => {
     }
   }
 
-  it("registers all 185 tools when no flags are given", async () => {
+  it("registers all 186 tools when no flags are given", async () => {
     const defaults = await toolNames(parseServeArgs([]));
-    expect(defaults).toHaveLength(185);
+    expect(defaults).toHaveLength(186);
   });
 
   it("registers the same tools for an omitted mode as for an explicit auto mode", async () => {
@@ -183,9 +183,9 @@ describe("serve defaults", () => {
     expect(auto).toEqual(defaults);
   });
 
-  it("registers the 137 REST tools for an explicit rest mode", async () => {
+  it("registers the 138 REST tools for an explicit rest mode", async () => {
     const names = await toolNames(parseServeArgs(["--mode", "rest"]));
-    expect(names).toHaveLength(137);
+    expect(names).toHaveLength(138);
   });
 
   it("still applies --services without a mode", async () => {

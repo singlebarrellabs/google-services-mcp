@@ -163,7 +163,7 @@ describe("google-mcp dispatch", () => {
   it("leaves rest mode untouched", async () => {
     const { client, names } = await listRegistered({ mode: "rest" });
     await client.close();
-    expect(names).toHaveLength(137);
+    expect(names).toHaveLength(138);
     expect(names).toContain("google_gmail_send");
     expect(names).toContain("google_rest_call");
   });
@@ -192,7 +192,7 @@ describe("google-mcp dispatch", () => {
     mocks.getClient.mockReset();
     const { client, names } = await listRegistered({ mode: "auto", mcpVariant: "v1self" });
     try {
-      expect(names).toHaveLength(170);
+      expect(names).toHaveLength(171);
       expect(names).toContain("google_gmail_send");
       expect(names).toContain("google_chat_list_messages");
       expect(names).not.toContain("google_chat_send_message");

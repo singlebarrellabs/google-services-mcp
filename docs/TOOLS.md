@@ -80,9 +80,9 @@ the API or grant the method scope on 403, wait on 429).
 
 The server exposes the union of REST-backed tools and Google's Model Context
 Protocol (MCP) tools by default. `--mode auto` (the default) registers every
-REST-backed tool plus every Google MCP tool (185 tools on the default `v1`
-surface; 170 on `v1self`). `--mode rest` registers the original REST surface
-plus the two dynamic REST tools (137 tools). `--mode google-mcp` registers only
+REST-backed tool plus every Google MCP tool (186 tools on the default `v1`
+surface; 171 on `v1self`). `--mode rest` registers the original REST surface
+plus the two dynamic REST tools (138 tools). `--mode google-mcp` registers only
 Google MCP-backed tools plus local account management (127 on `v1`; 105 on
 `v1self`).
 
@@ -101,9 +101,9 @@ Each tool has one status:
   counterpart. Registered in `auto` and `google-mcp`; absent in `rest`.
 - **rest-only** — no Google MCP equivalent, or only one that cannot honor the
   local tool's contract. Served by REST in `rest` and `auto`; absent in
-  `google-mcp`. `google_youtube_transcript` shares this status because it
-  registers in the same modes; it calls YouTube's public web endpoints over
-  HTTP and needs no Google account.
+  `google-mcp`. `google_youtube_transcript` and `google_youtube_frames` share
+  this status because they register in the same modes; they call YouTube's
+  public web endpoints over HTTP and need no Google account.
 - **local** — account management. Runs in-process in every mode.
 
 `exact`, `additive` and `partial` describe how faithfully a bridged adapter
@@ -116,8 +116,8 @@ tools on throwaway objects and compares result keys, values and readback (the
 record read back over REST after the write).
 
 Counts against the 2026-12-18 Google surface: 74 bridged (24 read, 50 write),
-48 google-only, 58 rest-only (56 named tools plus the 2 dynamic REST tools)
-and 5 local = 185 tools. In `auto`, every bridged and google-only tool routes
+48 google-only, 59 rest-only (57 named tools plus the 2 dynamic REST tools)
+and 5 local = 186 tools. In `auto`, every bridged and google-only tool routes
 to Google MCP; with `GOOGLE_MCP_GMAIL_REST_WRITES=on`, the three Gmail writes
 marked `restInAuto` use their local REST handler instead, `rest-only` tools
 use REST and `local` tools run in-process. Google's `/mcp/v1` has 102 tools
@@ -315,6 +315,7 @@ not expanded into occurrences the way the REST handler does.
 | `google_youtube_set_comment_moderation` | rest-only |
 | `google_youtube_mark_comment_spam` | rest-only |
 | `google_youtube_transcript` | rest-only |
+| `google_youtube_frames` | rest-only |
 | `google_forms_get` | rest-only |
 | `google_forms_responses` | rest-only |
 | `google_forms_create` | rest-only |
@@ -699,6 +700,7 @@ shell rc files and SSH keys.
 | `google_drive_update` | yes | — |
 | `google_youtube_upload` | yes | — |
 | `google_youtube_transcript` | — | yes |
+| `google_youtube_frames` | — | yes |
 | `google_drive_download` | — | yes |
 | `google_gmail_get_attachment` | — | yes |
 | `google_gmail_message_to_pdf` | — | yes |
@@ -1825,6 +1827,33 @@ srv3 or WebVTT); there is no official API for another channel's captions, so
 this is an unofficial source that can break when YouTube changes its player.
 HTTP 429 and transient failures retry with backoff. A video with no caption
 track, a missing language, or a bot check returns an error naming the reason.
+
+### `google_youtube_frames`
+
+Return JPEG frames for a public YouTube video, including Shorts, with no Google
+account. Args:
+
+- `videoId` (string, required) — bare ID or URL: `watch?v=`, `youtu.be/`,
+  `/shorts/`.
+- `mode` (string, required) — `thumbnail` returns one thumbnail; `storyboard`
+  returns the storyboard tile sheets nearest `timesSec`.
+- `timesSec` (number[], optional) — storyboard timestamps in seconds, at most
+  8, non-negative (default `[0]`). Each distinct sheet is returned once with
+  the first timestamp that landed on it.
+- `saveToPath` (string, optional) — write the JPEG bytes inside the save root
+  and return `{ savedTo }`; several sheets get `-1`, `-2`, ... before the
+  extension and `savedTo` is then an array.
+
+Inline results carry a text block with `{ videoId, mode, frames: [{ kind, url,
+mimeType, bytes, timeSec?, level?, sheet? }] }` followed by one `image` block
+per frame. Thumbnails try `maxresdefault`, then `sddefault`, then `hqdefault`
+on `i.ytimg.com`. Storyboards read the player response's storyboard spec and
+fetch the sheet holding the nearest tile at the highest-resolution level that
+covers the time; the sheet is returned whole and tiles are not cropped.
+Exact-timestamp frames are not supported: there is no video download and no
+ffmpeg. Inline frames share a 2 MiB raw-byte cap; larger frames need
+`saveToPath`. The player response and `i.ytimg.com` are an unofficial source
+that can break when YouTube changes its player.
 
 ### `google_youtube_subscriptions`
 

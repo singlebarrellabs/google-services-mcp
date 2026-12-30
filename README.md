@@ -43,9 +43,10 @@ Google MCP.
 - **Chat** — messages, conversations, memberships, reactions, read state and
   notification settings through Google Chat MCP
 - **YouTube** — search videos, manage uploads/playlists/subscriptions, and
-  fetch captions for public videos (including Shorts) with no Google account.
-  Transcripts come from YouTube's player response and `timedtext` endpoint, an
-  unofficial source that can break when YouTube changes its player.
+  fetch captions and frames (thumbnail, storyboard sheets) for public videos
+  (including Shorts) with no Google account. Transcripts and storyboards come
+  from YouTube's player response and public image endpoints, an unofficial
+  source that can break when YouTube changes its player.
 - **Forms** — create forms, add questions, read responses
 - **Universal Search** — cross-product search through
   [Google's Universal Search MCP][universal-search] (`search_corpus`; Developer
@@ -61,7 +62,7 @@ Google MCP.
   only way to switch accounts inside a single request.
 - **OAuth 2.0** — one-time browser authorization; tokens are stored locally and refreshed automatically
 
-> **185 tools** across 13 services in the default `--mode auto` (137 REST tools
+> **186 tools** across 13 services in the default `--mode auto` (138 REST tools
 > across 11 in `--mode rest`), all prefixed `google_`. Full reference:
 > [docs/TOOLS.md](docs/TOOLS.md).
 
@@ -102,8 +103,8 @@ What that means for this server:
   cases may choose REST, MCP or the CLI. The Standard Tier internal-use
   exception, which requires a Cloud project used exclusively by internal
   organizational users and not shared externally, can raise quotas without
-  Scaled Tier. The default `--mode auto` registers all 185 tools in the union
-  (122 Google MCP-backed, 58 REST-only and 5 local) and routes every Google
+  Scaled Tier. The default `--mode auto` registers all 186 tools in the union
+  (122 Google MCP-backed, 59 REST-only and 5 local) and routes every Google
   MCP-backed tool to Google MCP. With the explicit
   `GOOGLE_MCP_GMAIL_REST_WRITES=on` opt-in, the three recoverable Gmail writes
   (`google_gmail_trash`, `google_gmail_untrash`, `google_gmail_modify`) run
@@ -246,14 +247,14 @@ In `opencode.json` (or your global config):
 ### Trimming the tool surface
 
 Every tool definition is sent to the client on connect, and most hosts repeat
-them in every request. With 185 tools that is real context. Register only the
+them in every request. With 186 tools that is real context. Register only the
 families you use:
 
 ```bash
 npx -y google-services-mcp serve --services gmail,calendar
 ```
 
-That registers only the requested families instead of all 185 tools in the
+That registers only the requested families instead of all 186 tools in the
 default `auto` mode. Names are the `google_<domain>_` prefixes: `account`,
 `calendar`, `chat`, `contacts`,
 `docs`, `drive`, `forms`, `gmail`, `rest`, `sheets`, `slides`, `tasks`,
@@ -348,7 +349,7 @@ cannot show. Partial adapters refuse an argument they
 cannot honor instead of dropping it. There is no silent REST fallback: a tool
 that cannot run on the current variant is absent from `tools/list`.
 
-Fifty-eight local tools have no Google MCP counterpart and stay absent from
+Fifty-nine local tools have no Google MCP counterpart and stay absent from
 this mode: Gmail permanent delete, attachments, send-as, vacation, filter and
 label deletes; Drive permanent delete, permission changes, restore and
 multi-parent moves; calendar management, Meet link creation and free/busy;
@@ -374,8 +375,8 @@ Requirements:
 ### Auto mode (REST + Google MCP union, default)
 
 The default `--mode auto` registers the union of the REST-backed tools and
-Google's MCP tools: 185 tools on the default `v1` surface (137 REST-backed
-tools plus 48 Google-only proxies), or 170 on `v1self`. Every tool with a
+Google's MCP tools: 186 tools on the default `v1` surface (138 REST-backed
+tools plus 48 Google-only proxies), or 171 on `v1self`. Every tool with a
 Google MCP counterpart uses Google MCP:
 
 - 74 bridged adapters (24 reads and 50 writes) keep the existing local tool
@@ -391,7 +392,7 @@ Google MCP counterpart uses Google MCP:
   `{id, labelIds}` in both `auto` and `rest`.
 - 48 Google-only proxies route to Google MCP and expose the remaining Google
   MCP tools.
-- 58 rest-only tools stay on REST because Google has no compatible tool,
+- 59 rest-only tools stay on REST because Google has no compatible tool,
   including the two generic dynamic REST tools.
 - 5 `google_account_*` tools run locally.
 
@@ -438,10 +439,10 @@ People) are absent from Google MCP. The 7 bridged local tools still have local
 handlers, so they fall back to REST in `auto`; strict `google-mcp` omits all
 22. The default `v1` variant has no such gap.
 
-`--mode rest` restores the original 135 REST tools plus the two dynamic REST
+`--mode rest` restores the original 136 REST tools plus the two dynamic REST
 tools. `--mode google-mcp` is the strict surface where only Google MCP-backed
 tools plus local account tools register. An upgrade from a release that
-defaulted to `rest` now registers the 185-tool union; pass `--mode rest` to
+defaulted to `rest` now registers the 186-tool union; pass `--mode rest` to
 keep the previous surface.
 
 ### Claude Desktop / Cursor / other MCP clients
