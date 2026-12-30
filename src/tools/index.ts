@@ -168,6 +168,7 @@ import {
   updateVideo,
   uploadVideo,
 } from "../services/youtube.js";
+import { getTranscript } from "../services/youtube-transcript.js";
 import { isToolEnabled, type ServiceName } from "../tool-filter.js";
 import { readLocalFileBounded } from "../util/read-local-file.js";
 import { err, ok } from "../util/result.js";
@@ -3566,6 +3567,42 @@ export function registerTools(
     },
     async ({ commentId, account }) =>
       withClient(account, (client) => markCommentAsSpam(client, { commentId })),
+  );
+
+  tool(
+    "google_youtube_transcript",
+    {
+      title: "Get YouTube video transcript",
+      description:
+        "Fetch captions and timed segments for any public YouTube video (including Shorts) with no Google account: reads the captions from YouTube's player response and timedtext endpoint, prefers a manual caption track over an auto-generated one, and retries HTTP 429 with backoff. Unofficial source: YouTube has no public API for another channel's captions, so this can break when YouTube changes its player. Videos with no caption track return an error.",
+      inputSchema: {
+        videoId: z.string().describe("YouTube video ID or URL (watch?v=, youtu.be/, /shorts/)."),
+        lang: z.string().optional().describe("Caption language code (default en)."),
+        includeAuto: z
+          .boolean()
+          .optional()
+          .describe(
+            "Fall back to auto-generated captions when no manual track exists (default true).",
+          ),
+        timestamps: z
+          .boolean()
+          .optional()
+          .describe("Prefix each line of text with a [m:ss] timestamp (default false)."),
+        saveToPath: z
+          .string()
+          .optional()
+          .describe(
+            "Write the transcript to a local file inside the save root and return { savedTo }.",
+          ),
+      },
+    },
+    async ({ videoId, lang, includeAuto, timestamps, saveToPath }) => {
+      try {
+        return ok(await getTranscript({ videoId, lang, includeAuto, timestamps, saveToPath }));
+      } catch (error) {
+        return err(error);
+      }
+    },
   );
 
   // ---- Forms --------------------------------------------------------------

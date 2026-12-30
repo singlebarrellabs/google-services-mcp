@@ -219,6 +219,7 @@ describe("server tool registration", () => {
     expect(names).toContain("google_youtube_delete_playlist");
     expect(names).toContain("google_youtube_add_to_playlist");
     expect(names).toContain("google_youtube_subscriptions");
+    expect(names).toContain("google_youtube_transcript");
     expect(names).toContain("google_forms_get");
     expect(names).toContain("google_forms_responses");
     expect(names).toContain("google_forms_create");
@@ -231,7 +232,7 @@ describe("server tool registration", () => {
     expect(names).toContain("google_forms_export_responses");
     expect(names).toContain("google_rest_methods");
     expect(names).toContain("google_rest_call");
-    expect(names.length).toBe(136);
+    expect(names.length).toBe(137);
   });
 });
 
