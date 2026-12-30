@@ -27,6 +27,8 @@ export interface RetryOptions {
   maxAttempts?: number;
   /** Backoff base in milliseconds; doubles per attempt (default 500). */
   retryDelayMs?: number;
+  /** Per-attempt deadline in milliseconds (default 15000). */
+  timeoutMs?: number;
 }
 
 export type FetchPlayerOptions = RetryOptions;
@@ -53,9 +55,10 @@ const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com"
 const INNERTUBE_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 
 /**
- * Pinned innertube client. The plain WEB client no longer hands over caption
- * tracks; the iOS client does (checked 2026-12-30). Bump both the client
- * fields and the user agent together when YouTube changes the contract.
+ * Pinned innertube client. On 2026-12-30 the plain WEB client returned no
+ * caption tracks for a public Short while the iOS client returned them, so
+ * both the client fields and the user agent stay pinned together here and
+ * move together when YouTube changes the contract.
  */
 const PLAYER_CLIENT = {
   clientName: "IOS",
@@ -72,9 +75,10 @@ const IOS_USER_AGENT =
 const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-const BOT_CHECK = /sign in to confirm|not a bot|confirm you.re not a bot/i;
+const BOT_CHECK = /not a bot/i;
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 const MAX_BACKOFF_MS = 8_000;
+const DEFAULT_TIMEOUT_MS = 15_000;
 
 /** Extract the 11-character video ID from a bare ID or a YouTube URL. */
 export function parseVideoId(input: string): string {
@@ -115,9 +119,12 @@ function retryAfterMs(response: Response): number | undefined {
 }
 
 /**
- * Fetch with backoff on 429, server errors and network failures. Retry-After
- * is honored up to the backoff cap. Non-retryable responses are returned as
- * they are; exhausted retries throw an error naming the last failure.
+ * Fetch with backoff on 429, server errors and network failures. Redirects
+ * are never followed: a 3xx comes back as a non-ok response so a caller that
+ * validated the URL's host cannot be bounced to another host. Each attempt
+ * has a deadline. Retry-After is honored up to the backoff cap.
+ * Non-retryable responses are returned as they are; exhausted retries throw
+ * an error naming the last failure.
  */
 export async function fetchWithRetry(
   url: string,
@@ -127,11 +134,17 @@ export async function fetchWithRetry(
   const fetchImpl = options.fetchImpl ?? fetch;
   const maxAttempts = options.maxAttempts ?? 4;
   const baseDelay = options.retryDelayMs ?? 500;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const requestInit: RequestInit = {
+    redirect: "manual",
+    signal: AbortSignal.timeout(timeoutMs),
+    ...init,
+  };
   let lastFailure = "no attempt made";
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let serverDelay: number | undefined;
     try {
-      const response = await fetchImpl(url, init);
+      const response = await fetchImpl(url, requestInit);
       if (!RETRYABLE_STATUS.has(response.status)) return response;
       lastFailure = `HTTP ${response.status}`;
       serverDelay = retryAfterMs(response);

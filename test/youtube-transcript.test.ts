@@ -104,6 +104,9 @@ describe("captionUrl", () => {
       /youtube\.com/,
     );
     expect(() => captionUrl("http://www.youtube.com/api/timedtext?v=abc")).toThrow(/youtube\.com/);
+    expect(() => captionUrl("https://evil.youtube.com/api/timedtext?v=abc")).toThrow(
+      /youtube\.com/,
+    );
     const user = "user";
     expect(() => captionUrl(`https://${user}@www.youtube.com/api/timedtext?v=abc`)).toThrow(
       /youtube\.com/,
@@ -134,6 +137,11 @@ describe("parseCaptionBody", () => {
       { startMs: 1500, text: "one & two" },
       { startMs: 3500, text: "three" },
     ]);
+  });
+
+  it("leaves an out-of-range numeric entity as literal text", () => {
+    const xml = '<transcript><text start="0">A&#x110000;B&#65;</text></transcript>';
+    expect(parseCaptionBody(xml)).toEqual([{ startMs: 0, text: "A&#x110000;BA" }]);
   });
 
   it("rejects an unrecognized body", () => {
@@ -228,6 +236,18 @@ describe("getTranscript", () => {
     expect(calls.filter((c) => c.url.includes("/api/timedtext"))).toHaveLength(3);
   });
 
+  it("honors Retry-After on 429 instead of the backoff delay", async () => {
+    stubFetch((_url, attempt) =>
+      attempt < 2
+        ? new Response("slow down", { status: 429, headers: { "retry-after": "0" } })
+        : new Response(JSON3),
+    );
+    const started = Date.now();
+    const result = await getTranscript({ videoId: "dQw4w9WgXcQ", retryDelayMs: 10_000 });
+    expect(result.segments).toEqual(SEGMENTS);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it("fails with a clear error when retries are exhausted", async () => {
     stubFetch(() => new Response("slow down", { status: 429 }));
     await expect(
@@ -238,6 +258,15 @@ describe("getTranscript", () => {
   it("errors when the caption response is empty", async () => {
     stubFetch(() => new Response("", { status: 200 }));
     await expect(getTranscript({ videoId: "dQw4w9WgXcQ" })).rejects.toThrow(/empty caption/i);
+  });
+
+  it("refuses a caption redirect instead of following it off-host", async () => {
+    const calls = stubFetch(
+      () =>
+        new Response(null, { status: 302, headers: { location: "https://evil.example/captions" } }),
+    );
+    await expect(getTranscript({ videoId: "dQw4w9WgXcQ" })).rejects.toThrow(/HTTP 302/);
+    expect(calls.some((c) => c.url.includes("evil.example"))).toBe(false);
   });
 
   it("accepts srv3 and vtt caption bodies", async () => {

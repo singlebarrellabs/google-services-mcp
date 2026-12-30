@@ -61,7 +61,7 @@ Google MCP.
   only way to switch accounts inside a single request.
 - **OAuth 2.0** — one-time browser authorization; tokens are stored locally and refreshed automatically
 
-> **185 tools** across 13 services in the default `--mode auto` (137 REST tools
+> **185 tools** across 13 services in the default `--mode auto` (137 tools
 > across 11 in `--mode rest`), all prefixed `google_`. Full reference:
 > [docs/TOOLS.md](docs/TOOLS.md).
 
@@ -103,7 +103,8 @@ What that means for this server:
   exception, which requires a Cloud project used exclusively by internal
   organizational users and not shared externally, can raise quotas without
   Scaled Tier. The default `--mode auto` registers all 185 tools in the union
-  (122 Google MCP-backed, 58 REST-only and 5 local) and routes every Google
+  (122 Google MCP-backed, 58 with no Google MCP counterpart and 5 local
+  account tools) and routes every Google
   MCP-backed tool to Google MCP. With the explicit
   `GOOGLE_MCP_GMAIL_REST_WRITES=on` opt-in, the three recoverable Gmail writes
   (`google_gmail_trash`, `google_gmail_untrash`, `google_gmail_modify`) run
@@ -374,8 +375,10 @@ Requirements:
 ### Auto mode (REST + Google MCP union, default)
 
 The default `--mode auto` registers the union of the REST-backed tools and
-Google's MCP tools: 185 tools on the default `v1` surface (137 REST-backed
-tools plus 48 Google-only proxies), or 170 on `v1self`. Every tool with a
+Google's MCP tools: 185 tools on the default `v1` surface (74 bridged
+adapters, 48 Google-only proxies, 55 REST-only named tools, the public YouTube
+transcript tool, 2 dynamic REST tools and 5 local account tools), or 170 on
+`v1self`. Every tool with a
 Google MCP counterpart uses Google MCP:
 
 - 74 bridged adapters (24 reads and 50 writes) keep the existing local tool
@@ -391,8 +394,9 @@ Google MCP counterpart uses Google MCP:
   `{id, labelIds}` in both `auto` and `rest`.
 - 48 Google-only proxies route to Google MCP and expose the remaining Google
   MCP tools.
-- 58 rest-only tools stay on REST because Google has no compatible tool,
-  including the two generic dynamic REST tools.
+- 58 tools stay local because Google has no compatible tool or they need no
+  account: 55 REST-only named tools, the two generic dynamic REST tools, and
+  the public YouTube transcript tool.
 - 5 `google_account_*` tools run locally.
 
 Parity labels (`exact`, `additive`, `partial`) and the audits behind them still
@@ -438,9 +442,10 @@ People) are absent from Google MCP. The 7 bridged local tools still have local
 handlers, so they fall back to REST in `auto`; strict `google-mcp` omits all
 22. The default `v1` variant has no such gap.
 
-`--mode rest` restores the original 135 REST tools plus the two dynamic REST
-tools. `--mode google-mcp` is the strict surface where only Google MCP-backed
-tools plus local account tools register. An upgrade from a release that
+`--mode rest` restores the original 134 REST tools, the public YouTube
+transcript tool, and the two dynamic REST tools. `--mode google-mcp` is the
+strict surface where only Google MCP-backed tools plus local account tools
+register. An upgrade from a release that
 defaulted to `rest` now registers the 185-tool union; pass `--mode rest` to
 keep the previous surface.
 
