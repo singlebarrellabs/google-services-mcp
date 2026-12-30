@@ -211,6 +211,7 @@ export async function reserveSavePath(target: string): Promise<SaveReservation> 
   abs = await resolveContained(target, root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
   const realRoot = (await realpathOrNull(root)) ?? resolve(root);
   await assertSaveTarget(root, abs, realRoot);
+  const realParent = (await realpathOrNull(dirname(abs))) ?? dirname(abs);
 
   const tempPath = join(dirname(abs), `.${basename(abs)}.${randomUUID()}.tmp`);
   const noFollow = constants.O_NOFOLLOW ?? 0;
@@ -250,6 +251,12 @@ export async function reserveSavePath(target: string): Promise<SaveReservation> 
         await assertParentContained(root, abs, realRoot);
         await assertSaveTarget(root, abs, realRoot);
         await rename(tempPath, abs);
+        const parentAfterRename = await realpathOrNull(dirname(abs));
+        if (parentAfterRename !== realParent) {
+          // The parent moved while committing; withdraw the published file.
+          await unlink(abs).catch(() => undefined);
+          throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+        }
       } catch (error) {
         await handle.close().catch(() => undefined);
         await unlink(tempPath).catch(() => undefined);

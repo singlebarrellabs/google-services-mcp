@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -104,6 +104,9 @@ describe("uploadRoot and resolveUploadPath", () => {
     const reservation = await reserveSavePath(join(root, "dir", "file.txt"));
     const outside = join(base, "outside");
     mkdirSync(outside);
+    // Plant a file at the temporary name so a rename through the swapped
+    // parent would show up as the target file in the outside directory.
+    writeFileSync(join(outside, basename(reservation.tempPath)), "sentinel");
     rmSync(join(root, "dir"), { recursive: true, force: true });
     symlinkSync(outside, join(root, "dir"));
     await expect(reservation.commit()).rejects.toThrow(/must stay inside/);
