@@ -245,16 +245,16 @@ export async function reserveSavePath(target: string): Promise<SaveReservation> 
     async commit(): Promise<void> {
       if (settled) return;
       settled = true;
+      await handle.close().catch(() => undefined);
+      // Node's fs API has no dirfd-relative rename, so the parent check and
+      // rename cannot be one atomic step; a swap in between is a known
+      // residual for a local writer inside the save root. When the parent
+      // check fails, leave the temp path alone: it now resolves outside.
+      await assertParentContained(root, abs, realRoot);
       try {
-        await handle.close();
-        // Node's fs API has no dirfd-relative rename, so the parent check and
-        // rename cannot be one atomic step; a swap in between is a known
-        // residual for a local writer inside the save root.
-        await assertParentContained(root, abs, realRoot);
         await assertSaveTarget(root, abs, realRoot);
         await rename(tempPath, abs);
       } catch (error) {
-        await handle.close().catch(() => undefined);
         await unlink(tempPath).catch(() => undefined);
         throw error;
       }

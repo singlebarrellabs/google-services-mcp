@@ -112,6 +112,7 @@ describe("uploadRoot and resolveUploadPath", () => {
     symlinkSync(outside, join(root, "dir"));
     await expect(reservation.commit()).rejects.toThrow(/must stay inside/);
     expect(readFileSync(join(outside, "file.txt"), "utf8")).toBe("victim");
+    expect(readFileSync(join(outside, basename(reservation.tempPath)), "utf8")).toBe("sentinel");
   });
 
   it("reserves a temp save file and leaves an existing target intact on abort", async () => {
