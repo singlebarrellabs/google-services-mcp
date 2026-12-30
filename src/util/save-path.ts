@@ -169,6 +169,13 @@ export interface SaveReservation {
   abort(): Promise<void>;
 }
 
+async function assertParentContained(root: string, abs: string, realRoot: string): Promise<void> {
+  const realParent = await realpathOrNull(dirname(abs));
+  if (realParent === null || !within(realRoot, realParent)) {
+    throw outsideError(root, "saveToPath", "GOOGLE_MCP_SAVE_ROOT", "write");
+  }
+}
+
 async function assertSaveTarget(root: string, abs: string, realRoot: string): Promise<void> {
   const existing = await lstat(abs).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -238,13 +245,31 @@ export async function reserveSavePath(target: string): Promise<SaveReservation> 
     async commit(): Promise<void> {
       if (settled) return;
       settled = true;
+      // Only remove the temp file while the parent is still inside the root;
+      // after a swap, tempPath resolves outside and could name an unrelated
+      // file.
+      const parentContained = (): Promise<boolean> =>
+        assertParentContained(root, abs, realRoot).then(
+          () => true,
+          () => false,
+        );
       try {
         await handle.close();
+      } catch (error) {
+        await handle.close().catch(() => undefined);
+        if (await parentContained()) await unlink(tempPath).catch(() => undefined);
+        throw error;
+      }
+      // Node's fs API has no dirfd-relative rename, so the parent check and
+      // rename cannot be one atomic step; a swap in between is a known
+      // residual for a local writer inside the save root. When the parent
+      // check fails, leave the temp path alone: it now resolves outside.
+      await assertParentContained(root, abs, realRoot);
+      try {
         await assertSaveTarget(root, abs, realRoot);
         await rename(tempPath, abs);
       } catch (error) {
-        await handle.close().catch(() => undefined);
-        await unlink(tempPath).catch(() => undefined);
+        if (await parentContained()) await unlink(tempPath).catch(() => undefined);
         throw error;
       }
     },

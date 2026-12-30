@@ -1,7 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -90,6 +99,42 @@ describe("uploadRoot and resolveUploadPath", () => {
     const savePipe = join(root, "save.fifo");
     execFileSync("mkfifo", [savePipe]);
     await expect(reserveSavePath(savePipe)).rejects.toThrow(/regular file/);
+  });
+
+  it("refuses commit when the parent directory is swapped for an outside symlink", async () => {
+    const reservation = await reserveSavePath(join(root, "dir", "file.txt"));
+    const outside = join(base, "outside");
+    mkdirSync(outside);
+    // A file at the reserved temp name and an existing target in the outside
+    // directory would both be visible if the rename ran through the swap.
+    writeFileSync(join(outside, basename(reservation.tempPath)), "sentinel");
+    writeFileSync(join(outside, "file.txt"), "victim");
+    rmSync(join(root, "dir"), { recursive: true, force: true });
+    symlinkSync(outside, join(root, "dir"));
+    await expect(reservation.commit()).rejects.toThrow(/must stay inside/);
+    expect(readFileSync(join(outside, "file.txt"), "utf8")).toBe("victim");
+    expect(readFileSync(join(outside, basename(reservation.tempPath)), "utf8")).toBe("sentinel");
+  });
+
+  it("does not publish when closing the temp file fails", async () => {
+    const target = join(root, "closed.txt");
+    const reservation = await reserveSavePath(target);
+    const realClose = reservation.handle.close.bind(reservation.handle);
+    reservation.handle.close = async () => {
+      await realClose();
+      throw new Error("close failed");
+    };
+    await expect(reservation.commit()).rejects.toThrow(/close failed/);
+    expect(existsSync(target)).toBe(false);
+    expect(readdirSync(root).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("removes the temp file when a contained commit fails on the leaf target", async () => {
+    const target = join(root, "leaf.txt");
+    const reservation = await reserveSavePath(target);
+    mkdirSync(target);
+    await expect(reservation.commit()).rejects.toThrow(/regular file/);
+    expect(readdirSync(root).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
   it("reserves a temp save file and leaves an existing target intact on abort", async () => {
