@@ -227,18 +227,24 @@ permanent delete) and keep the npm inbox at 0.
 
 ### Validate the published package after every release
 
-A green `publish` job is not the end of a release. After the version lands on
-npm, install it in a scratch directory and exercise it the way a user does:
+A green `publish` job does not show the package works once installed. After
+the version lands on npm, install it in a `mktemp -d` scratch directory, never
+in the repo: `npm i google-services-mcp@<version> @modelcontextprotocol/sdk`.
+Connect a stdio MCP client to `npx google-services-mcp serve --services
+<changed service>` in that directory (the local install, no `-y`); the service
+names are listed in `src/tool-filter.ts`.
 
-- `npm i google-services-mcp@<version> @modelcontextprotocol/sdk` in a
-  `mktemp -d` scratch directory, never in the repo.
-- Connect a stdio MCP client to `npx -y google-services-mcp@<version> serve
-  --services <changed service>`.
-- Check `tools/list` contains the new or changed tool names.
-- Run one live call per changed tool and one error path, and check the
-  returned content blocks and values, not only that the call resolved.
+- Check `tools/list` contains the new or changed tool names and schemas.
+- Run one live call per changed read-only tool and check the returned content
+  blocks and values, not only that the call resolved. Never call a write tool
+  (send, trash, create, upload, update) against a real account as a release
+  check; the account rules under "Gmail untrash live checks" apply. Account-free
+  tools need no configured account; Google API tools need an account already
+  added to the machine's data directory.
+- Run one error path and check the text block starts with `Error:` (`err()`
+  sets that prefix and no `isError` flag).
 
-A release is done when this passes, not when CI's `publish` job is green.
+A release is done when this passes.
 
 ### Force pushes never publish
 
