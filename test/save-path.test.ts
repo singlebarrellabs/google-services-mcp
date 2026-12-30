@@ -104,13 +104,14 @@ describe("uploadRoot and resolveUploadPath", () => {
     const reservation = await reserveSavePath(join(root, "dir", "file.txt"));
     const outside = join(base, "outside");
     mkdirSync(outside);
-    // Plant a file at the temporary name so a rename through the swapped
-    // parent would show up as the target file in the outside directory.
+    // A file at the reserved temp name and an existing target in the outside
+    // directory would both be visible if the rename ran through the swap.
     writeFileSync(join(outside, basename(reservation.tempPath)), "sentinel");
+    writeFileSync(join(outside, "file.txt"), "victim");
     rmSync(join(root, "dir"), { recursive: true, force: true });
     symlinkSync(outside, join(root, "dir"));
     await expect(reservation.commit()).rejects.toThrow(/must stay inside/);
-    expect(existsSync(join(outside, "file.txt"))).toBe(false);
+    expect(readFileSync(join(outside, "file.txt"), "utf8")).toBe("victim");
   });
 
   it("reserves a temp save file and leaves an existing target intact on abort", async () => {
