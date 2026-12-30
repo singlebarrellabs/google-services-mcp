@@ -10,7 +10,9 @@ import {
   fetchPlayerResponse,
   fetchWithRetry,
   parseVideoId,
+  ResponseCapError,
   type RetryOptions,
+  readResponseBytes,
 } from "./youtube-public.js";
 
 export type FrameMode = "thumbnail" | "storyboard";
@@ -64,6 +66,7 @@ export interface FramesArgs {
   fetchImpl?: typeof fetch;
   maxAttempts?: number;
   retryDelayMs?: number;
+  maxResponseBytes?: number;
 }
 
 function assertAllowedImageUrl(raw: string): void {
@@ -161,6 +164,7 @@ function failoverDelays(args: FramesArgs): RetryOptions {
     ...(args.fetchImpl !== undefined ? { fetchImpl: args.fetchImpl } : {}),
     ...(args.maxAttempts !== undefined ? { maxAttempts: args.maxAttempts } : {}),
     ...(args.retryDelayMs !== undefined ? { retryDelayMs: args.retryDelayMs } : {}),
+    ...(args.maxResponseBytes !== undefined ? { maxResponseBytes: args.maxResponseBytes } : {}),
   };
 }
 
@@ -189,6 +193,7 @@ function locateSheet(
 }
 
 async function fetchThumbnail(id: string, options: RetryOptions): Promise<Frame> {
+  let capFailure: Error | undefined;
   for (const variant of THUMBNAIL_VARIANTS) {
     const url = thumbnailUrl(id, variant);
     assertAllowedImageUrl(url);
@@ -196,10 +201,18 @@ async function fetchThumbnail(id: string, options: RetryOptions): Promise<Frame>
     if (!response.ok) continue;
     const contentType = response.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().startsWith("image/")) continue;
-    const data = Buffer.from(await response.arrayBuffer());
+    let data: Buffer;
+    try {
+      data = await readResponseBytes(response, options.maxResponseBytes);
+    } catch (error) {
+      if (!(error instanceof ResponseCapError)) throw error;
+      capFailure = error;
+      continue;
+    }
     if (data.length === 0) continue;
     return { kind: "thumbnail", url, mimeType: "image/jpeg", data };
   }
+  if (capFailure !== undefined) throw capFailure;
   throw new Error(
     `YouTube has no thumbnail for video ${id} (tried ${THUMBNAIL_VARIANTS.join(", ")}).`,
   );
@@ -239,7 +252,7 @@ async function fetchStoryboards(
     if (!response.ok) {
       throw new Error(`YouTube storyboard request returned HTTP ${response.status}.`);
     }
-    const data = Buffer.from(await response.arrayBuffer());
+    const data = await readResponseBytes(response, options.maxResponseBytes);
     if (data.length === 0) throw new Error("YouTube returned an empty storyboard image.");
     frames.push({
       kind: "storyboard",

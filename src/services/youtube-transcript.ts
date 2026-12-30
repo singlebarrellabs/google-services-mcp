@@ -11,6 +11,7 @@ import {
   fetchWithRetry,
   parseVideoId,
   type RetryOptions,
+  readResponseText,
 } from "./youtube-public.js";
 
 export interface TranscriptSegment {
@@ -40,6 +41,7 @@ export interface TranscriptArgs {
   fetchImpl?: typeof fetch;
   maxAttempts?: number;
   retryDelayMs?: number;
+  maxResponseBytes?: number;
 }
 
 export type TranscriptOutput = TranscriptResult | { savedTo: string };
@@ -272,7 +274,7 @@ async function fetchCaption(bodyUrl: string, options: RetryOptions): Promise<str
   if (!response.ok) {
     throw new Error(`YouTube caption request returned HTTP ${response.status}.`);
   }
-  const body = await response.text();
+  const body = await readResponseText(response, options.maxResponseBytes);
   if (body.trim() === "") throw new Error("YouTube returned an empty caption response.");
   return body;
 }
@@ -290,6 +292,7 @@ export async function getTranscript(args: TranscriptArgs): Promise<TranscriptOut
     ...(args.fetchImpl !== undefined ? { fetchImpl: args.fetchImpl } : {}),
     ...(args.maxAttempts !== undefined ? { maxAttempts: args.maxAttempts } : {}),
     ...(args.retryDelayMs !== undefined ? { retryDelayMs: args.retryDelayMs } : {}),
+    ...(args.maxResponseBytes !== undefined ? { maxResponseBytes: args.maxResponseBytes } : {}),
   };
 
   const player = await fetchPlayerResponse(id, fetchOptions);

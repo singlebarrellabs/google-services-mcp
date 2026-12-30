@@ -29,9 +29,68 @@ export interface RetryOptions {
   retryDelayMs?: number;
   /** Per-attempt deadline in milliseconds (default 15000). */
   timeoutMs?: number;
+  /** Largest response body read in bytes (default 10 MiB). */
+  maxResponseBytes?: number;
 }
 
 export type FetchPlayerOptions = RetryOptions;
+
+/** Default cap for a response body read from YouTube, in bytes. */
+export const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+/** A response body passed the byte cap (callers may fall back on this). */
+export class ResponseCapError extends Error {}
+
+/**
+ * Read a response body, refusing it when a declared Content-Length or the
+ * streamed byte count passes `maxBytes`. A refusal cancels the stream.
+ */
+export async function readResponseBytes(
+  response: Response,
+  maxBytes: number = DEFAULT_MAX_RESPONSE_BYTES,
+): Promise<Buffer> {
+  if (!Number.isFinite(maxBytes) || maxBytes < 0) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("maxResponseBytes must be a non-negative finite number.");
+  }
+  const declared = response.headers.get("content-length");
+  if (declared !== null) {
+    const size = Number(declared);
+    if (Number.isFinite(size) && size > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new ResponseCapError(
+        `YouTube response is ${size} bytes, over the ${maxBytes}-byte cap.`,
+      );
+    }
+  }
+  if (response.body === null) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new ResponseCapError(`YouTube response exceeded the ${maxBytes}-byte cap.`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+
+export async function readResponseText(
+  response: Response,
+  maxBytes: number = DEFAULT_MAX_RESPONSE_BYTES,
+): Promise<string> {
+  const text = (await readResponseBytes(response, maxBytes)).toString("utf8");
+  return text.replace(/^\uFEFF/, "");
+}
 
 interface RawCaptionTrack {
   baseUrl?: string;
@@ -284,13 +343,23 @@ export async function fetchPlayerResponse(
     fetchImpl,
     ...(options.maxAttempts !== undefined ? { maxAttempts: options.maxAttempts } : {}),
     ...(options.retryDelayMs !== undefined ? { retryDelayMs: options.retryDelayMs } : {}),
+    ...(options.maxResponseBytes !== undefined
+      ? { maxResponseBytes: options.maxResponseBytes }
+      : {}),
   };
+  const maxBytes = options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
   let failure: Error | undefined;
 
   try {
     const response = await fetchWithRetry(INNERTUBE_PLAYER_URL, innertubeRequest(id), retryOptions);
     if (response.ok) {
-      const raw = (await response.json().catch(() => null)) as RawPlayerResponse | null;
+      const body = await readResponseText(response, maxBytes);
+      let raw: RawPlayerResponse | null = null;
+      try {
+        raw = JSON.parse(body) as RawPlayerResponse;
+      } catch {
+        raw = null;
+      }
       if (raw === null) {
         failure = new Error("YouTube returned a player response that was not JSON.");
       } else {
@@ -314,7 +383,7 @@ export async function fetchPlayerResponse(
       retryOptions,
     );
     if (page.ok) {
-      const html = await page.text();
+      const html = await readResponseText(page, maxBytes);
       const raw = extractInitialPlayerResponse(html);
       if (raw !== undefined) {
         const statusError = playabilityError(raw.playabilityStatus);

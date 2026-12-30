@@ -290,6 +290,29 @@ describe("getTranscript", () => {
     await expect(getTranscript({ videoId: "dQw4w9WgXcQ" })).rejects.toThrow(/empty caption/i);
   });
 
+  it("rejects a caption body over the response cap", async () => {
+    const smallPlayer = playerWith([
+      {
+        baseUrl: "https://www.youtube.com/api/timedtext?v=dQw4w9WgXcQ&lang=en",
+        languageCode: "en",
+      },
+    ]);
+    const cap = 300;
+    expect(smallPlayer.length).toBeLessThan(cap);
+    expect(JSON3.length).toBeGreaterThan(cap);
+    stubFetch((url) =>
+      url.includes("/api/timedtext")
+        ? new Response(JSON3, {
+            status: 200,
+            headers: { "content-length": String(JSON3.length) },
+          })
+        : new Response(smallPlayer, { status: 200 }),
+    );
+    await expect(getTranscript({ videoId: "dQw4w9WgXcQ", maxResponseBytes: cap })).rejects.toThrow(
+      new RegExp(`${JSON3.length} bytes, over the ${cap}-byte cap|exceeded the ${cap}-byte cap`),
+    );
+  });
+
   it("refuses a caption redirect instead of following it off-host", async () => {
     const calls = stubFetch(
       () =>
