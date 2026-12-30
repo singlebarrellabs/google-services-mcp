@@ -113,9 +113,8 @@ and an unknown value fails startup.
   for storyboard sheets) and record what came back in the code comment (video
   ID, date, status, sizes or dimensions). When the check cannot run, report
   that and quote the error instead of asserting the convention.
-- **Errors**: return `err(error)`: one text block `Error: <message>`. `err()`
-  sets no `isError` flag; a bridged tool may relay an upstream
-  `isError: true`.
+- **Errors**: return `err(error)`: one text block `Error: <message>` with no
+  `isError` flag.
 - **Local file I/O**: `path` reads a local file; `saveToPath` writes bytes to
   one and returns `{ savedTo }` instead of the inline payload. New byte-returning
   tools follow this pair. Dynamic REST `upload.path` is confined to
@@ -238,7 +237,8 @@ names are listed in `src/tool-filter.ts`.
 - Run one live call per changed read-only tool and check the returned content
   blocks and values, not only that the call resolved. Never call a write tool
   (send, trash, create, upload, update) against a real account as a release
-  check; the beta prerelease and the offline tests cover writes. The public
+  check; offline tests cover writes, and a release that changes a write tool
+  gets no live check under this section. The public
   YouTube tools (`google_youtube_transcript`, `google_youtube_frames`) need no
   configured account; Google API tools need an account already added
   (`google-services-mcp add <name>`).
