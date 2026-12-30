@@ -107,6 +107,9 @@ describe("captionUrl", () => {
     expect(() => captionUrl("https://evil.youtube.com/api/timedtext?v=abc")).toThrow(
       /youtube\.com/,
     );
+    expect(() => captionUrl("https://www.youtube.com:8443/api/timedtext?v=abc")).toThrow(
+      /youtube\.com/,
+    );
     const user = "user";
     expect(() => captionUrl(`https://${user}@www.youtube.com/api/timedtext?v=abc`)).toThrow(
       /youtube\.com/,
