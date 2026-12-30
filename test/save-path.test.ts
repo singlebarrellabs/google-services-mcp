@@ -119,9 +119,14 @@ describe("uploadRoot and resolveUploadPath", () => {
   it("does not publish when closing the temp file fails", async () => {
     const target = join(root, "closed.txt");
     const reservation = await reserveSavePath(target);
-    reservation.handle.close = () => Promise.reject(new Error("close failed"));
+    const realClose = reservation.handle.close.bind(reservation.handle);
+    reservation.handle.close = async () => {
+      await realClose();
+      throw new Error("close failed");
+    };
     await expect(reservation.commit()).rejects.toThrow(/close failed/);
     expect(existsSync(target)).toBe(false);
+    expect(readdirSync(root).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
   it("removes the temp file when a contained commit fails on the leaf target", async () => {

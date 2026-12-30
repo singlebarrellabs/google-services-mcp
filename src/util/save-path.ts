@@ -245,7 +245,21 @@ export async function reserveSavePath(target: string): Promise<SaveReservation> 
     async commit(): Promise<void> {
       if (settled) return;
       settled = true;
-      await handle.close();
+      // Only remove the temp file while the parent is still inside the root;
+      // after a swap, tempPath resolves outside and could name an unrelated
+      // file.
+      const parentContained = (): Promise<boolean> =>
+        assertParentContained(root, abs, realRoot).then(
+          () => true,
+          () => false,
+        );
+      try {
+        await handle.close();
+      } catch (error) {
+        await handle.close().catch(() => undefined);
+        if (await parentContained()) await unlink(tempPath).catch(() => undefined);
+        throw error;
+      }
       // Node's fs API has no dirfd-relative rename, so the parent check and
       // rename cannot be one atomic step; a swap in between is a known
       // residual for a local writer inside the save root. When the parent
@@ -255,14 +269,7 @@ export async function reserveSavePath(target: string): Promise<SaveReservation> 
         await assertSaveTarget(root, abs, realRoot);
         await rename(tempPath, abs);
       } catch (error) {
-        // Only remove the temp file while the parent is still inside the
-        // root; after a swap, tempPath resolves outside and could name an
-        // unrelated file.
-        const stillContained = await assertParentContained(root, abs, realRoot).then(
-          () => true,
-          () => false,
-        );
-        if (stillContained) await unlink(tempPath).catch(() => undefined);
+        if (await parentContained()) await unlink(tempPath).catch(() => undefined);
         throw error;
       }
     },
