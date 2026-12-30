@@ -133,7 +133,7 @@ describe("Google-only proxy manifest", () => {
 
   it("lists the union in auto mode and the strict surface in google-mcp mode", async () => {
     const auto = await listRegistered({ mode: "auto" });
-    expect(auto.names).toHaveLength(185);
+    expect(auto.names).toHaveLength(186);
     expect(auto.names).toContain("google_rest_methods");
     expect(auto.names).toContain("google_rest_call");
     for (const tool of GOOGLE_ONLY_TOOLS) expect(auto.names).toContain(tool.localName);
@@ -141,7 +141,7 @@ describe("Google-only proxy manifest", () => {
     await auto.server.close();
 
     const autoSelf = await listRegistered({ mode: "auto", mcpVariant: "v1self" });
-    expect(autoSelf.names).toHaveLength(170);
+    expect(autoSelf.names).toHaveLength(171);
     expect(autoSelf.names).toContain("google_chat_list_messages");
     expect(autoSelf.names).not.toContain("google_gmail_forward");
     await autoSelf.client.close();
@@ -156,7 +156,7 @@ describe("Google-only proxy manifest", () => {
     await strict.server.close();
 
     const rest = await listRegistered({ mode: "rest" });
-    expect(rest.names).toHaveLength(137);
+    expect(rest.names).toHaveLength(138);
     for (const tool of GOOGLE_ONLY_TOOLS) expect(rest.names).not.toContain(tool.localName);
     await rest.client.close();
     await rest.server.close();

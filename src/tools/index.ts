@@ -168,6 +168,7 @@ import {
   updateVideo,
   uploadVideo,
 } from "../services/youtube.js";
+import { getFrames } from "../services/youtube-frames.js";
 import { getTranscript } from "../services/youtube-transcript.js";
 import { isToolEnabled, type ServiceName } from "../tool-filter.js";
 import { readLocalFileBounded } from "../util/read-local-file.js";
@@ -3599,6 +3600,66 @@ export function registerTools(
     async ({ videoId, lang, includeAuto, timestamps, saveToPath }) => {
       try {
         return ok(await getTranscript({ videoId, lang, includeAuto, timestamps, saveToPath }));
+      } catch (error) {
+        return err(error);
+      }
+    },
+  );
+
+  tool(
+    "google_youtube_frames",
+    {
+      title: "Get YouTube video frames",
+      description:
+        "Return JPEG frames for a public YouTube video (including Shorts) with no Google account: the thumbnail (maxresdefault, falling back to sddefault and hqdefault), or the storyboard tile sheets holding the tile nearest each timesSec timestamp. A storyboard sheet is returned whole as an image block; tiles are not cropped and exact-timestamp frames are not supported (no video download, no ffmpeg). Inline images share a 2 MiB cap; pass saveToPath to write them to disk. Unofficial source: reads the player response and i.ytimg.com, and can break when YouTube changes its player.",
+      inputSchema: {
+        videoId: z.string().describe("YouTube video ID or URL (watch?v=, youtu.be/, /shorts/)."),
+        mode: z
+          .enum(["thumbnail", "storyboard"])
+          .describe("thumbnail: one thumbnail; storyboard: tile sheets nearest timesSec."),
+        timesSec: z
+          .array(z.number())
+          .optional()
+          .describe(
+            "Storyboard timestamps in seconds (1 to 8, non-negative); defaults to [0]. A time past the storyboard's end is an error.",
+          ),
+        saveToPath: z
+          .string()
+          .optional()
+          .describe(
+            "Write the JPEG file(s) inside the save root and return { savedTo }; several sheets get -1, -2 suffixes.",
+          ),
+      },
+    },
+    async ({ videoId, mode, timesSec, saveToPath }) => {
+      try {
+        const result = await getFrames({ videoId, mode, timesSec, saveToPath });
+        if ("savedTo" in result) {
+          return ok({ videoId: result.videoId, mode: result.mode, savedTo: result.savedTo });
+        }
+        const meta = {
+          videoId: result.videoId,
+          mode: result.mode,
+          frames: result.frames.map((frame) => ({
+            kind: frame.kind,
+            url: frame.url,
+            mimeType: frame.mimeType,
+            bytes: frame.data.length,
+            ...(frame.timeSec !== undefined ? { timeSec: frame.timeSec } : {}),
+            ...(frame.level !== undefined ? { level: frame.level } : {}),
+            ...(frame.sheet !== undefined ? { sheet: frame.sheet } : {}),
+          })),
+        };
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(meta, null, 2) },
+            ...result.frames.map((frame) => ({
+              type: "image" as const,
+              data: frame.data.toString("base64"),
+              mimeType: frame.mimeType,
+            })),
+          ],
+        };
       } catch (error) {
         return err(error);
       }
