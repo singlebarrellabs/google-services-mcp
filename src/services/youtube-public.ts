@@ -113,8 +113,11 @@ function sleep(ms: number): Promise<void> {
 function retryAfterMs(response: Response): number | undefined {
   const header = response.headers.get("retry-after");
   if (header === null) return undefined;
-  const seconds = Number(header.trim());
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
+  const value = header.trim();
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? undefined : Math.max(date - Date.now(), 0);
 }
 
 /**
