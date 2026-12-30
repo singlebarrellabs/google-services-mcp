@@ -38,6 +38,9 @@ export type FetchPlayerOptions = RetryOptions;
 /** Default cap for a response body read from YouTube, in bytes. */
 export const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+/** A response body passed the byte cap (callers may fall back on this). */
+export class ResponseCapError extends Error {}
+
 /**
  * Read a response body, refusing it when a declared Content-Length or the
  * streamed byte count passes `maxBytes`. A refusal cancels the stream.
@@ -55,7 +58,9 @@ export async function readResponseBytes(
     const size = Number(declared);
     if (Number.isFinite(size) && size > maxBytes) {
       await response.body?.cancel().catch(() => undefined);
-      throw new Error(`YouTube response is ${size} bytes, over the ${maxBytes}-byte cap.`);
+      throw new ResponseCapError(
+        `YouTube response is ${size} bytes, over the ${maxBytes}-byte cap.`,
+      );
     }
   }
   if (response.body === null) return Buffer.alloc(0);
@@ -69,7 +74,7 @@ export async function readResponseBytes(
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined);
-        throw new Error(`YouTube response exceeded the ${maxBytes}-byte cap.`);
+        throw new ResponseCapError(`YouTube response exceeded the ${maxBytes}-byte cap.`);
       }
       chunks.push(value);
     }
@@ -83,7 +88,8 @@ export async function readResponseText(
   response: Response,
   maxBytes: number = DEFAULT_MAX_RESPONSE_BYTES,
 ): Promise<string> {
-  return (await readResponseBytes(response, maxBytes)).toString("utf8");
+  const text = (await readResponseBytes(response, maxBytes)).toString("utf8");
+  return text.replace(/^\uFEFF/, "");
 }
 
 interface RawCaptionTrack {
@@ -350,7 +356,7 @@ export async function fetchPlayerResponse(
       const body = await readResponseText(response, maxBytes);
       let raw: RawPlayerResponse | null = null;
       try {
-        raw = JSON.parse(body.replace(/^\uFEFF/, "")) as RawPlayerResponse;
+        raw = JSON.parse(body) as RawPlayerResponse;
       } catch {
         raw = null;
       }

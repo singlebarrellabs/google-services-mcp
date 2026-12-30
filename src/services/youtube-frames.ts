@@ -10,6 +10,7 @@ import {
   fetchPlayerResponse,
   fetchWithRetry,
   parseVideoId,
+  ResponseCapError,
   type RetryOptions,
   readResponseBytes,
 } from "./youtube-public.js";
@@ -204,7 +205,8 @@ async function fetchThumbnail(id: string, options: RetryOptions): Promise<Frame>
     try {
       data = await readResponseBytes(response, options.maxResponseBytes);
     } catch (error) {
-      capFailure = error instanceof Error ? error : new Error(String(error));
+      if (!(error instanceof ResponseCapError)) throw error;
+      capFailure = error;
       continue;
     }
     if (data.length === 0) continue;

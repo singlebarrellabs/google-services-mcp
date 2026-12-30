@@ -184,6 +184,20 @@ describe("getFrames thumbnails", () => {
     ).rejects.toThrow(new RegExp(`${JPEG.length} bytes, over the 4-byte cap`));
   });
 
+  it("rethrows a non-cap thumbnail read error instead of trying the next variant", async () => {
+    stubFetch(() => {
+      const failing = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.error(new Error("connection reset"));
+        },
+      });
+      return new Response(failing, { status: 200, headers: { "content-type": "image/jpeg" } });
+    });
+    await expect(getFrames({ videoId: "dQw4w9WgXcQ", mode: "thumbnail" })).rejects.toThrow(
+      /connection reset/,
+    );
+  });
+
   it("skips an over-cap thumbnail variant and uses the next one that fits", async () => {
     const calls = stubFetch((url) =>
       url.includes("maxresdefault")
