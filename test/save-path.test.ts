@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -113,6 +114,14 @@ describe("uploadRoot and resolveUploadPath", () => {
     await expect(reservation.commit()).rejects.toThrow(/must stay inside/);
     expect(readFileSync(join(outside, "file.txt"), "utf8")).toBe("victim");
     expect(readFileSync(join(outside, basename(reservation.tempPath)), "utf8")).toBe("sentinel");
+  });
+
+  it("removes the temp file when a contained commit fails on the leaf target", async () => {
+    const target = join(root, "leaf.txt");
+    const reservation = await reserveSavePath(target);
+    mkdirSync(target);
+    await expect(reservation.commit()).rejects.toThrow(/regular file/);
+    expect(readdirSync(root).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
   it("reserves a temp save file and leaves an existing target intact on abort", async () => {
