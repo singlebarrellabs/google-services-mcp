@@ -135,14 +135,14 @@ export async function fetchWithRetry(
   const maxAttempts = options.maxAttempts ?? 4;
   const baseDelay = options.retryDelayMs ?? 500;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const requestInit: RequestInit = {
-    redirect: "manual",
-    signal: AbortSignal.timeout(timeoutMs),
-    ...init,
-  };
   let lastFailure = "no attempt made";
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let serverDelay: number | undefined;
+    const requestInit: RequestInit = {
+      ...init,
+      redirect: "manual",
+      ...(init.signal !== undefined ? {} : { signal: AbortSignal.timeout(timeoutMs) }),
+    };
     try {
       const response = await fetchImpl(url, requestInit);
       if (!RETRYABLE_STATUS.has(response.status)) return response;
