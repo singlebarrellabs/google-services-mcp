@@ -55,9 +55,8 @@ const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com"
 const INNERTUBE_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 
 /**
- * Pinned innertube client. Not every innertube client returns caption tracks;
- * when YouTube changes which ones do, update the client fields and the user
- * agent together here.
+ * Pinned innertube client. Update the client fields and the user agent
+ * together here when YouTube changes its player contract.
  */
 const PLAYER_CLIENT = {
   clientName: "IOS",
@@ -114,8 +113,10 @@ function retryAfterMs(response: Response): number | undefined {
   const header = response.headers.get("retry-after");
   if (header === null) return undefined;
   const value = header.trim();
-  const seconds = Number(value);
-  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  if (/^[+-]?\d/.test(value)) {
+    const seconds = Number(value);
+    return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
+  }
   const date = Date.parse(value);
   return Number.isNaN(date) ? undefined : Math.max(date - Date.now(), 0);
 }
