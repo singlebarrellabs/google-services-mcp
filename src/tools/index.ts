@@ -3611,7 +3611,7 @@ export function registerTools(
     {
       title: "Get YouTube video frames",
       description:
-        "Return JPEG frames for a public YouTube video (including Shorts) with no Google account: the thumbnail (maxresdefault, falling back to sddefault and hqdefault), or the storyboard tile sheets nearest the given timesSec timestamps. A storyboard sheet is returned whole as an image block; tiles are not cropped and exact-timestamp frames are not supported (no video download, no ffmpeg). Inline images share a 2 MiB cap; pass saveToPath to write them to disk. Unofficial source: reads the player response and i.ytimg.com, and can break when YouTube changes its player.",
+        "Return JPEG frames for a public YouTube video (including Shorts) with no Google account: the thumbnail (maxresdefault, falling back to sddefault and hqdefault), or the storyboard tile sheets holding the tile nearest each timesSec timestamp. A storyboard sheet is returned whole as an image block; tiles are not cropped and exact-timestamp frames are not supported (no video download, no ffmpeg). Inline images share a 2 MiB cap; pass saveToPath to write them to disk. Unofficial source: reads the player response and i.ytimg.com, and can break when YouTube changes its player.",
       inputSchema: {
         videoId: z.string().describe("YouTube video ID or URL (watch?v=, youtu.be/, /shorts/)."),
         mode: z
@@ -3620,7 +3620,9 @@ export function registerTools(
         timesSec: z
           .array(z.number())
           .optional()
-          .describe("Storyboard timestamps in seconds (max 8); defaults to [0]."),
+          .describe(
+            "Storyboard timestamps in seconds (1 to 8, non-negative); defaults to [0]. A time past the storyboard's end is an error.",
+          ),
         saveToPath: z
           .string()
           .optional()

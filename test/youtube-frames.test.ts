@@ -117,6 +117,14 @@ describe("parseStoryboardSpec", () => {
     ).toThrow(/i\.ytimg\.com/);
   });
 
+  it("rejects a spec whose template names a non-default port", () => {
+    expect(() =>
+      parseStoryboardSpec(
+        "https://i.ytimg.com:8443/sb/x/storyboard3_L$L/$N.jpg|25#45#82#10#10#1000#M$M#rs$x",
+      ),
+    ).toThrow(/i\.ytimg\.com/);
+  });
+
   it("rejects a spec with no usable levels", () => {
     expect(() => parseStoryboardSpec("https://i.ytimg.com/sb/x/storyboard3_L$L/$N.jpg")).toThrow(
       /storyboard/i,
@@ -206,15 +214,34 @@ describe("getFrames storyboards", () => {
     expect(result.frames[0]?.sheet).toBe(0);
   });
 
-  it("clamps a time past the last tile to the final tile", async () => {
+  it("rounds to the nearest tile rather than the floor", async () => {
     stubFetch(() => jpegResponse());
     const result = await getFrames({
       videoId: "dQw4w9WgXcQ",
       mode: "storyboard",
-      timesSec: [500],
+      timesSec: [24.6],
     });
-    expect(result.frames[0]).toMatchObject({ level: 2, sheet: 3 });
-    expect(result.frames[0]?.url).toContain("/storyboard3_L2/M5.jpg");
+    // Tile 25 (nearest to 24.6 s) starts sheet 1; the floor, tile 24, is sheet 0.
+    expect(result.frames[0]).toMatchObject({ level: 2, sheet: 1, timeSec: 24.6 });
+    expect(result.frames[0]?.url).toContain("/storyboard3_L2/M3.jpg");
+  });
+
+  it("errors for a time past the storyboard's coverage", async () => {
+    stubFetch(() => jpegResponse());
+    const error = await getFrames({
+      videoId: "dQw4w9WgXcQ",
+      mode: "storyboard",
+      timesSec: [500],
+    }).catch((caught: unknown) => caught as Error);
+    expect(error.message).toMatch(/covers up to 81s/);
+    expect(error.message).toMatch(/500/);
+  });
+
+  it("rejects an empty timesSec list", async () => {
+    stubFetch(() => jpegResponse());
+    await expect(
+      getFrames({ videoId: "dQw4w9WgXcQ", mode: "storyboard", timesSec: [] }),
+    ).rejects.toThrow(/at least one timestamp/);
   });
 
   it("rejects more than the frame cap in timesSec", async () => {
@@ -297,6 +324,20 @@ describe("getFrames size cap and saveToPath", () => {
     });
     expect(readFileSync(join(root, "sheet-1.jpg")).equals(JPEG)).toBe(true);
     expect(readFileSync(join(root, "sheet-2.jpg")).equals(JPEG)).toBe(true);
+  });
+
+  it("writes nothing when a later sheet's target cannot be reserved", async () => {
+    stubFetch(() => jpegResponse());
+    fs.mkdirSync(join(root, "sheet-2.jpg"));
+    await expect(
+      getFrames({
+        videoId: "dQw4w9WgXcQ",
+        mode: "storyboard",
+        timesSec: [0, 60],
+        saveToPath: "sheet.jpg",
+      }),
+    ).rejects.toThrow(/regular file/);
+    expect(fs.existsSync(join(root, "sheet-1.jpg"))).toBe(false);
   });
 
   it("refuses a save path outside the root", async () => {

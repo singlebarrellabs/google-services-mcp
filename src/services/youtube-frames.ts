@@ -5,7 +5,7 @@
  * whole; cropping a tile to exact timestamps is not supported.
  */
 
-import { reserveSavePath } from "../util/save-path.js";
+import { reserveSavePath, type SaveReservation } from "../util/save-path.js";
 import {
   fetchPlayerResponse,
   fetchWithRetry,
@@ -76,6 +76,7 @@ function assertAllowedImageUrl(raw: string): void {
   if (
     url.protocol !== "https:" ||
     url.hostname.toLowerCase() !== IMAGE_HOST ||
+    url.port !== "" ||
     url.username !== "" ||
     url.password !== ""
   ) {
@@ -134,7 +135,9 @@ export function parseStoryboardSpec(spec: string): StoryboardSpec {
 /**
  * URL of one storyboard sheet. Level 0 names its first sheet `default`; other
  * levels number sheets `M<level>` for the first and keep counting up across
- * sheets (`M<level + sheet>`), as YouTube serves them.
+ * sheets (`M<level + sheet>`). Sheet names were checked against i.ytimg.com on
+ * 2026-12-30 on a long video's storyboard spec: level 1 sheet 0 (`M1`),
+ * level 2 sheets 0-2 (`M2`, `M3`, `M4`) returned HTTP 200.
  */
 export function storyboardSheetUrl(
   spec: StoryboardSpec,
@@ -161,6 +164,10 @@ function failoverDelays(args: FramesArgs): RetryOptions {
   };
 }
 
+function lastTileMs(level: StoryboardLevel): number {
+  return Math.max(level.count - 1, 0) * level.intervalMs;
+}
+
 function locateSheet(
   spec: StoryboardSpec,
   timeSec: number,
@@ -168,14 +175,15 @@ function locateSheet(
   const timed = spec.levels.filter((level) => level.intervalMs > 0);
   if (timed.length === 0) throw new Error("Video storyboard has no timed levels.");
   const timeMs = Math.round(timeSec * 1000);
-  const covering = timed.filter(
-    (level) => timeMs <= Math.max(level.count - 1, 0) * level.intervalMs,
-  );
-  const candidates = covering.length > 0 ? covering : timed;
-  const level = [...candidates].sort(
+  const covering = timed.filter((level) => timeMs <= lastTileMs(level));
+  if (covering.length === 0) {
+    const maxSec = Math.max(...timed.map((level) => lastTileMs(level) / 1000));
+    throw new Error(`Storyboard covers up to ${maxSec}s; timeSec ${timeSec} is past its end.`);
+  }
+  const level = [...covering].sort(
     (a, b) => b.width - a.width || b.height - a.height || a.intervalMs - b.intervalMs,
   )[0] as StoryboardLevel;
-  const tile = Math.min(Math.floor(timeMs / level.intervalMs), Math.max(level.count - 1, 0));
+  const tile = Math.min(Math.round(timeMs / level.intervalMs), Math.max(level.count - 1, 0));
   const tilesPerSheet = Math.max(level.cols * level.rows, 1);
   return { level, sheet: Math.floor(tile / tilesPerSheet) };
 }
@@ -203,6 +211,9 @@ async function fetchStoryboards(
   options: RetryOptions,
 ): Promise<Frame[]> {
   const times = timesSec ?? [0];
+  if (times.length === 0) {
+    throw new Error("timesSec must list at least one timestamp.");
+  }
   if (times.length > MAX_FRAME_TIMES) {
     throw new Error(
       `timesSec accepts at most ${MAX_FRAME_TIMES} timestamps (got ${times.length}).`,
@@ -250,21 +261,37 @@ function numberedPath(target: string, number: number): string {
   return `${target.slice(0, dot)}-${number}${target.slice(dot)}`;
 }
 
+/**
+ * Write every frame inside the save root. All targets are reserved before any
+ * byte is written, so a bad later target leaves nothing on disk. If a commit
+ * fails partway, the error names the files already written.
+ */
 async function saveFrames(frames: Frame[], saveToPath: string): Promise<string[]> {
-  const paths: string[] = [];
-  for (const [index, frame] of frames.entries()) {
-    const target = frames.length === 1 ? saveToPath : numberedPath(saveToPath, index + 1);
-    const reservation = await reserveSavePath(target);
-    try {
+  const targets = frames.map((_frame, index) =>
+    frames.length === 1 ? saveToPath : numberedPath(saveToPath, index + 1),
+  );
+  const reservations: SaveReservation[] = [];
+  try {
+    for (const target of targets) reservations.push(await reserveSavePath(target));
+  } catch (error) {
+    for (const reservation of reservations) await reservation.abort();
+    throw error;
+  }
+  const written: string[] = [];
+  try {
+    for (const [index, reservation] of reservations.entries()) {
+      const frame = frames[index] as Frame;
       await reservation.handle.writeFile(frame.data);
       await reservation.commit();
-    } catch (error) {
-      await reservation.abort();
-      throw error;
+      written.push(reservation.absPath);
     }
-    paths.push(reservation.absPath);
+  } catch (error) {
+    for (const reservation of reservations.slice(written.length)) await reservation.abort();
+    const message = error instanceof Error ? error.message : String(error);
+    if (written.length > 0) throw new Error(`${message} (already wrote ${written.join(", ")})`);
+    throw error;
   }
-  return paths;
+  return written;
 }
 
 /**

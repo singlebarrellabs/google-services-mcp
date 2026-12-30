@@ -1838,9 +1838,10 @@ account. Args:
   `/shorts/`.
 - `mode` (string, required) — `thumbnail` returns one thumbnail; `storyboard`
   returns the storyboard tile sheets nearest `timesSec`.
-- `timesSec` (number[], optional) — storyboard timestamps in seconds, at most
-  8, non-negative (default `[0]`). Each distinct sheet is returned once with
-  the first timestamp that landed on it.
+- `timesSec` (number[], optional) — storyboard timestamps in seconds, 1 to 8
+  values, non-negative (default `[0]`). A time past the storyboard's coverage
+  is an error naming the covered range. Each distinct sheet is returned once
+  with the first timestamp that landed on it.
 - `saveToPath` (string, optional) — write the JPEG bytes inside the save root
   and return `{ savedTo }`; several sheets get `-1`, `-2`, ... before the
   extension and `savedTo` is then an array.
@@ -1849,8 +1850,9 @@ Inline results carry a text block with `{ videoId, mode, frames: [{ kind, url,
 mimeType, bytes, timeSec?, level?, sheet? }] }` followed by one `image` block
 per frame. Thumbnails try `maxresdefault`, then `sddefault`, then `hqdefault`
 on `i.ytimg.com`. Storyboards read the player response's storyboard spec and
-fetch the sheet holding the nearest tile at the highest-resolution level that
-covers the time; the sheet is returned whole and tiles are not cropped.
+fetch the sheet holding the tile nearest each time (rounded to the tile grid)
+at the highest-resolution level that covers the time; the sheet is returned
+whole and tiles are not cropped.
 Exact-timestamp frames are not supported: there is no video download and no
 ffmpeg. Inline frames share a 2 MiB raw-byte cap; larger frames need
 `saveToPath`. The player response and `i.ytimg.com` are an unofficial source
