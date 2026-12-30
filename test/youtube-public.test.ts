@@ -113,6 +113,23 @@ describe("fetchPlayerResponse", () => {
     expect(player.captionTracks).toHaveLength(3);
   });
 
+  it("gives each retry attempt its own deadline", async () => {
+    const signals: Array<AbortSignal | undefined> = [];
+    let calls = 0;
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      calls += 1;
+      signals.push(init?.signal ?? undefined);
+      if (calls === 1) {
+        return new Response("slow down", { status: 429, headers: { "retry-after": "0" } });
+      }
+      return new Response(PLAYER_FIXTURE, { status: 200 });
+    }) as unknown as typeof fetch;
+    await fetchPlayerResponse("dQw4w9WgXcQ", { fetchImpl, retryDelayMs: 1 });
+    expect(signals).toHaveLength(2);
+    expect(signals[0]).not.toBe(signals[1]);
+    expect(signals[1]?.aborted).toBe(false);
+  });
+
   it("refuses redirects instead of following them", async () => {
     const fetchImpl = fetchStub(
       () => new Response(null, { status: 302, headers: { location: "https://evil.example/" } }),

@@ -65,6 +65,7 @@ export function captionUrl(baseUrl: string): string {
   if (
     url.protocol !== "https:" ||
     !isAllowedCaptionHost(url.hostname) ||
+    url.port !== "" ||
     url.username !== "" ||
     url.password !== ""
   ) {

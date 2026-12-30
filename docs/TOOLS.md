@@ -100,10 +100,11 @@ Each tool has one status:
 - **google-only** — a raw proxy of a Google MCP tool with no local REST
   counterpart. Registered in `auto` and `google-mcp`; absent in `rest`.
 - **rest-only** — no Google MCP equivalent, or only one that cannot honor the
-  local tool's contract. Served by REST in `rest` and `auto`; absent in
-  `google-mcp`. `google_youtube_transcript` and `google_youtube_frames` share
-  this status because they register in the same modes; they call YouTube's
-  public web endpoints over HTTP and need no Google account.
+  local tool's contract. Registered in `rest` and `auto`; absent in
+  `google-mcp`. REST-only named tools use Google REST. `google_youtube_transcript`
+  and `google_youtube_frames` share the status because they register in the
+  same modes; they call YouTube's public web endpoints over HTTP and need no
+  Google account.
 - **local** — account management. Runs in-process in every mode.
 
 `exact`, `additive` and `partial` describe how faithfully a bridged adapter
@@ -1824,8 +1825,11 @@ account. Args:
 Returns `{ videoId, title?, language, kind, segments: [{ startMs, text }], text }`.
 A manual caption track is preferred over an auto-generated one. The transcript
 comes from YouTube's player response and its `timedtext` endpoint (json3,
-srv3 or WebVTT); there is no official API for another channel's captions, so
-this is an unofficial source that can break when YouTube changes its player.
+srv3 or WebVTT). There is no official API for another channel's captions:
+`youtube.captions.download` requires permission to edit the video's captions
+(YouTube Data API v3 reference, `https://developers.google.com/youtube/v3/docs/captions/download`,
+checked 2026-12-30), so this is an unofficial source that can break when
+YouTube changes its player.
 HTTP 429 and transient failures retry with backoff. A video with no caption
 track, a missing language, or a bot check returns an error naming the reason.
 
